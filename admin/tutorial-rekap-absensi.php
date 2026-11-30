@@ -1,7 +1,7 @@
 <?php
 /**
  * LPPAI Corner - Admin: Rekapitulasi Kehadiran Tutorial Terpadu
- * Rekap Kehadiran Mahasiswa (Matriks P1-P8, H/I/S/A, %, Kelayakan Ujian)
+ * Rekap Kehadiran Mahasiswa (Matriks P1-P8, H/I/S/A, %, Status Kehadiran)
  * dan Rekap Kehadiran Mengajar Dosen (Progres P1-P8, Tanggal, Status Tuntas/Berjalan).
  */
 if (!defined('PAGE_TITLE')) define('PAGE_TITLE', 'Rekap Kehadiran Tutorial');
@@ -58,7 +58,21 @@ $selectedClassId = (int)($_GET['class_id'] ?? 0);
 $selectedDosen = trim((string)($_GET['dosen'] ?? ''));
 $selectedJurusan = trim((string)($_GET['jurusan'] ?? ''));
 $selectedHari = trim((string)($_GET['hari'] ?? ''));
-$selectedStatus = trim((string)($_GET['status_kehadiran'] ?? 'all')); // 'all', 'memenuhi', 'rawan'
+$studentStatusLabels = [
+    'memenuhi' => 'Memenuhi Syarat',
+    'rawan' => 'Perlu Perhatian',
+    'belum' => 'Belum ada pertemuan',
+];
+$studentStatusFilters = [
+    'all' => 'Semua Status',
+    'memenuhi' => $studentStatusLabels['memenuhi'] . ' (≥ 75%)',
+    'rawan' => $studentStatusLabels['rawan'] . ' (< 75%)',
+    'belum' => $studentStatusLabels['belum'],
+];
+$selectedStatus = trim((string)($_GET['status_kehadiran'] ?? 'all'));
+if (!isset($studentStatusFilters[$selectedStatus])) {
+    $selectedStatus = 'all';
+}
 $searchQuery = trim((string)($_GET['q'] ?? ''));
 
 // ── 3. Ambil Daftar Kelas Berdasarkan Periode ──────────────────────────────────
@@ -240,20 +254,30 @@ if (!empty($classIds)) {
     }
 }
 
-// ── 5. Komputasi Rekapitulasi Mahasiswa ────────────────────────────────────────
 $max_pertemuan = 8;
+$heldMeetingsByClass = [];
+foreach ($classIds as $cid) {
+    for ($p = 1; $p <= $max_pertemuan; $p++) {
+        if (isset($classMeetingFilled[$cid][$p]) || isset($qrSessionsByClass[$cid][$p])) {
+            $heldMeetingsByClass[$cid][] = $p;
+        }
+    }
+}
+
+// ── 5. Komputasi Rekapitulasi Mahasiswa ────────────────────────────────────────
 $studentSummaries = [];
 $filteredStudents = [];
-$totalEligible = 0;
-$totalWarning = 0;
+$studentStatusCounts = ['memenuhi' => 0, 'rawan' => 0, 'belum' => 0];
 $sumPercentages = 0;
 
 foreach ($students as $st) {
     $cid = (int)$st['tutorial_class_id'];
     $uid = (int)$st['user_id'];
 
+    $heldMeetings = $heldMeetingsByClass[$cid] ?? [];
+    $heldCount = count($heldMeetings);
     $h = 0; $iz = 0; $sk = 0; $ab = 0;
-    for ($p = 1; $p <= $max_pertemuan; $p++) {
+    foreach ($heldMeetings as $p) {
         $status = $attendanceMap[$cid][$uid][$p] ?? 'belum';
         if ($status === 'hadir') $h++;
         elseif ($status === 'izin') $iz++;
@@ -261,35 +285,33 @@ foreach ($students as $st) {
         elseif ($status === 'absen') $ab++;
     }
 
-    $pct = round(($h / $max_pertemuan) * 100, 1);
-    $isEligible = ($h >= 6); // Syarat minimal 75% kehadiran tutorial (>= 6 dari 8 pertemuan)
-
-    if ($selectedStatus === 'memenuhi' && !$isEligible) {
-        continue;
-    }
-    if ($selectedStatus === 'rawan' && $isEligible) {
+    $pct = $heldCount > 0 ? ($h / $heldCount) * 100 : null;
+    $studentStatus = $pct === null ? 'belum' : ($pct >= 75 ? 'memenuhi' : 'rawan');
+    if ($selectedStatus !== 'all' && $selectedStatus !== $studentStatus) {
         continue;
     }
 
-    if ($isEligible) {
-        $totalEligible++;
-    } else {
-        $totalWarning++;
+    $studentStatusCounts[$studentStatus]++;
+    if ($pct !== null) {
+        $sumPercentages += $pct;
     }
-    $sumPercentages += $pct;
 
-    $studentSummaries[$uid] = [
+    $studentSummaries[$st['reg_id']] = [
         'hadir' => $h,
         'izin' => $iz,
         'sakit' => $sk,
         'absen' => $ab,
-        'persen' => $pct,
-        'is_eligible' => $isEligible
+        'held_count' => $heldCount,
+        'persen_label' => $pct === null ? '-' : round($pct, 1) . '%',
+        'status' => $studentStatus,
     ];
     $filteredStudents[] = $st;
 }
 
-$avgStudentAttendance = count($filteredStudents) > 0 ? round($sumPercentages / count($filteredStudents), 1) : 0;
+$totalWithMeetings = $studentStatusCounts['memenuhi'] + $studentStatusCounts['rawan'];
+$avgStudentAttendance = $totalWithMeetings > 0
+    ? round($sumPercentages / $totalWithMeetings, 1) . '%'
+    : '-';
 
 // ── 6. Komputasi Rekapitulasi Mengajar Dosen ──────────────────────────────────
 $dosenClassReports = [];
@@ -308,18 +330,14 @@ foreach ($classes as $c) {
     }
 
     $cid = (int)$c['id'];
-    $meetingsConducted = 0;
+    $heldMeetings = $heldMeetingsByClass[$cid] ?? [];
+    $meetingsConducted = count($heldMeetings);
     $meetingsDetail = [];
 
     for ($p = 1; $p <= $max_pertemuan; $p++) {
         $filledCount = $classMeetingFilled[$cid][$p] ?? 0;
         $hadirCount = $classMeetingHadir[$cid][$p] ?? 0;
-        $qrExists = isset($qrSessionsByClass[$cid][$p]);
-        $isHeld = ($filledCount > 0 || $qrExists);
-
-        if ($isHeld) {
-            $meetingsConducted++;
-        }
+        $isHeld = in_array($p, $heldMeetings, true);
 
         $meetingsDetail[$p] = [
             'pertemuan_ke' => $p,
@@ -375,14 +393,14 @@ if (isset($_GET['action'])) {
             'Kelas Tutorial', 'Dosen Pengampu', 'Jadwal', 'Ruangan',
             'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8',
             'Total Hadir (H)', 'Total Izin (I)', 'Total Sakit (S)', 'Total Alpa (A)',
-            'Persentase Hadir (%)', 'Status Kelayakan Ujian'
-        ]);
+            'Persentase Hadir (%)', 'Status Kehadiran'
+        ], ',', '"', '');
 
         $no = 1;
         foreach ($filteredStudents as $st) {
             $cid = (int)$st['tutorial_class_id'];
             $uid = (int)$st['user_id'];
-            $sum = $studentSummaries[$uid] ?? ['hadir' => 0, 'izin' => 0, 'sakit' => 0, 'absen' => 0, 'persen' => 0, 'is_eligible' => false];
+            $sum = $studentSummaries[$st['reg_id']];
 
             $row = [
                 $no++,
@@ -410,10 +428,10 @@ if (isset($_GET['action'])) {
             $row[] = $sum['izin'];
             $row[] = $sum['sakit'];
             $row[] = $sum['absen'];
-            $row[] = $sum['persen'] . '%';
-            $row[] = $sum['is_eligible'] ? 'Memenuhi Syarat' : 'Perlu Perhatian';
+            $row[] = $sum['persen_label'];
+            $row[] = $studentStatusLabels[$sum['status']];
 
-            fputcsv($out, $row);
+            fputcsv($out, $row, ',', '"', '');
         }
         fclose($out);
         exit;
@@ -492,8 +510,7 @@ if (isset($_GET['action'])) {
         $kelasLabel = ($selectedClassId > 0 && isset($classLookup[$selectedClassId]))
             ? ($classLookup[$selectedClassId]['nama_kelas'] . ' (' . $classLookup[$selectedClassId]['hari'] . ', ' . $classLookup[$selectedClassId]['jam'] . ')')
             : 'Semua Kelas';
-        $statusLabelMap = ['all' => 'Semua Status', 'memenuhi' => 'Memenuhi (>= 75%)', 'rawan' => 'Rawan (< 75%)'];
-        $statusLabel = $statusLabelMap[$selectedStatus] ?? 'Semua Status';
+        $statusLabel = $studentStatusFilters[$selectedStatus];
         $docTitle = $activeTab === 'dosen'
             ? 'REKAPITULASI KEHADIRAN MENGAJAR DOSEN TUTORIAL'
             : 'REKAPITULASI KEHADIRAN MAHASISWA TUTORIAL';
@@ -582,7 +599,7 @@ if (isset($_GET['action'])) {
                     <span>Hari: <strong><?= htmlspecialchars($selectedHari !== '' ? $selectedHari : 'Semua Hari', ENT_QUOTES, 'UTF-8') ?></strong></span>
                     <?php if ($activeTab === 'mahasiswa'): ?>
                         <span>Jurusan: <strong><?= htmlspecialchars($selectedJurusan !== '' ? $selectedJurusan : 'Semua Jurusan', ENT_QUOTES, 'UTF-8') ?></strong></span>
-                        <span>Syarat: <strong><?= htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8') ?></strong></span>
+                        <span>Status: <strong><?= htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8') ?></strong></span>
                         <?php if ($searchQuery !== ''): ?>
                             <span>Kata Kunci: <strong><?= htmlspecialchars($searchQuery, ENT_QUOTES, 'UTF-8') ?></strong></span>
                         <?php endif; ?>
@@ -601,7 +618,7 @@ if (isset($_GET['action'])) {
                                 <th width="24">P5</th><th width="24">P6</th><th width="24">P7</th><th width="24">P8</th>
                                 <th width="24">H</th><th width="24">I</th><th width="24">S</th><th width="24">A</th>
                                 <th width="42">%</th>
-                                <th width="86">Kelayakan</th>
+                                <th width="86">Status Kehadiran</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -611,7 +628,7 @@ if (isset($_GET['action'])) {
                                 <?php $no = 1; foreach ($filteredStudents as $st):
                                     $cid = (int)$st['tutorial_class_id'];
                                     $uid = (int)$st['user_id'];
-                                    $sum = $studentSummaries[$uid] ?? ['hadir' => 0, 'izin' => 0, 'sakit' => 0, 'absen' => 0, 'persen' => 0, 'is_eligible' => false];
+                                    $sum = $studentSummaries[$st['reg_id']];
                                 ?>
                                 <tr>
                                     <td class="text-center"><?= $no++ ?></td>
@@ -638,9 +655,14 @@ if (isset($_GET['action'])) {
                                     <td class="text-center"><?= $sum['izin'] ?></td>
                                     <td class="text-center"><?= $sum['sakit'] ?></td>
                                     <td class="text-center"><?= $sum['absen'] ?></td>
-                                    <td class="text-center"><strong><?= $sum['persen'] ?>%</strong></td>
-                                    <td class="text-center" style="font-weight:700; color:<?= $sum['is_eligible'] ? '#065f46' : '#be123c' ?>;">
-                                        <?= $sum['is_eligible'] ? 'Memenuhi' : 'Perlu Perhatian' ?>
+                                    <td class="text-center">
+                                        <strong><?= $sum['persen_label'] ?></strong>
+                                        <?php if ($sum['held_count'] > 0): ?>
+                                            <br><?= $sum['hadir'] ?>/<?= $sum['held_count'] ?>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-center" style="font-weight:700;">
+                                        <?= $studentStatusLabels[$sum['status']] ?>
                                     </td>
                                 </tr>
                                 <?php endforeach; ?>
@@ -652,9 +674,10 @@ if (isset($_GET['action'])) {
                         <div class="rekap-box">
                             <strong>Ringkasan Rekap Mahasiswa:</strong><br>
                             • Total Peserta: <strong><?= count($filteredStudents) ?></strong> mahasiswa<br>
-                            • Memenuhi Syarat (&ge; 75%): <strong><?= $totalEligible ?></strong> mahasiswa<br>
-                            • Perlu Perhatian (&lt; 75%): <strong><?= $totalWarning ?></strong> mahasiswa<br>
-                            • Rata-rata Kehadiran: <strong><?= $avgStudentAttendance ?>%</strong>
+                            • Memenuhi Syarat (&ge; 75%): <strong><?= $studentStatusCounts['memenuhi'] ?></strong> mahasiswa<br>
+                            • Perlu Perhatian (&lt; 75%): <strong><?= $studentStatusCounts['rawan'] ?></strong> mahasiswa<br>
+                            • Belum ada pertemuan: <strong><?= $studentStatusCounts['belum'] ?></strong> mahasiswa<br>
+                            • Rata-rata Kehadiran: <strong><?= $avgStudentAttendance ?></strong>
                         </div>
                         <div class="signature-box">
                             Lamongan, <?= htmlspecialchars($signatureDate, ENT_QUOTES, 'UTF-8') ?><br>
@@ -964,12 +987,12 @@ include __DIR__ . '/../includes/header.php';
                 <!-- Filter Status Syarat -->
                 <div style="flex:1; min-width:160px;">
                     <label style="display:block; margin-bottom:6px; font-weight:700; font-size:12px; color:#475569; text-transform:uppercase;">
-                        Syarat Kehadiran
+                        Status Kehadiran
                     </label>
                     <select name="status_kehadiran" style="width:100%; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px;" onchange="this.form.submit()">
-                        <option value="all" <?= $selectedStatus === 'all' ? 'selected' : '' ?>>Semua Status</option>
-                        <option value="memenuhi" <?= $selectedStatus === 'memenuhi' ? 'selected' : '' ?>>✓ Memenuhi (≥ 75%)</option>
-                        <option value="rawan" <?= $selectedStatus === 'rawan' ? 'selected' : '' ?>>⚠ Rawan (&lt; 75%)</option>
+                        <?php foreach ($studentStatusFilters as $status => $label): ?>
+                            <option value="<?= $status ?>" <?= $selectedStatus === $status ? 'selected' : '' ?>><?= sanitize($label) ?></option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
 
@@ -1014,25 +1037,30 @@ include __DIR__ . '/../includes/header.php';
         <div class="stat-card">
             <div class="stat-icon blue">📈</div>
             <div class="stat-info">
-                <h3><?= $avgStudentAttendance ?>%</h3>
+                <h3><?= $avgStudentAttendance ?></h3>
                 <p>Rata-rata Kehadiran</p>
-                <span style="font-size:11px; color:#64748b;">Standar Kelulusan 75%</span>
+                <span style="font-size:11px; color:#64748b;">Berdasarkan pertemuan terlaksana</span>
             </div>
         </div>
         <div class="stat-card">
             <div class="stat-icon green">✓</div>
             <div class="stat-info">
-                <h3><?= number_format($totalEligible) ?></h3>
+                <h3><?= number_format($studentStatusCounts['memenuhi']) ?></h3>
                 <p>Memenuhi Syarat (≥ 75%)</p>
-                <span style="font-size:11px; color:#059669;">Minimal 6 dari 8 Pertemuan</span>
             </div>
         </div>
         <div class="stat-card">
             <div class="stat-icon orange">⚠</div>
             <div class="stat-info">
-                <h3><?= number_format($totalWarning) ?></h3>
+                <h3><?= number_format($studentStatusCounts['rawan']) ?></h3>
                 <p>Perlu Perhatian (&lt; 75%)</p>
-                <span style="font-size:11px; color:#be123c;">Belum Memenuhi Syarat</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon blue">–</div>
+            <div class="stat-info">
+                <h3><?= number_format($studentStatusCounts['belum']) ?></h3>
+                <p>Belum ada pertemuan</p>
             </div>
         </div>
     </div>
@@ -1083,14 +1111,14 @@ include __DIR__ . '/../includes/header.php';
                                 <th width="40" style="text-align:center; color:#92400e;" title="Total Sakit">S</th>
                                 <th width="40" style="text-align:center; color:#991b1b;" title="Total Alpa">A</th>
                                 <th width="65" style="text-align:center;">% Hadir</th>
-                                <th width="125" style="text-align:center;">Status Kelayakan</th>
+                                <th width="125" style="text-align:center;">Status Kehadiran</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php $no = 1; foreach ($filteredStudents as $st):
                                 $cid = (int)$st['tutorial_class_id'];
                                 $uid = (int)$st['user_id'];
-                                $sum = $studentSummaries[$uid];
+                                $sum = $studentSummaries[$st['reg_id']];
                             ?>
                             <tr>
                                 <td align="center" style="color:#64748b;"><?= $no++ ?></td>
@@ -1125,19 +1153,22 @@ include __DIR__ . '/../includes/header.php';
                                 <td align="center" style="color:#92400e;"><?= $sum['sakit'] ?></td>
                                 <td align="center" style="color:#991b1b;"><?= $sum['absen'] ?></td>
                                 <td align="center">
-                                    <strong style="color: <?= $sum['is_eligible'] ? '#059669' : '#e11d48' ?>; font-size:13px;">
-                                        <?= $sum['persen'] ?>%
-                                    </strong>
+                                    <strong style="font-size:13px;"><?= $sum['persen_label'] ?></strong>
+                                    <?php if ($sum['held_count'] > 0): ?>
+                                        <br><small style="color:#64748b;"><?= $sum['hadir'] ?>/<?= $sum['held_count'] ?></small>
+                                    <?php endif; ?>
                                 </td>
                                 <td align="center">
-                                    <?php if ($sum['is_eligible']): ?>
+                                    <?php if ($sum['status'] === 'memenuhi'): ?>
                                         <span class="badge" style="background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;font-weight:700;font-size:11px;">
-                                            ✓ Memenuhi
+                                            ✓ <?= $studentStatusLabels[$sum['status']] ?>
+                                        </span>
+                                    <?php elseif ($sum['status'] === 'rawan'): ?>
+                                        <span class="badge" style="background:#fff1f2;color:#be123c;border:1px solid #fecdd3;font-weight:700;font-size:11px;">
+                                            ⚠ <?= $studentStatusLabels[$sum['status']] ?>
                                         </span>
                                     <?php else: ?>
-                                        <span class="badge" style="background:#fff1f2;color:#be123c;border:1px solid #fecdd3;font-weight:700;font-size:11px;">
-                                            ⚠ Perlu Perhatian
-                                        </span>
+                                        <span class="badge" style="background:#f1f5f9;color:#475569;"><?= $studentStatusLabels[$sum['status']] ?></span>
                                     <?php endif; ?>
                                 </td>
                             </tr>

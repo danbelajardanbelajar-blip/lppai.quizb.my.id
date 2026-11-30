@@ -178,6 +178,72 @@ function assertCondition($cond, $msg) {
     echo "  [PASS] $msg\n";
 }
 
+function setFourHeldMeetings(PDO $pdo): void {
+    $pdo->exec("
+        DELETE FROM tutorial_attendance WHERE tutorial_class_id = 10 AND pertemuan_ke > 3;
+        DELETE FROM tutorial_attendance WHERE tutorial_class_id = 10 AND user_id = 3 AND pertemuan_ke = 3;
+        INSERT INTO tutorial_qr_sessions (tutorial_class_id, pertemuan_ke, token, expires_at)
+            VALUES (10, 4, 'token4', '2026-09-29 09:00:00');
+    ");
+}
+
+function renderAdminRekap(string $tempDir, array $query): string {
+    $_GET = $query;
+    ob_start();
+    include $tempDir . '/admin/tutorial-rekap-absensi.php';
+    return ob_get_clean();
+}
+
+function assertStudentRow(string $html, string $student, array $expected): void {
+    preg_match_all('~<tr\b[^>]*>.*?</tr>~s', $html, $matches);
+    foreach ($matches[0] as $row) {
+        if (!str_contains(strip_tags($row), $student)) {
+            continue;
+        }
+        $cells = preg_replace('/\s+/', ' ', strip_tags(str_replace('</td>', ' ', $row)));
+        foreach ($expected as $value) {
+            assertCondition(str_contains($cells, $value), "$student menampilkan $value pada baris rekap");
+        }
+        return;
+    }
+    assertCondition(false, "Baris rekap $student ditemukan");
+}
+
+// Jalankan dengan export_csv_mahasiswa atau export_pdf untuk rute yang memanggil exit.
+$exportAction = $argv[1] ?? '';
+if (in_array($exportAction, ['export_csv_mahasiswa', 'export_pdf'], true)) {
+    $currentUserMock = ['id' => 99, 'nama_lengkap' => 'Admin LPPAI', 'role' => 'admin'];
+    setFourHeldMeetings($pdoFixture);
+    register_shutdown_function(function () use ($exportAction) {
+        $output = ob_get_clean();
+        if ($exportAction === 'export_pdf') {
+            assertStudentRow($output, 'Siti Aminah', ['75% 3/4', 'Memenuhi Syarat']);
+            assertStudentRow($output, 'Budi Santoso', ['50% 2/4', 'Perlu Perhatian']);
+            assertStudentRow($output, 'Dewi Lestari', ['- Belum ada pertemuan']);
+            assertCondition(str_contains($output, 'Rata-rata Kehadiran: <strong>62.5%</strong>'), 'Ringkasan cetak menghitung rata-rata dari mahasiswa yang memiliki pertemuan');
+            return;
+        }
+
+        $stream = fopen('php://temp', 'r+');
+        fwrite($stream, $output);
+        rewind($stream);
+        $header = fgetcsv($stream, 0, ',', '"', '');
+        assertCondition($header !== false && array_slice($header, -2) === ['Persentase Hadir (%)', 'Status Kehadiran'], 'Header CSV memiliki kolom persentase dan status kehadiran');
+        $result = [];
+        while (($row = fgetcsv($stream, 0, ',', '"', '')) !== false) {
+            $result[$row[2]] = array_slice($row, -2);
+        }
+        fclose($stream);
+        assertCondition($result === [
+            'Budi Santoso' => ['50%', 'Perlu Perhatian'],
+            'Siti Aminah' => ['75%', 'Memenuhi Syarat'],
+            'Dewi Lestari' => ['-', 'Belum ada pertemuan'],
+        ], 'Persentase dan status di CSV cocok dengan rekap mahasiswa');
+    });
+    renderAdminRekap($tempDir, ['action' => $exportAction]);
+    throw new RuntimeException('Rute ekspor seharusnya selesai setelah mengirim keluaran.');
+}
+
 echo "=== TEST 1: Dosen Detail Kelas Tab Rekap Kehadiran ===\n";
 $currentUserMock = ['id' => 1, 'nama_lengkap' => 'Dr. Ahmad Fauzi, M.Pd.', 'role' => 'dosen'];
 $_GET = ['id' => 10, 'tab' => 'rekap_absensi'];
@@ -244,5 +310,28 @@ $outputSidebar = ob_get_clean();
 assertCondition(strpos($outputSidebar, 'tutorial-rekap-absensi.php') !== false, 'Menu tutorial-rekap-absensi.php ada di sidebar');
 assertCondition(strpos($outputSidebar, 'Rekap Kehadiran') !== false, 'Label Rekap Kehadiran ada di sidebar');
 assertCondition(strpos($outputSidebar, 'page-nav active') !== false, 'Menu aktif saat membuka tutorial-rekap-absensi.php');
+
+echo "\n=== TEST 6: Rekap Mahasiswa Berdasarkan Pertemuan Terlaksana ===\n";
+setFourHeldMeetings($pdoFixture);
+$outputAdminMhs = renderAdminRekap($tempDir, []);
+assertStudentRow($outputAdminMhs, 'Siti Aminah', ['75% 3/4', 'Memenuhi Syarat']);
+assertStudentRow($outputAdminMhs, 'Budi Santoso', ['50% 2/4', 'Perlu Perhatian']);
+assertStudentRow($outputAdminMhs, 'Dewi Lestari', ['- Belum ada pertemuan']);
+assertCondition(str_contains($outputAdminMhs, '<h3>62.5%</h3>'), 'Rata-rata mengabaikan kelas yang belum memiliki pertemuan');
+assertCondition(str_contains(renderAdminRekap($tempDir, ['tab' => 'dosen']), '4/8'), 'Tab dosen juga menghitung pertemuan yang hanya memiliki sesi QR');
+
+foreach (['memenuhi' => 'Siti Aminah', 'rawan' => 'Budi Santoso', 'belum' => 'Dewi Lestari'] as $status => $student) {
+    $filtered = renderAdminRekap($tempDir, ['status_kehadiran' => $status]);
+    foreach (['Siti Aminah', 'Budi Santoso', 'Dewi Lestari'] as $name) {
+        assertCondition(str_contains($filtered, $name) === ($name === $student), "Filter $status memeriksa $name");
+    }
+}
+assertCondition(str_contains(renderAdminRekap($tempDir, ['class_id' => 20]), '<h3>-</h3>'), 'Rata-rata ditampilkan sebagai tanda hubung jika belum ada pertemuan');
+
+$pdoFixture->exec("
+    INSERT INTO tutorial_attendance (tutorial_class_id, user_id, pertemuan_ke, status_hadir)
+        VALUES (10, 2, 5, 'hadir'), (10, 2, 6, 'hadir'), (10, 2, 7, 'hadir'), (10, 3, 8, 'absen');
+");
+assertStudentRow(renderAdminRekap($tempDir, []), 'Siti Aminah', ['75% 6/8', 'Memenuhi Syarat']);
 
 echo "\nSemua $assertionsPassed pengujian fungsi berhasil dengan sempurna!\n";

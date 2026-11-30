@@ -1,3 +1,22 @@
+## 2026-11-30 15:44:22 +0700 — Rekap kehadiran mahasiswa berdasarkan pertemuan terlaksana
+
+**ID:** TUTORIAL-REKAP-PERTEMUAN-TERLAKSANA · **Parent Git:** 3a56a4c18f8c200944b83c8283b1a476dfcf9d82.
+
+**Perubahan dan alasan:** Rekap mahasiswa dan dosen memakai daftar pertemuan P1–P8 yang sudah memiliki isian absensi atau sesi QR. Persentase mahasiswa membagi jumlah Hadir dengan jumlah pertemuan terlaksana di kelasnya, dengan ambang 75%. Kelas tanpa pertemuan memiliki status Belum ada pertemuan dan tidak masuk rata-rata. Ringkasan disimpan per pendaftaran supaya hasil mahasiswa yang sama di dua kelas tidak saling tertimpa.
+
+**Lokasi snapshot:** Waktu WIB di bawah berasal dari penyimpanan terakhir yang tercatat untuk tiap file. Riwayat waktu per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` — simpan terakhir WIB 2026-11-30 15:43:56.
+  - Baris 4, 61–75, 990–995: dokumentasi dan filter status kehadiran, termasuk kelas tanpa pertemuan.
+  - Baris 257–314, 333–340: daftar pertemuan bersama, perhitungan mahasiswa, rata-rata dan pemakaian daftar di tab Dosen.
+  - Baris 390–437: persentase dan label bersama pada CSV, judul kolom Status Kehadiran dan parameter escape CSV eksplisit.
+  - Baris 513, 602, 621–680: filter, status, pecahan hadir/pertemuan dan ringkasan pada cetak.
+  - Baris 1037–1064, 1113–1172: ringkasan dan matriks mahasiswa dengan status netral dan pecahan hadir/pertemuan.
+- `tests/tutorial-rekap-absensi-test.php` — simpan terakhir WIB 2026-11-30 15:43:57.
+  - Baris 181–246, 314–336: fixture pertemuan, pemeriksaan keluaran CSV/cetak, ambang 75%, kelas tanpa pertemuan, rata-rata, filter, dan progres dosen.
+
+**Verifikasi:** `php -l` lulus untuk kedua file PHP. Sebanyak 53 asersi lulus pada PHP 8.6 dengan SQLite in-memory, termasuk tabel dan filter, 0/4/8 pertemuan, sesi QR tanpa isian mahasiswa, CSV, dan cetak. Pengujian keluaran mengecualikan deprecation PHP dari helper lama di luar paket ini. `git diff --check` lulus sebelum commit.
+
 ## 2026-11-28 22.00.30 +0700 — Tahap 7: Penyelarasan portal mahasiswa & sesi CBT per program
 
 **ID:** PRETES-RPL-STAGE7-PORTAL-ALIGNMENT · **Parent Git:** 8719cd5a12c7f26f1db3632ce7f9fc1813ed5815.
