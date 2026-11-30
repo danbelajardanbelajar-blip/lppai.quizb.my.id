@@ -807,6 +807,37 @@ include __DIR__ . '/../includes/header.php';
 .print-only {
     display: none;
 }
+
+.rekap-meeting {
+    min-width: 3.5rem;
+    padding: 4px;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    background: #f8fafc;
+    color: #475569;
+    text-align: center;
+    line-height: 1.25;
+}
+.rekap-meeting--recorded {
+    border-color: #86efac;
+    background: #ecfdf5;
+    color: #166534;
+}
+.rekap-meeting--pending {
+    border-color: #fcd34d;
+    background: #fffbeb;
+    color: #92400e;
+}
+.rekap-meeting-label {
+    display: block;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.rekap-meeting-date {
+    display: block;
+    margin-top: 2px;
+    font-size: 10px;
+}
 .rekap-badge-status {
     display: inline-flex;
     align-items: center;
@@ -1228,8 +1259,8 @@ include __DIR__ . '/../includes/header.php';
                 <span>👨‍🏫</span>
                 <span>Matriks Keterlaksanaan Mengajar Dosen per Kelas</span>
             </div>
-            <div class="no-print" style="font-size:12px; color:#64748b;">
-                Simbol <strong>✓</strong> menandakan perkuliahan telah terlaksana dengan catatan presensi mahasiswa / QR code.
+            <div style="font-size:12px; color:#64748b;">
+                <strong>Hadir / total peserta</strong> · <strong>Belum diisi</strong> = sesi QR tanpa catatan absensi · <strong>—</strong> = belum terlaksana
             </div>
         </div>
         <div class="card-body">
@@ -1282,21 +1313,27 @@ include __DIR__ . '/../includes/header.php';
                                 </td>
                                 <?php for ($p = 1; $p <= 8; $p++):
                                     $det = $rep['meetings_detail'][$p];
-                                    $isHeld = $det['is_held'];
                                     $dateStr = $det['tanggal'] ? date('d/m', strtotime($det['tanggal'])) : '';
+                                    $meetingClass = '';
+                                    $meetingLabel = '—';
+                                    $meetingDetail = 'belum terlaksana';
+                                    if ($det['total_diisi'] > 0) {
+                                        $meetingClass = 'rekap-meeting--recorded';
+                                        $meetingLabel = $det['hadir'] . '/' . $rep['student_count'];
+                                        $meetingDetail = $det['hadir'] . ' hadir dari ' . $rep['student_count'] . ' peserta';
+                                    } elseif ($det['is_held']) {
+                                        $meetingClass = 'rekap-meeting--pending';
+                                        $meetingLabel = 'Belum diisi';
+                                        $meetingDetail = 'sesi QR tanpa catatan absensi';
+                                    }
                                 ?>
                                     <td align="center">
-                                        <?php if ($isHeld): ?>
-                                            <div style="background:#ecfdf5; border:1px solid #86efac; border-radius:6px; padding:3px 2px; text-align:center;" title="Pertemuan <?= $p ?> Terlaksana (<?= $det['tanggal'] ?>) - <?= $det['hadir'] ?> Hadir">
-                                                <div style="color:#047857; font-weight:800; font-size:12px;">✓</div>
-                                                <div style="color:#166534; font-size:9px; font-weight:600;"><?= $dateStr ?: 'Ada' ?></div>
-                                            </div>
-                                        <?php else: ?>
-                                            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:3px 2px; text-align:center; color:#94a3b8;" title="Pertemuan <?= $p ?> Belum Terlaksana">
-                                                <div style="font-size:12px; font-weight:700;">—</div>
-                                                <div style="font-size:9px;">-</div>
-                                            </div>
-                                        <?php endif; ?>
+                                        <div class="rekap-meeting <?= $meetingClass ?>" title="Pertemuan <?= $p ?>: <?= $meetingDetail ?>">
+                                            <strong class="rekap-meeting-label"><?= $meetingLabel ?></strong>
+                                            <?php if ($det['is_held'] && $dateStr !== ''): ?>
+                                                <span class="rekap-meeting-date"><?= $dateStr ?></span>
+                                            <?php endif; ?>
+                                        </div>
                                     </td>
                                 <?php endfor; ?>
                                 <td align="center">

@@ -182,8 +182,8 @@ function setFourHeldMeetings(PDO $pdo): void {
     $pdo->exec("
         DELETE FROM tutorial_attendance WHERE tutorial_class_id = 10 AND pertemuan_ke > 3;
         DELETE FROM tutorial_attendance WHERE tutorial_class_id = 10 AND user_id = 3 AND pertemuan_ke = 3;
-        INSERT INTO tutorial_qr_sessions (tutorial_class_id, pertemuan_ke, token, expires_at)
-            VALUES (10, 4, 'token4', '2026-09-29 09:00:00');
+        INSERT INTO tutorial_qr_sessions (tutorial_class_id, pertemuan_ke, token, expires_at, created_at)
+            VALUES (10, 4, 'token4', '2026-09-29 09:00:00', '2026-09-29 08:00:00');
     ");
 }
 
@@ -333,5 +333,26 @@ $pdoFixture->exec("
         VALUES (10, 2, 5, 'hadir'), (10, 2, 6, 'hadir'), (10, 2, 7, 'hadir'), (10, 3, 8, 'absen');
 ");
 assertStudentRow(renderAdminRekap($tempDir, []), 'Siti Aminah', ['75% 6/8', 'Memenuhi Syarat']);
+
+echo "\n=== TEST 7: Jumlah Hadir per Pertemuan di Tab Dosen ===\n";
+$dosenClassAttendance = renderAdminRekap($tempDir, ['tab' => 'dosen', 'class_id' => 10]);
+assertCondition(str_contains($dosenClassAttendance, '<strong>Hadir / total peserta</strong>'), 'Legenda menjelaskan angka kehadiran');
+assertCondition(
+    preg_match('~title="Pertemuan 1: 2 hadir dari 2 peserta">\s*<strong[^>]*>2/2</strong>\s*<span[^>]*>08/09</span>~', $dosenClassAttendance) === 1,
+    'P1 menampilkan 2/2 dan tanggal langsung dalam kotak'
+);
+assertCondition(
+    preg_match('~title="Pertemuan 4: sesi QR tanpa catatan absensi">\s*<strong[^>]*>Belum diisi</strong>\s*<span[^>]*>29/09</span>~', $dosenClassAttendance) === 1,
+    'P4 dengan QR saja menampilkan Belum diisi dan tanggal'
+);
+assertCondition(
+    preg_match('~title="Pertemuan 8: 0 hadir dari 2 peserta">\s*<strong[^>]*>0/2</strong>\s*</div>~', $dosenClassAttendance) === 1,
+    'P8 dengan absensi tanpa mahasiswa hadir menampilkan 0/2'
+);
+$dosenClassWithoutMeetings = renderAdminRekap($tempDir, ['tab' => 'dosen', 'class_id' => 20]);
+assertCondition(
+    preg_match('~title="Pertemuan 1: belum terlaksana">\s*<strong[^>]*>—</strong>\s*</div>~', $dosenClassWithoutMeetings) === 1,
+    'Pertemuan yang belum terlaksana menampilkan tanda pisah tanpa tanggal'
+);
 
 echo "\nSemua $assertionsPassed pengujian fungsi berhasil dengan sempurna!\n";

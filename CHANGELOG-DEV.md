@@ -1,3 +1,20 @@
+## 2026-11-30 16:06:41 +0700 — Jumlah hadir per pertemuan pada tab Dosen
+
+**ID:** TUTORIAL-REKAP-DOSEN-HADIR-PER-PERTEMUAN · **Parent Git:** 7b2e488c4924f93cc9f2e85c14e35cb63296f88d.
+
+**Perubahan dan alasan:** Matriks tab Dosen menampilkan jumlah Hadir dibanding total Peserta langsung pada P1–P8, dengan tanggal di bawah angka jika tersedia. Pertemuan dengan catatan absensi dan nol hadir menampilkan 0/total. Sesi QR tanpa catatan absensi menampilkan Belum diisi, sedangkan pertemuan yang belum terlaksana menampilkan tanda pisah. Legenda menjelaskan ketiga tampilan agar angka dapat dibaca tanpa mengarahkan kursor.
+
+**Lokasi snapshot:** Waktu WIB di bawah berasal dari penyimpanan terakhir yang tercatat untuk tiap file. Riwayat waktu per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` — simpan terakhir WIB 2026-11-30 16:05:48.
+  - Baris 810–840: gaya kotak pertemuan, angka dan tanggal.
+  - Baris 1262–1263: legenda hadir/total peserta dan status kotak.
+  - Baris 1313–1337: label, tanggal dan tooltip P1–P8 untuk tiga kondisi pertemuan, memakai jumlah peserta dan presensi dari rekap yang ada.
+- `tests/tutorial-rekap-absensi-test.php` — simpan terakhir WIB 2026-11-30 16:06:16.
+  - Baris 185–186, 337–357: tanggal fixture QR tetap dan lima asersi baru untuk legenda, rasio dan tanggal, nol hadir, QR tanpa absensi, serta pertemuan belum terlaksana.
+
+**Verifikasi:** `php -l` lulus untuk kedua file PHP. Sebanyak 58 asersi lulus pada PHP 8.6 dengan SQLite in-memory, termasuk lima asersi baru tab Dosen serta regresi rekap mahasiswa, CSV dan cetak. Pengujian keluaran mengecualikan deprecation PHP dari helper lama di luar paket ini. `git diff --check` lulus sebelum commit.
+
 ## 2026-11-30 15:44:22 +0700 — Rekap kehadiran mahasiswa berdasarkan pertemuan terlaksana
 
 **ID:** TUTORIAL-REKAP-PERTEMUAN-TERLAKSANA · **Parent Git:** 3a56a4c18f8c200944b83c8283b1a476dfcf9d82.
