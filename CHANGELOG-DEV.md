@@ -1,3 +1,20 @@
+## 2026-11-30 18:49:01 +0700 — Menu utama Manajemen Sertifikat
+
+**ID:** SIDEBAR-MANAJEMEN-SERTIFIKAT · **Parent Git:** 714eb799df3a5b31f52f9e303f90fd9081f606c1.
+
+**Perubahan dan alasan:** Sidebar admin memiliki grup utama Manajemen Sertifikat setelah Tutorial RPL. Kelola Nilai (Lama) dipindah dari Tutorial Reguler dan Pengambilan Sertifikat dipindah dari Administrasi & Layanan agar pekerjaan sertifikat dapat diakses dari satu grup. Grup otomatis terbuka ketika salah satu halaman dipilih. Alamat halaman dan akses admin tetap sama.
+
+**Lokasi snapshot:** Waktu WIB di bawah berasal dari penyimpanan terakhir yang tercatat untuk tiap file. Riwayat waktu per baris tidak tersedia.
+
+- `includes/sidebar.php` — simpan terakhir WIB 2026-11-30 18:48:25.
+  - Baris 160–216: daftar rute dan jumlah submenu Tutorial Reguler setelah pemindahan Kelola Nilai (Lama).
+  - Baris 268–289: grup Manajemen Sertifikat, dua submenu dan status aktif.
+  - Baris 339–359: daftar rute dan jumlah submenu Administrasi & Layanan setelah pemindahan Pengambilan Sertifikat.
+- `tests/sidebar-accordion-compact-test.php` — simpan terakhir WIB 2026-11-30 18:48:26.
+  - Baris 27, 34, 59–85: pemeriksaan grup dan render sidebar untuk dua rute sertifikat, dashboard admin, serta dashboard dosen.
+
+**Verifikasi:** `php -l` lulus untuk kedua file PHP dan `git diff --check` lulus. Empat suite PHP lulus, yaitu sidebar accordion (dengan asersi aktif), duplikasi Pretes RPL, sidebar Tutorial RPL/Pretes, serta rekap absensi. Pengujian berjalan di PHP 8.6 dengan SQLite in-memory dan mengecualikan deprecation dari helper lama.
+
 ## 2026-11-30 16:06:41 +0700 — Jumlah hadir per pertemuan pada tab Dosen
 
 **ID:** TUTORIAL-REKAP-DOSEN-HADIR-PER-PERTEMUAN · **Parent Git:** 7b2e488c4924f93cc9f2e85c14e35cb63296f88d.

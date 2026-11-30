@@ -24,13 +24,14 @@ assert(strpos($sidebar, 'class="chevron"') !== false, "[FAIL] Sidebar harus memi
 assert(strpos($sidebar, 'class="nav-group-content"') !== false, "[FAIL] Sidebar harus memiliki .nav-group-content");
 assert(strpos($sidebar, 'data-group="admin-pretes"') !== false, "[FAIL] Group admin-pretes harus ada");
 assert(strpos($sidebar, 'data-group="admin-tutorial"') !== false, "[FAIL] Group admin-tutorial harus ada");
+assert(strpos($sidebar, 'data-group="admin-sertifikat"') !== false, "[FAIL] Group admin-sertifikat harus ada");
 assert(strpos($sidebar, 'data-group="admin-keuangan"') !== false, "[FAIL] Group admin-keuangan harus ada");
 assert(strpos($sidebar, 'data-group="admin-pengguna"') !== false, "[FAIL] Group admin-pengguna harus ada");
 assert(strpos($sidebar, 'data-group="admin-administrasi"') !== false, "[FAIL] Group admin-administrasi harus ada");
 assert(strpos($sidebar, 'data-group="admin-sistem"') !== false, "[FAIL] Group admin-sistem harus ada");
 assert(strpos($sidebar, 'data-group="menu-informasi"') !== false, "[FAIL] Group menu-informasi harus ada");
 assert(strpos($sidebar, 'data-group="menu-akun"') !== false, "[FAIL] Group menu-akun harus ada");
-echo " [PASS] Seluruh 8 group accordion terdefinisi secara rapi dan terstruktur.\n";
+echo " [PASS] Struktur grup accordion tersedia.\n";
 
 echo "\n=== 2. Verifikasi CSS Styling (Emerald Royale Compact) ===\n";
 assert(strpos($css, '.nav-group-toggle') !== false, "[FAIL] style.css harus mendefinisikan .nav-group-toggle");
@@ -54,5 +55,32 @@ assert(strpos($sidebar, 'profil.php') !== false, "[FAIL] Tautan profil.php harus
 assert(strpos($sidebar, 'pengaturan.php') !== false, "[FAIL] Tautan pengaturan.php harus ada");
 assert(strpos($sidebar, 'logout.php') !== false, "[FAIL] Tautan logout.php harus ada");
 echo " [PASS] Status pill dan tautan profil/pengaturan/logout lengkap.\n";
+
+echo "\n=== 5. Verifikasi Menu Manajemen Sertifikat ===\n";
+define('BASE_URL', '');
+define('APP_NAME', 'LPPAI Corner');
+$renderSidebar = static function (string $path, string $role) use ($sidebarFile): string {
+    global $currentPage;
+    $_SERVER['PHP_SELF'] = $path;
+    $currentUser = ['id' => 1, 'role' => $role];
+    ob_start();
+    include $sidebarFile;
+    return ob_get_clean();
+};
+
+$certificateLinks = ['/admin/kelola-nilai.php', '/admin/pengambilan-sertifikat.php'];
+$adminSidebar = $renderSidebar('/admin/dashboard.php', 'admin');
+assert(preg_match('~data-group="admin-sertifikat">\s*<button[^>]*aria-expanded="false"[^>]*>.*?</div>~s', $adminSidebar, $group) === 1, 'Grup sertifikat tertutup pada dashboard.');
+assert(str_contains($group[0], '>Manajemen Sertifikat<'), 'Judul grup sertifikat sesuai.');
+foreach ($certificateLinks as $path) {
+    $href = 'href="' . $path . '"';
+    assert(str_contains($group[0], $href) && substr_count($adminSidebar, $href) === 1, "Tautan $path hanya muncul di Manajemen Sertifikat.");
+    $activeSidebar = $renderSidebar($path, 'admin');
+    assert(preg_match('~class="nav-group open" data-group="admin-sertifikat">\s*<button[^>]*aria-expanded="true"~', $activeSidebar) === 1, "Grup sertifikat terbuka untuk $path.");
+    assert(str_contains($activeSidebar, $href . ' class="page-nav active"'), "Tautan $path aktif.");
+    assert(preg_match('~class="nav-group open" data-group="admin-(tutorial|administrasi)"~', $activeSidebar) === 0, 'Grup asal tidak terbuka pada halaman sertifikat.');
+}
+assert(!str_contains($renderSidebar('/dosen/dashboard.php', 'dosen'), 'data-group="admin-sertifikat"'), 'Grup sertifikat admin tidak muncul untuk dosen.');
+echo " [PASS] Kedua tautan sertifikat dan status aktifnya terverifikasi.\n";
 
 echo "\n✅ Seluruh pengujian sidebar cantik dan compact BERHASIL 100%!\n";

@@ -165,8 +165,7 @@ if (!function_exists('isNavGroupActive')) {
                 'tutorial-pengaturan-generate.php',
                 'tutorial-hasil-plotting.php',
                 'tutorial-rekap-absensi.php',
-                'rekap-nilai.php',
-                'kelola-nilai.php'
+                'rekap-nilai.php'
             ];
             $isTutorialGroupActive = isNavGroupActive($tutorialPages);
             $isTutorialSubmenuActive = in_array($currentPage, [
@@ -180,7 +179,7 @@ if (!function_exists('isNavGroupActive')) {
                 <button type="button" class="nav-group-toggle <?= $isTutorialGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isTutorialGroupActive ? 'true' : 'false' ?>">
                     <span class="icon">🏫</span>
                     <span class="nav-text">Tutorial Reguler</span>
-                    <span class="nav-badge">5</span>
+                    <span class="nav-badge">4</span>
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
@@ -212,9 +211,6 @@ if (!function_exists('isNavGroupActive')) {
                     </a>
                     <a href="<?= BASE_URL ?>/rekap-nilai.php" class="page-nav <?= menuActive('rekap-nilai.php') ?>">
                         <span class="icon">🎓</span> Rekapitulasi Nilai
-                    </a>
-                    <a href="<?= BASE_URL ?>/admin/kelola-nilai.php" class="page-nav <?= menuActive('kelola-nilai.php') ?>">
-                        <span class="icon">📊</span> Kelola Nilai (Lama)
                     </a>
                 </div>
             </div>
@@ -269,7 +265,29 @@ if (!function_exists('isNavGroupActive')) {
                 </div>
             </div>
 
-<!-- KEUANGAN -->
+            <!-- MANAJEMEN SERTIFIKAT -->
+            <?php
+            $sertifikatPages = ['kelola-nilai.php', 'pengambilan-sertifikat.php'];
+            $isSertifikatGroupActive = isNavGroupActive($sertifikatPages);
+            ?>
+            <div class="nav-group <?= $isSertifikatGroupActive ? 'open' : '' ?>" data-group="admin-sertifikat">
+                <button type="button" class="nav-group-toggle <?= $isSertifikatGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isSertifikatGroupActive ? 'true' : 'false' ?>">
+                    <span class="icon">🎓</span>
+                    <span class="nav-text">Manajemen Sertifikat</span>
+                    <span class="nav-badge">2</span>
+                    <span class="chevron">▾</span>
+                </button>
+                <div class="nav-group-content">
+                    <a href="<?= BASE_URL ?>/admin/kelola-nilai.php" class="page-nav <?= menuActive('kelola-nilai.php') ?>">
+                        <span class="icon">📊</span> Kelola Nilai (Lama)
+                    </a>
+                    <a href="<?= BASE_URL ?>/admin/pengambilan-sertifikat.php" class="page-nav <?= menuActive('pengambilan-sertifikat.php') ?>">
+                        <span class="icon">🎓</span> Pengambilan Sertifikat
+                    </a>
+                </div>
+            </div>
+
+            <!-- KEUANGAN -->
             <?php
             $isKeuanganGroupActive = ($currentPage === 'keuangan.php');
             ?>
@@ -320,20 +338,17 @@ if (!function_exists('isNavGroupActive')) {
 
             <!-- ADMINISTRASI & SURAT -->
             <?php
-            $adminPages = ['pengambilan-sertifikat.php', 'inventaris-surat.php', 'jaminan.php'];
+            $adminPages = ['inventaris-surat.php', 'jaminan.php'];
             $isAdminGroupActive = isNavGroupActive($adminPages);
             ?>
             <div class="nav-group <?= $isAdminGroupActive ? 'open' : '' ?>" data-group="admin-administrasi">
                 <button type="button" class="nav-group-toggle <?= $isAdminGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isAdminGroupActive ? 'true' : 'false' ?>">
                     <span class="icon">📑</span>
                     <span class="nav-text">Administrasi & Layanan</span>
-                    <span class="nav-badge">3</span>
+                    <span class="nav-badge">2</span>
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
-                    <a href="<?= BASE_URL ?>/admin/pengambilan-sertifikat.php" class="page-nav <?= menuActive('pengambilan-sertifikat.php') ?>">
-                        <span class="icon">🎓</span> Pengambilan Sertifikat
-                    </a>
                     <a href="<?= BASE_URL ?>/admin/inventaris-surat.php" class="page-nav <?= menuActive('inventaris-surat.php') ?>">
                         <span class="icon">📑</span> Inventaris Surat
                     </a>
