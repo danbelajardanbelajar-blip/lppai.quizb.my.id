@@ -8,7 +8,7 @@
  *
  * Tabel:
  *  - message_threads(id, user_id UNIQUE, status, last_message_at, last_message_preview,
- *                    last_sender_role, user_unread, admin_unread, created_at, updated_at)
+ *                    last_sender_role, user_unread, admin_unread, user_read_through_id, created_at, updated_at)
  *  - messages(id, thread_id, sender_id, sender_role, body, client_id, created_at)
  */
 
@@ -32,6 +32,7 @@ function msgEnsureTables(PDO $pdo): void {
         last_sender_role VARCHAR(20) DEFAULT NULL,
         user_unread INT NOT NULL DEFAULT 0,
         admin_unread INT NOT NULL DEFAULT 0,
+        user_read_through_id INT NOT NULL DEFAULT 0,
         created_at INT NOT NULL,
         updated_at INT NOT NULL
     )$engine");
@@ -44,6 +45,20 @@ function msgEnsureTables(PDO $pdo): void {
         client_id VARCHAR(64) DEFAULT NULL,
         created_at INT NOT NULL
     )$engine");
+    // Upgrade tabel yang sudah ada. Permintaan lain dapat menambah kolom lebih dulu.
+    try {
+        $pdo->query('SELECT user_read_through_id FROM message_threads WHERE 1 = 0');
+    } catch (PDOException $e) {
+        try {
+            $pdo->exec('ALTER TABLE message_threads ADD COLUMN user_read_through_id INT NOT NULL DEFAULT 0');
+        } catch (PDOException $migrationError) {
+            try {
+                $pdo->query('SELECT user_read_through_id FROM message_threads WHERE 1 = 0');
+            } catch (PDOException $missingColumn) {
+                throw $migrationError;
+            }
+        }
+    }
     try {
         if ($sqlite) {
             $pdo->exec('CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(thread_id, id)');
@@ -153,12 +168,13 @@ function msgSend(PDO $pdo, array $user, ?int $threadId, string $body, ?string $c
     $role = $isAdmin ? 'admin' : (strtolower((string)($user['role'] ?? 'mahasiswa')) ?: 'mahasiswa');
     $pdo->beginTransaction();
     try {
-        $pdo->prepare('INSERT INTO messages (thread_id, sender_id, sender_role, body, client_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-            ->execute([(int)$thread['id'], (int)$user['id'], $role, $body, $clientId, $now]);
-        $msgId = (int)$pdo->lastInsertId();
+        // Kunci baris percakapan sebelum memberi ID agar urutan kirim satu percakapan konsisten.
         $counter = $isAdmin ? 'user_unread = user_unread + 1, admin_unread = 0' : 'admin_unread = admin_unread + 1, user_unread = 0';
         $pdo->prepare("UPDATE message_threads SET last_message_at = ?, last_message_preview = ?, last_sender_role = ?, status = 'open', updated_at = ?, $counter WHERE id = ?")
             ->execute([$now, msgPreview($body), $role, $now, (int)$thread['id']]);
+        $pdo->prepare('INSERT INTO messages (thread_id, sender_id, sender_role, body, client_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([(int)$thread['id'], (int)$user['id'], $role, $body, $clientId, $now]);
+        $msgId = (int)$pdo->lastInsertId();
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
@@ -222,10 +238,21 @@ function msgMarkRead(PDO $pdo, array $user, int $threadId): void {
     $pdo->prepare("UPDATE message_threads SET $col = 0 WHERE id = ?")->execute([$threadId]);
 }
 
+/** Konfirmasi pengguna setelah pesan admin ditampilkan di percakapan. */
+function msgRecordUserRead(PDO $pdo, array $user, int $threadId, int $messageId): void {
+    if (msgIsAdmin($user) || $messageId <= 0) return;
+
+    $pdo->prepare("UPDATE message_threads SET user_read_through_id = ?
+        WHERE id = ? AND user_id = ? AND user_read_through_id < ?
+        AND EXISTS (SELECT 1 FROM messages WHERE id = ? AND thread_id = ? AND sender_role = 'admin')")
+        ->execute([$messageId, $threadId, (int)$user['id'], $messageId, $messageId, $threadId]);
+}
+
 /** Ringkasan percakapan untuk klien. */
 function msgThreadSummary(PDO $pdo, array $thread, array $viewer): array {
     $peer = null;
-    if (msgIsAdmin($viewer)) {
+    $isAdmin = msgIsAdmin($viewer);
+    if ($isAdmin) {
         $stmt = $pdo->prepare('SELECT id, nama_lengkap, nim, username, role, program_studi FROM users WHERE id = ?');
         $stmt->execute([(int)$thread['user_id']]);
         $peer = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -233,15 +260,15 @@ function msgThreadSummary(PDO $pdo, array $thread, array $viewer): array {
     return [
         'id' => (int)$thread['id'],
         'user_id' => (int)$thread['user_id'],
-        'title' => msgIsAdmin($viewer) ? ($peer['nama_lengkap'] ?? ('Pengguna #' . $thread['user_id'])) : 'Admin LPPAI',
-        'subtitle' => msgIsAdmin($viewer)
+        'title' => $isAdmin ? ($peer['nama_lengkap'] ?? ('Pengguna #' . $thread['user_id'])) : 'Admin LPPAI',
+        'subtitle' => $isAdmin
             ? trim(($peer['nim'] ?: ($peer['username'] ?? '')) . ' · ' . ucfirst((string)($peer['role'] ?? '')) . (!empty($peer['program_studi']) ? ' · ' . $peer['program_studi'] : ''), ' ·')
             : 'Layanan bantuan LPPAI · biasanya dibalas pada jam kerja',
         'preview' => (string)($thread['last_message_preview'] ?? ''),
         'last_sender_role' => $thread['last_sender_role'] ?? null,
         'last_message_at' => (int)$thread['last_message_at'],
-        'unread' => (int)(msgIsAdmin($viewer) ? $thread['admin_unread'] : $thread['user_unread']),
-    ];
+        'unread' => (int)($isAdmin ? $thread['admin_unread'] : $thread['user_unread']),
+    ] + ($isAdmin ? ['user_read_through_id' => (int)$thread['user_read_through_id']] : []);
 }
 
 /** Daftar percakapan untuk admin (terbaru di atas), opsional pencarian nama/NIM. */
@@ -290,8 +317,14 @@ function msgAdminStartThread(PDO $pdo, array $admin, int $userId): array {
  * Status ringan untuk polling: jumlah belum dibaca + penanda versi (id pesan terakhir yang relevan)
  * + pesan masuk terbaru sejak $sinceId (untuk notifikasi).
  */
-function msgPoll(PDO $pdo, array $user, int $sinceId = 0): array {
+function msgPoll(PDO $pdo, array $user, int $sinceId = 0, int $threadId = 0): array {
+    $receipt = [];
     if (msgIsAdmin($user)) {
+        if ($threadId > 0) {
+            $stmt = $pdo->prepare('SELECT user_read_through_id FROM message_threads WHERE id = ?');
+            $stmt->execute([$threadId]);
+            $receipt['user_read_through_id'] = (int)$stmt->fetchColumn();
+        }
         $unread = (int)$pdo->query('SELECT COALESCE(SUM(admin_unread), 0) FROM message_threads')->fetchColumn();
         $rev = (int)$pdo->query('SELECT COALESCE(MAX(id), 0) FROM messages')->fetchColumn();
         $incomingSql = "SELECT m.*, u.nama_lengkap AS sender_name FROM messages m LEFT JOIN users u ON u.id = m.sender_id
@@ -314,5 +347,5 @@ function msgPoll(PDO $pdo, array $user, int $sinceId = 0): array {
         $stmt->execute($params);
         $incoming = array_map(fn($r) => msgFormat($r, $user), array_reverse($stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
-    return ['unread' => $unread, 'rev' => $rev, 'incoming' => $incoming];
+    return ['unread' => $unread, 'rev' => $rev, 'incoming' => $incoming] + $receipt;
 }

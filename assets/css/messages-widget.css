@@ -151,6 +151,8 @@
 }
 .lmw-msg.is-mine .lmw-msg-body { background: linear-gradient(135deg, var(--lmw-mine), var(--lmw-primary-2)); color: #fff; border: 0; border-bottom-left-radius: 16px; border-bottom-right-radius: 6px; }
 .lmw-msg-meta { font-size: 10.5px; color: var(--lmw-muted); margin: 3px 6px 0; }
+.lmw-msg-receipt { margin-inline-start: 5px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.lmw-msg-receipt.is-read { color: #047857; }
 .lmw-msg.is-pending { opacity: .7; }
 .lmw-msg.is-failed .lmw-msg-body { background: #fee2e2; color: #991b1b; }
 .lmw-msg.is-failed { cursor: pointer; }

@@ -7,10 +7,10 @@
  * di includes/ dan dipanggil dari halaman tipis.
  *
  * Aksi:
- *  poll    {since_id}                  → {unread, rev, incoming[]}              (semua pengguna login)
+ *  poll    {since_id, thread_id?}      → {unread, rev, incoming[], user_read_through_id?}
  *  thread  {thread_id?, after_id?, before_id?} → {thread, messages[], has_more} (non-admin: percakapannya sendiri)
  *  send    {thread_id?, body, client_id?}      → {message}
- *  read    {thread_id?}                → {ok}
+ *  read    {thread_id?, message_id?}   → {success}
  *  threads {q?}                        → {threads[]}                             (admin)
  *  users   {q}                         → {users[]}                               (admin)
  *  start   {user_id}                   → {thread}                                (admin)
@@ -40,15 +40,15 @@ $user = getCurrentUser();
 // Lepaskan kunci sesi lebih awal agar polling tidak menahan request lain
 session_write_close();
 $pdo = getDBConnection();
-msgEnsureTables($pdo);
 $isAdmin = msgIsAdmin($user);
 $action = (string)($input['action'] ?? '');
 $int = static fn(string $k): int => max(0, (int)($input[$k] ?? 0));
 
 try {
+    msgEnsureTables($pdo);
     switch ($action) {
         case 'poll':
-            msgReply(200, ['success' => true] + msgPoll($pdo, $user, $int('since_id')));
+            msgReply(200, ['success' => true] + msgPoll($pdo, $user, $int('since_id'), $int('thread_id')));
         case 'thread':
             msgReply(200, ['success' => true] + msgFetchThread($pdo, $user, $int('thread_id') ?: null, $int('after_id'), $int('before_id')));
         case 'send':
@@ -56,7 +56,14 @@ try {
             msgReply(200, ['success' => true, 'message' => $message]);
         case 'read':
             $thread = msgResolveThread($pdo, $user, $int('thread_id') ?: null, false);
-            if ($thread) msgMarkRead($pdo, $user, (int)$thread['id']);
+            if ($thread) {
+                $messageId = $int('message_id');
+                if ($messageId > 0) {
+                    msgRecordUserRead($pdo, $user, (int)$thread['id'], $messageId);
+                } else {
+                    msgMarkRead($pdo, $user, (int)$thread['id']);
+                }
+            }
             msgReply(200, ['success' => true]);
         case 'threads':
             if (!$isAdmin) msgReply(403, ['success' => false, 'message' => 'Hanya admin.']);

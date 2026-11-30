@@ -29,6 +29,14 @@ $expect = function (callable $fn, string $class, string $msg) use (&$failures) {
 };
 $t = 1000000;
 
+// Skema lama tetap dapat dipakai dan tidak menebak status baca sebelumnya.
+$legacyPdo = new PDO('sqlite::memory:');
+$legacyPdo->exec('CREATE TABLE message_threads (id INTEGER PRIMARY KEY, last_message_at INT, user_unread INT)');
+$legacyPdo->exec('INSERT INTO message_threads VALUES (1, 100, 3)');
+msgEnsureTables($legacyPdo);
+$legacyThread = $legacyPdo->query('SELECT user_unread, user_read_through_id FROM message_threads')->fetch(PDO::FETCH_ASSOC);
+$check((int)$legacyThread['user_unread'] === 3 && (int)$legacyThread['user_read_through_id'] === 0, 'Migrasi menyimpan unread lama, penanda baca mulai dari nol');
+
 // Belum ada pesan
 $check(msgPoll($pdo, $siti)['unread'] === 0 && msgPoll($pdo, $admin)['unread'] === 0, 'Awal: tidak ada pesan belum dibaca');
 $check(msgFetchThread($pdo, $siti, null)['thread'] === null, 'Mahasiswa tanpa percakapan → thread null');
@@ -65,6 +73,26 @@ $check(count(msgFetchThread($pdo, $siti, null, $m1['id'])['messages']) === 1, 'a
 // Admin lain melihat pesan admin pertama sebagai "Admin · nama"
 $v2 = msgFetchThread($pdo, $admin2, (int)$th['id']);
 $check($v2['messages'][1]['sender_name'] === 'Admin · Admin Satu' && !$v2['messages'][1]['mine'], 'Admin lain melihat nama admin pengirim');
+
+// Centang baca hanya berubah setelah penerima menampilkan dan mengonfirmasi pesan admin.
+$threadId = (int)$th['id'];
+$beforeReceipt = msgPoll($pdo, $admin, $r1['id'], $threadId);
+$check($beforeReceipt['user_read_through_id'] === 0 && $v2['thread']['user_read_through_id'] === 0, 'Kirim, polling dan membuka percakapan admin belum mengonfirmasi baca');
+$check(!array_key_exists('user_read_through_id', $sv['thread']) && !array_key_exists('user_read_through_id', msgPoll($pdo, $siti, 0, $threadId)), 'Penanda baca tidak dikirim ke pengguna non-admin');
+msgRecordUserRead($pdo, $budi, $threadId, $r1['id']);
+msgRecordUserRead($pdo, $admin2, $threadId, $r1['id']);
+msgRecordUserRead($pdo, $siti, $threadId, $m1['id']);
+msgRecordUserRead($pdo, $siti, $threadId, $r1['id'] + 1000);
+$check(msgPoll($pdo, $admin, 0, $threadId)['user_read_through_id'] === 0, 'Akun lain, admin, pesan pengguna sendiri dan ID tak dikenal tidak mengubah penanda');
+msgRecordUserRead($pdo, $siti, $threadId, $r1['id']);
+$afterReceipt = msgPoll($pdo, $admin2, $r1['id'], $threadId);
+$check($afterReceipt['rev'] === $beforeReceipt['rev'] && $afterReceipt['user_read_through_id'] === $r1['id'], 'Admin menerima konfirmasi baca tanpa pesan baru');
+
+$r2 = msgSend($pdo, $admin, $threadId, 'Pesan baru setelah yang dibaca.', 'a2', $t + 11);
+$check(msgFetchThread($pdo, $admin, $threadId)['thread']['user_read_through_id'] === $r1['id'], 'Pesan yang baru dikirim masih di luar batas baca');
+msgRecordUserRead($pdo, $siti, $threadId, $r2['id']);
+msgRecordUserRead($pdo, $siti, $threadId, $r1['id']);
+$check(msgPoll($pdo, $admin, 0, $threadId)['user_read_through_id'] === $r2['id'], 'Konfirmasi yang terlambat tidak menurunkan batas baca');
 
 // Akses & validasi
 $expect(fn() => msgFetchThread($pdo, $budi, (int)$th['id']), InvalidArgumentException::class, 'Mahasiswa lain tidak boleh membuka percakapan orang lain');
@@ -108,4 +136,4 @@ foreach (["'exam'", "'camera'", "'upload'", "'fullscreen'", "'modal'", 'Broadcas
 $check(!preg_match('/innerHTML\s*+=\s*+(?!ICON_)/', $js), 'Widget JS tidak memasukkan data pengguna lewat innerHTML (hanya ikon SVG konstan)');
 
 if ($failures) { echo "FAIL:\n - " . implode("\n - ", $failures) . "\n"; exit(1); }
-echo "PASS: layanan Pesan (kirim/balas, unread, poll, idempoten, akses, validasi, rate limit, admin mulai & cari, integrasi widget).\n";
+echo "PASS: layanan Pesan (kirim/balas, unread, konfirmasi baca, migrasi, poll, idempoten, akses, validasi, rate limit, admin mulai & cari, integrasi widget).\n";

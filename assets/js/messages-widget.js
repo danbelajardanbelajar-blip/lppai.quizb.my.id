@@ -25,6 +25,7 @@
     const state = {
         open: false, view: IS_ADMIN ? 'list' : 'chat', threadId: null, thread: null,
         lastId: 0, firstId: 0, hasMore: false, rev: 0, unread: 0,
+        readThroughId: 0, pendingReadId: 0, confirmedReadId: 0,
         polling: null, failures: 0, hiddenReasons: new Set(), forcedHide: new Set(),
         uploads: 0, sending: false, baseTitle: document.title, userInteracted: false,
     };
@@ -190,6 +191,22 @@
             el('p', null, 'Ada pertanyaan seputar pretes, tutorial, atau sertifikat? Kirim pesan ke Admin LPPAI di sini. Balasan akan muncul di jendela ini dan Anda mendapat notifikasi.'));
     }
 
+    function setReceipt(receipt, read) {
+        const label = read ? 'Dibaca pengguna' : 'Terkirim';
+        receipt.textContent = read ? '✓✓' : '✓';
+        receipt.title = label;
+        receipt.setAttribute('aria-label', label);
+        receipt.classList.toggle('is-read', read);
+    }
+
+    function syncReadReceipts(readThroughId) {
+        if (!(readThroughId > state.readThroughId)) return;
+        state.readThroughId = readThroughId;
+        for (const receipt of log.querySelectorAll('.lmw-msg-receipt:not(.is-read)')) {
+            if (Number(receipt.dataset.messageId) <= readThroughId) setReceipt(receipt, true);
+        }
+    }
+
     function bubble(m) {
         const row = el('div', 'lmw-msg ' + (m.mine ? 'is-mine' : 'is-theirs') + (m.pending ? ' is-pending' : '') + (m.failed ? ' is-failed' : ''));
         row.dataset.id = m.id || '';
@@ -198,6 +215,13 @@
         const b = el('div', 'lmw-msg-body');
         b.textContent = m.body;
         const meta = el('div', 'lmw-msg-meta', m.failed ? 'Gagal terkirim · ketuk untuk ulang' : m.pending ? 'Mengirim…' : fmtTime(m.created_at));
+        if (IS_ADMIN && m.from_admin && m.id && !m.pending && !m.failed) {
+            const receipt = el('span', 'lmw-msg-receipt');
+            receipt.dataset.messageId = m.id;
+            receipt.setAttribute('role', 'img');
+            setReceipt(receipt, m.id <= state.readThroughId);
+            meta.append(receipt);
+        }
         row.append(b, meta);
         if (m.failed) {
             row.tabIndex = 0;
@@ -223,6 +247,7 @@
             if (m.id) {
                 state.lastId = Math.max(state.lastId, m.id);
                 state.firstId = state.firstId ? Math.min(state.firstId, m.id) : m.id;
+                if (!IS_ADMIN && m.from_admin) state.pendingReadId = Math.max(state.pendingReadId, m.id);
             }
         }
         if (prepend) {
@@ -240,6 +265,7 @@
         log.replaceChildren(intro);
         log.dataset.lastDay = '';
         state.lastId = 0; state.firstId = 0; state.hasMore = false;
+        state.readThroughId = 0;
         moreBtn.hidden = true;
         renderIntro();
     }
@@ -260,12 +286,14 @@
         showError('');
         try {
             const data = await api('thread', { thread_id: state.threadId || 0 });
+            if (IS_ADMIN && (state.threadId !== threadId || state.view !== 'chat')) return;
             if (data.thread) {
                 state.threadId = data.thread.id;
                 state.thread = data.thread;
                 titleEl.textContent = data.thread.title;
                 subEl.textContent = data.thread.subtitle || '';
                 avatar.textContent = IS_ADMIN ? initials(data.thread.title) : 'LP';
+                syncReadReceipts(data.thread.user_read_through_id);
             }
             appendMessages(data.messages || []);
             state.hasMore = !!data.has_more;
@@ -278,20 +306,26 @@
 
     async function loadOlder() {
         if (!state.firstId) return;
+        const threadId = state.threadId;
         moreBtn.disabled = true;
         try {
-            const data = await api('thread', { thread_id: state.threadId || 0, before_id: state.firstId });
+            const data = await api('thread', { thread_id: threadId || 0, before_id: state.firstId });
+            if (IS_ADMIN && (state.threadId !== threadId || state.view !== 'chat')) return;
+            syncReadReceipts(data.thread?.user_read_through_id);
             appendMessages(data.messages || [], { prepend: true });
             state.hasMore = !!data.has_more;
             moreBtn.hidden = !state.hasMore;
         } catch (e) { showError(e.message); }
-        moreBtn.disabled = false;
+        finally { moreBtn.disabled = false; }
     }
 
     async function fetchNew() {
         if (state.view !== 'chat' || (!state.threadId && IS_ADMIN)) return;
-        const data = await api('thread', { thread_id: state.threadId || 0, after_id: state.lastId });
+        const threadId = state.threadId;
+        const data = await api('thread', { thread_id: threadId || 0, after_id: state.lastId });
+        if (IS_ADMIN && (state.threadId !== threadId || state.view !== 'chat')) return;
         if (data.thread && !state.threadId) state.threadId = data.thread.id;
+        syncReadReceipts(data.thread?.user_read_through_id);
         appendMessages(data.messages || []);
     }
 
@@ -358,8 +392,8 @@
         showError('');
         try {
             const data = await api('send', { thread_id: state.threadId || 0, body: text, client_id: clientId });
-            if (!state.threadId) state.threadId = data.message.thread_id;
-            appendMessages([data.message]);
+            if (!IS_ADMIN && !state.threadId) state.threadId = data.message.thread_id;
+            if (state.view === 'chat' && state.threadId === data.message.thread_id) appendMessages([data.message]);
             state.rev = Math.max(state.rev, data.message.id);
             LS.set('notified', Math.max(Number(LS.get('notified') || 0), data.message.id));
             channel && channel.postMessage({ type: 'sent', id: data.message.id });
@@ -424,6 +458,14 @@
     function schedule(ms) { clearTimeout(state.polling); state.polling = setTimeout(poll, ms ?? nextDelay()); }
     function refreshSoon() { schedule(300); }
 
+    async function confirmUserRead() {
+        if (IS_ADMIN || !state.open || state.view !== 'chat' || document.hidden || !state.threadId) return;
+        const messageId = state.pendingReadId;
+        if (messageId <= state.confirmedReadId) return;
+        await api('read', { thread_id: state.threadId, message_id: messageId });
+        state.confirmedReadId = Math.max(state.confirmedReadId, messageId);
+    }
+
     // Mulai dari pesan terakhir yang sudah dinotifikasi (di tab/halaman mana pun), sehingga pesan yang masuk
     // saat pengguna berpindah halaman tetap dinotifikasi tepat sekali.
     state.rev = Number(LS.get('notified') || 0);
@@ -432,8 +474,11 @@
         if (!navigator.onLine) { schedule(15000); return; }
         try {
             const firstRun = !LS.get('notified');
-            const data = await api('poll', { since_id: state.rev });
-            state.failures = 0;
+            const threadId = IS_ADMIN && state.open && state.view === 'chat' ? state.threadId : null;
+            const data = await api('poll', { since_id: state.rev, thread_id: threadId || 0 });
+            if (threadId && threadId === state.threadId && state.view === 'chat') {
+                syncReadReceipts(data.user_read_through_id);
+            }
             const changed = data.rev !== state.rev;
             state.unread = data.unread;
             updateBadge();
@@ -445,6 +490,8 @@
                 if (state.view === 'chat') await fetchNew();
                 else if (state.view === 'list') await loadThreads();
             }
+            await confirmUserRead();
+            state.failures = 0;
         } catch (e) {
             if (e.status === 401) { clearTimeout(state.polling); root.remove(); return; }
             state.failures++;

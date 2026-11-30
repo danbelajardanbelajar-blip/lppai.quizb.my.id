@@ -1,3 +1,28 @@
+## 2026-11-30 19:03:12 +0700 — Centang terkirim dan dibaca untuk pesan admin
+
+**ID:** MSG-ADMIN-CENTANG-TERKIRIM-DIBACA · **Parent Git:** 352614a3f312adc28b8b2975ccc1189ad9e4848b.
+
+**Perubahan dan alasan:** Widget admin menampilkan ✓ setelah pengiriman berhasil dan ✓✓ setelah pengguna membuka percakapan dan widget di tab terlihat mengonfirmasi pesan admin sampai ID terakhir yang ditampilkan. Polling admin memperbarui centang tanpa pesan baru. Kolom penanda baca ditambahkan ke percakapan yang sudah ada dengan nilai awal nol, karena riwayat konfirmasi baca sebelumnya belum direkam.
+
+**Lokasi snapshot:** Waktu WIB di bawah berasal dari penyimpanan terakhir yang tercatat untuk tiap file. Riwayat waktu per baris tidak tersedia.
+
+- `includes/messaging.php` — simpan terakhir WIB 2026-11-30 18:59:42.
+  - Baris 11, 26–61: definisi dan migrasi kolom penanda baca.
+  - Baris 169–178: urutan kunci percakapan dan penyimpanan pesan untuk menjaga urutan ID dalam percakapan.
+  - Baris 241–271, 320–350: validasi kepemilikan dan peran pengirim, kemajuan penanda monoton, dan data receipt untuk admin.
+- `includes/messaging-api.php` — simpan terakhir WIB 2026-11-30 18:59:42.
+  - Baris 10–13, 40–67: kontrak aksi poll/read dan migrasi dalam penanganan error API.
+- `assets/js/messages-widget.js` — simpan terakhir WIB 2026-11-30 19:01:10.
+  - Baris 28, 194–225, 250–268: status indikator dan pembaruan tampilan centang.
+  - Baris 287–329, 394–396: pemuatan percakapan, riwayat dan tanggapan pengiriman sesuai percakapan aktif.
+  - Baris 461–494: konfirmasi saat percakapan pengguna terlihat serta pembaruan centang lewat polling admin.
+- `assets/css/messages-widget.css` — simpan terakhir WIB 2026-11-30 19:00:26.
+  - Baris 154–155: gaya centang dan warna status dibaca.
+- `tests/messaging-test.php` — simpan terakhir WIB 2026-11-30 19:01:10.
+  - Baris 32–39, 77–96, 139: regresi migrasi, validasi konfirmasi, pembaruan tanpa pesan baru, dan laporan hasil.
+
+**Verifikasi:** Tiga file PHP lulus `php -l`, layanan pesan lulus pengujian dengan SQLite, dan JavaScript lulus `node --check`. Simulasi dua klien dengan jsdom dan API tiruan memverifikasi parsing CSS, centang setelah kirim, centang ganda setelah konfirmasi, tab tersembunyi, riwayat saat dibuka ulang, dan pesan gagal. `git diff --check` lulus. Basis data hosting tidak digunakan untuk pengujian lokal.
+
 ## 2026-11-30 18:49:01 +0700 — Menu utama Manajemen Sertifikat
 
 **ID:** SIDEBAR-MANAJEMEN-SERTIFIKAT · **Parent Git:** 714eb799df3a5b31f52f9e303f90fd9081f606c1.
