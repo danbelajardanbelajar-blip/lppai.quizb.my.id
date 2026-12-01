@@ -2435,6 +2435,30 @@ table tbody tr.removing {
 .dosen-nilai-table td.dosen-cell-average {
     font-variant-numeric: tabular-nums;
 }
+.dosen-score-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 6px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+    color: #0f172a;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+.dosen-score-button:hover {
+    border-color: #86efac;
+    background: #ecfdf5;
+}
+.dosen-score-button:focus-visible {
+    outline: 2px solid #047857;
+    outline-offset: 2px;
+}
+.dosen-score-label { display: none; }
 .dosen-nilai-table td.dosen-cell-average strong {
     display: inline-block;
     min-width: 52px;
@@ -2614,22 +2638,24 @@ table tbody tr.removing {
     }
     .dosen-nilai-table tbody td.dosen-cell-score,
     .dosen-nilai-table tbody tr:last-child td.dosen-cell-score {
+        padding: 0;
+        border: none;
+        background: transparent;
+    }
+    .dosen-nilai-table tbody td.dosen-cell-score::before { display: none; }
+    .dosen-nilai-table .dosen-score-button {
         flex-direction: column;
-        align-items: center;
-        justify-content: center;
         gap: 2px;
         padding: 8px 4px;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        background: #f8fafc;
-        text-align: center;
-        font-weight: 700;
+        min-height: 52px;
         font-size: 15px;
-        color: #0f172a;
     }
-    .dosen-nilai-table tbody td.dosen-cell-score::before {
+    .dosen-nilai-table .dosen-score-label {
+        display: block;
+        color: #64748b;
         font-size: 10.5px;
         letter-spacing: 0.02em;
+        text-transform: uppercase;
         text-align: center;
     }
     .dosen-nilai-table tbody td.dosen-cell-average,

@@ -449,7 +449,16 @@ include __DIR__ . '/../includes/header.php';
     <a href="?id=<?= $class_id ?>&tab=rekap_absensi" style="padding:10px 20px; text-decoration:none; color:<?= $activeTab==='rekap_absensi' ? 'var(--primary)' : '#64748b' ?>; border-bottom:2px solid <?= $activeTab==='rekap_absensi' ? 'var(--primary)' : 'transparent' ?>; font-weight:<?= $activeTab==='rekap_absensi' ? 'bold' : 'normal' ?>;">📊 Rekap Kehadiran</a>
 </div>
 
-<?php if ($activeTab === 'nilai'): ?>
+<?php if ($activeTab === 'nilai'):
+    $categories = [
+        'thaharah' => ['Thaharah', 'Ketuntasan Hafalan Thaharah'],
+        'shalat' => ['Shalat', 'Ketuntasan Hafalan Bacaan Shalat'],
+        'surat_pendek' => ['Surat Pendek', 'Ketuntasan Hafalan Surat Pendek'],
+        'amaliyah' => ['Amaliyah', 'Ketuntasan Hafalan Amaliyah'],
+        'jenazah' => ['Jenazah', 'Ketuntasan Praktek Merawat Jenazah'],
+        'ujian_tulis' => ['Ujian Tulis', 'Nilai Ujian Tulis'],
+    ];
+?>
     <!-- TAB NILAI -->
     <div class="card">
         <div class="card-header">📝 Daftar Mahasiswa & Penilaian</div>
@@ -465,12 +474,9 @@ include __DIR__ . '/../includes/header.php';
                             <tr>
                                 <th width="40">No</th>
                                 <th>Mahasiswa</th>
-                                <th>Thaharah</th>
-                                <th>Shalat</th>
-                                <th>Srt Pdk</th>
-                                <th>Amaliyah</th>
-                                <th>Jenazah</th>
-                                <th>UT</th>
+                                <?php foreach ($categories as [$label]): ?>
+                                    <th scope="col"><?= sanitize($label) ?></th>
+                                <?php endforeach; ?>
                                 <th>Rata-Rata</th>
                                 <th>Aksi</th>
                             </tr>
@@ -483,25 +489,31 @@ include __DIR__ . '/../includes/header.php';
                                     <strong><?= adminUserProfileLink($s['nama_lengkap'], $s['user_id'] ?? null) ?></strong><br>
                                     <small style="color:#64748b;"><?= sanitize($s['nim']) ?> - <?= sanitize($s['program_studi']) ?> <?= renderJenisProgramBadge($s['jenis_program'] ?? 'Reguler', true) ?></small>
                                 </td>
-                                <td align="center" class="dosen-cell-score" data-label="Thaharah" data-score-col="thaharah"><?= $s['nilai_thaharah'] !== null ? number_format($s['nilai_thaharah'], 1) : '-' ?></td>
-                                <td align="center" class="dosen-cell-score" data-label="Shalat" data-score-col="shalat"><?= $s['nilai_shalat'] !== null ? number_format($s['nilai_shalat'], 1) : '-' ?></td>
-                                <td align="center" class="dosen-cell-score" data-label="Srt Pdk" data-score-col="surat_pendek"><?= $s['nilai_surat_pendek'] !== null ? number_format($s['nilai_surat_pendek'], 1) : '-' ?></td>
-                                <td align="center" class="dosen-cell-score" data-label="Amaliyah" data-score-col="amaliyah"><?= $s['nilai_amaliyah'] !== null ? number_format($s['nilai_amaliyah'], 1) : '-' ?></td>
-                                <td align="center" class="dosen-cell-score" data-label="Jenazah" data-score-col="jenazah"><?= $s['nilai_jenazah'] !== null ? number_format($s['nilai_jenazah'], 1) : '-' ?></td>
-                                <td align="center" class="dosen-cell-score" data-label="UT" data-score-col="ujian_tulis"><?= $s['nilai_ujian_tulis'] !== null ? number_format($s['nilai_ujian_tulis'], 1) : '-' ?></td>
+                                <?php
+                                $sum = 0;
+                                $count = 0;
+                                foreach ($categories as $category => [$label]):
+                                    $score = $s['nilai_' . $category];
+                                    if ($score !== null) {
+                                        $sum += (float)$score;
+                                        $count++;
+                                    }
+                                    $displayScore = $score === null ? '-' : number_format($score, 1);
+                                    $scoreId = 'nilai-' . (int)$s['reg_id'] . '-' . $category;
+                                ?>
+                                <td align="center" class="dosen-cell-score"
+                                    data-order="<?= $score === null ? '' : $displayScore ?>" data-search="<?= $displayScore ?>">
+                                    <button type="button" class="dosen-score-button" data-nilai-category="<?= $category ?>"
+                                            aria-label="<?= sanitize('Input nilai ' . $label . ' untuk ' . $s['nama_lengkap']) ?>"
+                                            aria-describedby="<?= $scoreId ?>" aria-haspopup="dialog" aria-controls="nilaiModal"
+                                            onclick="openNilaiModalFromBtn(this)">
+                                        <span class="dosen-score-label" aria-hidden="true"><?= sanitize($label) ?></span>
+                                        <span id="<?= $scoreId ?>" data-score-col="<?= $category ?>"><?= $displayScore ?></span>
+                                    </button>
+                                </td>
+                                <?php endforeach; ?>
                                 <td align="center" class="dosen-cell-average" data-label="Rata-Rata">
-                                    <strong data-score-col="overall">
-                                        <?php
-                                        $sum = 0; $count = 0;
-                                        if ($s['nilai_thaharah'] !== null) { $sum += (float)$s['nilai_thaharah']; $count++; }
-                                        if ($s['nilai_shalat'] !== null) { $sum += (float)$s['nilai_shalat']; $count++; }
-                                        if ($s['nilai_surat_pendek'] !== null) { $sum += (float)$s['nilai_surat_pendek']; $count++; }
-                                        if ($s['nilai_amaliyah'] !== null) { $sum += (float)$s['nilai_amaliyah']; $count++; }
-                                        if ($s['nilai_jenazah'] !== null) { $sum += (float)$s['nilai_jenazah']; $count++; }
-                                        if ($s['nilai_ujian_tulis'] !== null) { $sum += (float)$s['nilai_ujian_tulis']; $count++; }
-                                        echo $count > 0 ? number_format(round($sum / $count, 2), 2) : '-';
-                                        ?>
-                                    </strong>
+                                    <strong data-score-col="overall"><?= $count > 0 ? number_format(round($sum / $count, 2), 2) : '-' ?></strong>
                                 </td>
                                 <td class="dosen-cell-actions" data-label="Aksi">
                                     <button type="button"
@@ -509,6 +521,7 @@ include __DIR__ . '/../includes/header.php';
                                             data-reg-id="<?= $s['reg_id'] ?>"
                                             data-student-name="<?= htmlspecialchars($s['nama_lengkap'], ENT_QUOTES, 'UTF-8') ?>"
                                             data-nilai-detail="<?= htmlspecialchars($s['nilai_detail'] ?? '{}', ENT_QUOTES, 'UTF-8') ?>"
+                                            aria-haspopup="dialog" aria-controls="nilaiModal"
                                             onclick="openNilaiModalFromBtn(this)">✏️ Input Rinci</button>
                                 </td>
                             </tr>
@@ -521,7 +534,7 @@ include __DIR__ . '/../includes/header.php';
     </div>
 
     <!-- Modal Nilai Rinci -->
-    <div id="nilaiModal" class="nilai-modal-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000; overflow-y:auto;">
+    <div id="nilaiModal" class="nilai-modal-overlay" role="dialog" aria-labelledby="nilaiModalHeading" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000; overflow-y:auto;">
         <div class="nilai-modal-dialog" style="background:#fff; width:90%; max-width:800px; margin:40px auto; border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.2);">
             <form method="POST" id="formNilaiRinci">
                 <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
@@ -529,24 +542,14 @@ include __DIR__ . '/../includes/header.php';
                 <input type="hidden" name="reg_id" id="modal_reg_id" value="">
 
                 <div class="nilai-modal-head" style="padding:20px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:12px; position:sticky; top:0; background:#fff; z-index:10; border-radius:8px 8px 0 0;">
-                    <h3 style="margin:0;">Input Nilai Rinci: <span id="modal_student_name"></span></h3>
+                    <h3 id="nilaiModalHeading" style="margin:0;"><span id="modal_nilai_title">Input Nilai Rinci</span> · <span id="modal_student_name"></span></h3>
                     <button type="button" onclick="closeNilaiModal()" aria-label="Tutup" class="nilai-modal-close" style="background:none; border:none; font-size:24px; cursor:pointer;">&times;</button>
                 </div>
 
                 <div class="nilai-modal-body" style="padding:20px;">
-                    <?php
-                    $categories = [
-                        'thaharah' => 'Ketuntasan Hafalan Thaharah',
-                        'shalat' => 'Ketuntasan Hafalan Bacaan Shalat',
-                        'surat_pendek' => 'Ketuntasan Hafalan Surat Pendek',
-                        'amaliyah' => 'Ketuntasan Hafalan Amaliyah',
-                        'jenazah' => 'Ketuntasan Praktek Merawat Jenazah',
-                        'ujian_tulis' => 'Nilai Ujian Tulis'
-                    ];
-                    foreach($categories as $cat_key => $cat_name):
-                    ?>
-                    <div style="margin-bottom:30px;">
-                        <h4 style="background:#f1f5f9; padding:10px; border-radius:4px; margin-bottom:10px;"><?= $cat_name ?></h4>
+                    <?php foreach ($categories as $cat_key => [$label, $heading]): ?>
+                    <section data-nilai-category-panel="<?= $cat_key ?>" data-nilai-label="<?= sanitize($label) ?>" style="margin-bottom:30px;">
+                        <h4 style="background:#f1f5f9; padding:10px; border-radius:4px; margin-bottom:10px;"><?= sanitize($heading) ?></h4>
                         <table class="nilai-rinci-table" style="width:100%; border-collapse:collapse;">
                             <tbody>
                                 <?php foreach($materi_list[$cat_key] as $key => $materi): ?>
@@ -569,7 +572,7 @@ include __DIR__ . '/../includes/header.php';
                                 <?php endforeach; ?>
                             </tbody>
                         </table>
-                    </div>
+                    </section>
                     <?php endforeach; ?>
                 </div>
 
@@ -587,6 +590,7 @@ include __DIR__ . '/../includes/header.php';
     var nilaiFeedbackVersion = 0;
     var nilaiSaveQueue = Promise.resolve();
     var nilaiActiveSavePromise = null;
+    var nilaiModalTrigger = null;
 
     function trackNilaiChange(control) {
         var status = control.closest('tr').querySelector('.nilai-save-status');
@@ -610,13 +614,13 @@ include __DIR__ . '/../includes/header.php';
     }
 
     function openNilaiModalFromBtn(btn) {
-        var regId = btn.getAttribute('data-reg-id');
-        var studentName = btn.getAttribute('data-student-name') || '';
-        var detailJson = btn.getAttribute('data-nilai-detail') || '{}';
-        openNilaiModal(regId, studentName, detailJson);
+        var studentButton = btn.closest('tr').querySelector('.btn-input-nilai');
+        nilaiModalTrigger = btn;
+        openNilaiModal(studentButton.dataset.regId, studentButton.dataset.studentName,
+            studentButton.dataset.nilaiDetail || '{}', btn.dataset.nilaiCategory);
     }
 
-    function openNilaiModal(regId, studentName, detailJson) {
+    function openNilaiModal(regId, studentName, detailJson, category) {
         if (nilaiSaveTimer) {
             clearTimeout(nilaiSaveTimer);
             nilaiSaveTimer = null;
@@ -629,7 +633,19 @@ include __DIR__ . '/../includes/header.php';
         });
 
         document.getElementById('modal_reg_id').value = regId;
-        document.getElementById('modal_student_name').innerText = studentName;
+        document.getElementById('modal_student_name').textContent = studentName;
+
+        var modal = document.getElementById('nilaiModal');
+        var panels = Array.from(modal.querySelectorAll('[data-nilai-category-panel]'));
+        var selectedPanel = panels.find(function(panel) {
+            return panel.dataset.nilaiCategoryPanel === category;
+        });
+        panels.forEach(function(panel) {
+            // Sembunyikan tampilan saja agar nilai komponen lain tetap ikut dalam FormData.
+            panel.hidden = !!selectedPanel && panel !== selectedPanel;
+        });
+        document.getElementById('modal_nilai_title').textContent = selectedPanel
+            ? 'Input Nilai ' + selectedPanel.dataset.nilaiLabel : 'Input Nilai Rinci';
 
         // Clear all inputs first
         var inputs = document.querySelectorAll('#formNilaiRinci input[type="number"]');
@@ -650,13 +666,17 @@ include __DIR__ . '/../includes/header.php';
             }
         }
 
-        document.getElementById('nilaiModal').style.display = 'block';
+        modal.style.display = 'block';
+        modal.scrollTop = 0;
+        modal.querySelector('.nilai-modal-close').focus();
     }
 
     function closeNilaiModal() {
         autoSaveNilaiNow().then(function(saved) {
             if (saved && !nilaiActiveSavePromise && !nilaiDirty) {
                 document.getElementById('nilaiModal').style.display = 'none';
+                if (nilaiModalTrigger) nilaiModalTrigger.focus();
+                nilaiModalTrigger = null;
             }
         });
     }
@@ -729,11 +749,22 @@ include __DIR__ . '/../includes/header.php';
                 if (row && data.averages) {
                     Object.keys(data.averages).forEach(function(col) {
                         var cell = row.querySelector('[data-score-col="' + col + '"]');
-                        if (cell) cell.textContent = data.averages[col];
+                        if (!cell) return;
+                        var score = data.averages[col];
+                        cell.textContent = score;
+                        var tableCell = cell.closest('td[data-order]');
+                        if (tableCell) {
+                            tableCell.dataset.order = score === '-' ? '' : score;
+                            tableCell.dataset.search = score;
+                        }
                     });
                     var btn = row.querySelector('.btn-input-nilai');
                     if (btn && data.detail !== undefined) {
                         btn.setAttribute('data-nilai-detail', JSON.stringify(data.detail));
+                    }
+                    var table = row.closest('table');
+                    if (window.jQuery && jQuery.fn.DataTable && jQuery.fn.DataTable.isDataTable(table)) {
+                        jQuery(table).DataTable().row(row).invalidate('dom');
                     }
                 }
                 report('✓ Berhasil tersimpan', 'saved', data.attendance);
@@ -755,6 +786,11 @@ include __DIR__ . '/../includes/header.php';
     (function initNilaiAutoSave() {
         var form = document.getElementById('formNilaiRinci');
         if (!form) return;
+        form.addEventListener('keydown', function(e) {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            closeNilaiModal();
+        });
         form.addEventListener('submit', function(e) {
             e.preventDefault();
             autoSaveNilaiNow();

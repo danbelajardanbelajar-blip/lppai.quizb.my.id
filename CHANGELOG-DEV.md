@@ -1,3 +1,19 @@
+## 2026-12-01 19:05:35 +0700 — Buka input nilai dosen dari kolom komponen
+
+**ID:** DOSEN-NILAI-MODAL-PER-KOMPONEN · **Parent Git:** 5767fd3c5f1e261da2f5fa0cad570030bc0c6123.
+
+**Perubahan dan alasan:** Kolom Thaharah, Shalat, Surat Pendek, Amaliyah, Jenazah, dan Ujian Tulis membuka modal Input Rinci pada komponen yang dipilih. Tombol Input Rinci membuka seluruh komponen. Field komponen tersembunyi tetap terisi agar perubahan satu komponen tidak menghapus nilai lain. Tombol dapat difokuskan dari papan ketik, dan fokus kembali ke pemicu setelah modal ditutup. Nilai pada tabel, metadata sortir/pencarian, dan indikator presensi diperbarui setelah simpan.
+
+**Lokasi snapshot:** Waktu WIB di bawah berasal dari penyimpanan terakhir yang tercatat untuk tiap file. Riwayat waktu per baris tidak tersedia.
+
+- `dosen/detail-kelas.php` — simpan terakhir WIB 2026-12-01 19:03:50.
+  - Baris 452–525, 537–575 — metadata enam komponen, tombol pada sel nilai, tampilan modal dan panel komponen.
+  - Baris 593, 616–682, 752–770, 787–795 — pemilihan panel, pengembalian fokus, pembaruan DataTables dan penutupan lewat Escape.
+- `assets/css/style.css` — simpan terakhir WIB 2026-12-01 19:03:06.
+  - Baris 2438–2461, 2641–2660 — gaya tombol komponen, fokus papan ketik, dan kartu pada HP.
+
+**Verifikasi:** `php -l`, sintaks skrip hasil render, `git diff --check`, suite absensi mobile, 50 pemeriksaan rekap, dan enam skenario POST nilai/presensi lulus. Simulasi jsdom lulus untuk enam modal terfilter, modal lengkap, fokus/close, pemisahan mahasiswa, nilai komponen tersembunyi, serta sortir dan pencarian DataTables 1.13.8 sebelum dan sesudah simpan. Pengujian juga memeriksa regresi indikator nilai dan presensi dengan API tiruan.
+
 ## 2026-12-01 18:53:34 +0700 — Presensi otomatis dari nilai rinci dosen
 
 **ID:** DOSEN-NILAI-PRESENSI-QR-HARI-INI · **Parent Git:** 412569a2cdbc048d6fb959d2b627150ef14cca53.
