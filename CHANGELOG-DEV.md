@@ -1,3 +1,20 @@
+## 2026-12-01 21:26:20 +0700 — Modal edit presensi di rekap admin
+
+**ID:** ADMIN-TUTORIAL-REKAP-MODAL-EDIT-PRESENSI · **Parent Git:** 60a870105ce11e7d048da3373e8cf5b90b67ced8.
+
+**Perubahan dan alasan:** Edit Presensi dari baris mahasiswa membuka dialog di atas tabel. Isi modal dimuat terpisah ketika memilih mahasiswa atau mengganti P1–P8. Formulir tetap memakai validasi, CSRF, dan pemeriksaan benturan yang sudah ada. Setelah simpan, rekap diperbarui dengan filter yang sama dan modal terbuka dengan konfirmasi. Saat modal ditutup, fokus kembali ke tautan pemicu jika masih ada.
+
+**Lokasi snapshot:** Waktu WIB di bawah berasal dari penyimpanan terakhir yang tercatat untuk tiap file. Riwayat waktu per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` — simpan terakhir WIB 2026-12-01 21:25:02.
+  - Baris 372–436 — perender konten yang dipakai oleh modal awal dan permintaan fragmen, serta respons tanpa cache.
+  - Baris 980–1010, 1244–1251, 1299, 1362–1365 — gaya modal, kerangka dialog, dan tautan pada tabel.
+  - Baris 1419–1507 — pembukaan dialog, pergantian pertemuan, pembatalan pemuatan, galat, dan pemulihan fokus.
+- `tests/tutorial-rekap-absensi-test.php` — simpan terakhir WIB 2026-12-01 21:22:45.
+  - Baris 213–233, 507–512 — skenario fragmen modal dan status dialog awal serta setelah simpan.
+
+**Verifikasi:** `php -l` kedua file PHP dan `git diff --check` lulus. Pengujian SQLite lulus untuk 57 pemeriksaan rekap, dua skenario fragmen, sembilan skenario POST edit, CSV, dan cetak. Simulasi jsdom dari halaman PHP yang dirender memeriksa sintaks JS/CSS, pembukaan modal tanpa navigasi, perpindahan P1/P2, filter, target POST, pembatalan, galat, fokus dan pembukaan setelah simpan. Metode dialog bawaan disimulasikan dalam jsdom. Hosting tidak dipakai dalam pengujian lokal.
+
 ## 2026-12-01 21:14:21 +0700 — Edit presensi dari rekap Tutorial Reguler
 
 **ID:** ADMIN-TUTORIAL-REKAP-EDIT-PRESENSI · **Parent Git:** a69b107775c70fb5a065907bf266158ccdef9484.

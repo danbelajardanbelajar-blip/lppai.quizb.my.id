@@ -210,6 +210,27 @@ function assertStudentRow(string $html, string $student, array $expected): void 
     assertCondition(false, "Baris rekap $student ditemukan");
 }
 
+// Muat fragmen modal tanpa merender ulang halaman rekap.
+if (($argv[1] ?? '') === 'edit_panel') {
+    $missing = ($argv[2] ?? '') === 'missing';
+    $currentUserMock = ['id' => 99, 'nama_lengkap' => 'Admin LPPAI', 'role' => 'admin'];
+    $_GET = ['class_id' => 10, 'edit_reg_id' => $missing ? 103 : 101, 'pertemuan' => 2, 'edit_panel' => '1'];
+    register_shutdown_function(function () use ($missing) {
+        $html = ob_get_clean();
+        assertCondition(str_contains($html, '<div data-presensi-edit-panel>') && !str_contains($html, '<dialog'), 'Respons hanya berisi konten modal');
+        assertCondition(!str_contains($html, 'Matriks Presensi Kumulatif Mahasiswa'), 'Fragmen tidak memuat tabel rekap');
+        if ($missing) {
+            assertCondition(!str_contains($html, '<form') && str_contains($html, 'tidak ditemukan'), 'Target di luar filter tidak mendapat formulir');
+        } else {
+            assertCondition(str_contains($html, 'Status pertemuan 2') && str_contains($html, 'value="2026-09-15"'), 'Fragmen memakai data pertemuan yang diminta');
+            assertCondition(str_contains($html, 'name="csrf_token"') && str_contains($html, 'name="attendance_version"'), 'Formulir modal menyertakan perlindungan simpan');
+        }
+    });
+    ob_start();
+    include $tempDir . '/admin/tutorial-rekap-absensi.php';
+    throw new RuntimeException('Rute fragmen seharusnya selesai setelah mengirim konten modal.');
+}
+
 // Koreksi admin yang berhasil berakhir dengan redirect, jadi jalankan skenario dalam proses tersendiri.
 if (($argv[1] ?? '') === 'edit_attendance') {
     $scenario = $argv[2] ?? 'update';
@@ -483,9 +504,12 @@ assertCondition(
 );
 
 echo "\n=== TEST 8: Editor Presensi Admin ===\n";
+assertCondition(preg_match('/<dialog[^>]+id="edit-presensi"[^>]*>/', renderAdminRekap($tempDir, []), $dialogTag) === 1
+    && !str_contains($dialogTag[0], 'open'), 'Modal tertutup saat rekap dibuka');
 $_SESSION['tutorial_rekap_attendance_saved'] = [101, 2];
 $adminEditor = renderAdminRekap($tempDir, ['class_id' => 10, 'q' => 'Siti', 'edit_reg_id' => 101, 'pertemuan' => 2]);
 assertCondition(str_contains($adminEditor, 'aria-label="Edit presensi Siti Aminah"'), 'Aksi edit tersedia pada baris mahasiswa');
+assertCondition(preg_match('/<dialog[^>]+id="edit-presensi"[^>]*\bopen\b[^>]*>/', $adminEditor) === 1, 'URL editor dan redirect simpan membuka modal');
 assertCondition(str_contains($adminEditor, 'Status pertemuan 2') && str_contains($adminEditor, 'value="hadir" selected'), 'Editor memuat status pertemuan terpilih');
 assertCondition(str_contains($adminEditor, 'value="2026-09-15"') && str_contains($adminEditor, 'q=Siti'), 'Editor memuat tanggal presensi dan mempertahankan filter');
 assertCondition(str_contains($adminEditor, 'Presensi pertemuan 2 berhasil disimpan.') && !isset($_SESSION['tutorial_rekap_attendance_saved']), 'Konfirmasi simpan ditampilkan sekali');

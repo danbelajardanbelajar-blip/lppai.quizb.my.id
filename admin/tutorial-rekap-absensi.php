@@ -369,6 +369,71 @@ if ($editStudent) {
     $editDate = $editRecord['tanggal'] ?? $classMeetingDates[$editKey[0]][$editMeeting] ?? '';
 }
 
+$isEditPanelRequest = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && ($_GET['edit_panel'] ?? '') === '1';
+$showEditModal = $activeTab === 'mahasiswa' && ($editStudent || $editError !== '' || isset($_GET['edit_reg_id']));
+$editPanel = '';
+if ($showEditModal || $isEditPanelRequest) {
+    ob_start();
+    ?>
+    <div data-presensi-edit-panel>
+        <?php if ($editError !== ''): ?>
+            <div class="alert alert-danger" role="alert"><?= sanitize($editError) ?></div>
+        <?php elseif ($editSaved): ?>
+            <div class="alert alert-success" role="status">✓ Presensi pertemuan <?= $editMeeting ?> berhasil disimpan.</div>
+        <?php endif; ?>
+        <?php if ($editStudent): ?>
+            <p style="margin-bottom:12px;">
+                <strong><?= sanitize($editStudent['nama_lengkap']) ?></strong>
+                · <?= sanitize($editStudent['nim']) ?> · <?= sanitize($editStudent['nama_kelas']) ?>
+            </p>
+            <nav aria-label="Pilih pertemuan untuk diedit" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;">
+                <?php for ($meeting = 1; $meeting <= $max_pertemuan; $meeting++): ?>
+                    <a href="<?= sanitize($attendanceEditUrl($editRegId, $meeting)) ?>" data-no-spa data-presensi-edit-link
+                       class="btn btn-sm <?= $meeting === $editMeeting ? 'btn-primary' : 'btn-outline' ?>"
+                       <?= $meeting === $editMeeting ? 'aria-current="page"' : '' ?>>P<?= $meeting ?></a>
+                <?php endfor; ?>
+            </nav>
+            <form method="POST" action="<?= sanitize($attendanceEditUrl($editRegId, $editMeeting)) ?>" data-no-spa>
+                <input type="hidden" name="action" value="edit_attendance">
+                <input type="hidden" name="csrf_token" value="<?= sanitize(csrfToken()) ?>">
+                <input type="hidden" name="attendance_version" value="<?= $recordVersion($editRecord) ?>">
+                <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:8px;">
+                    <div>
+                        <label for="edit-attendance-status" style="display:block;font-weight:600;">Status pertemuan <?= $editMeeting ?></label>
+                        <select id="edit-attendance-status" name="status_hadir" class="form-control" required>
+                            <?php foreach ($editableStatuses as $code => $label): ?>
+                                <option value="<?= $code ?>" <?= $editStatus === $code ? 'selected' : '' ?>><?= sanitize($label) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="edit-attendance-date" style="display:block;font-weight:600;">Tanggal pertemuan</label>
+                        <input id="edit-attendance-date" type="date" name="tanggal" class="form-control" value="<?= sanitize($editDate) ?>" aria-describedby="edit-attendance-date-help">
+                    </div>
+                </div>
+                <p id="edit-attendance-date-help" style="color:#475569;margin-bottom:12px;">
+                    Tanggal wajib diisi untuk Hadir, Izin, Sakit, atau Alpa. Pilih Belum diisi untuk mengosongkan catatan pertemuan ini.
+                </p>
+                <button type="submit" class="btn btn-primary">Simpan Presensi</button>
+                <a href="?<?= sanitize($baseFilterQuery) ?>" class="btn btn-outline" data-no-spa data-presensi-edit-close>Tutup Edit</a>
+            </form>
+        <?php else: ?>
+            <?php if ($editError === ''): ?>
+                <p>Mahasiswa atau pertemuan tidak ditemukan untuk filter yang dipilih.</p>
+            <?php endif; ?>
+            <a href="?<?= sanitize($baseFilterQuery) ?>" class="btn btn-outline" data-no-spa data-presensi-edit-close>Kembali ke Rekap</a>
+        <?php endif; ?>
+    </div>
+    <?php
+    $editPanel = ob_get_clean();
+}
+if ($isEditPanelRequest) {
+    header('Content-Type: text/html; charset=UTF-8');
+    header('Cache-Control: no-store');
+    echo $editPanel;
+    exit;
+}
+
 $heldMeetingsByClass = [];
 foreach ($classIds as $cid) {
     for ($p = 1; $p <= $max_pertemuan; $p++) {
@@ -912,6 +977,37 @@ include __DIR__ . '/../includes/header.php';
     display: none;
 }
 
+.presensi-edit-dialog {
+    position: fixed;
+    inset: 0;
+    width: min(640px, calc(100% - 24px));
+    height: fit-content;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    background: #fff;
+    color: #0f172a;
+    overflow: auto;
+}
+.presensi-edit-dialog:not([open]) { display: none; }
+.presensi-edit-dialog::backdrop { background: rgb(15 23 42 / 60%); }
+.presensi-edit-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #fff;
+}
+.presensi-edit-content { padding: 20px; }
+
 .rekap-meeting {
     min-width: 3.5rem;
     padding: 4px;
@@ -1145,62 +1241,14 @@ include __DIR__ . '/../includes/header.php';
 </div>
 
 <?php if ($activeTab === 'mahasiswa'): ?>
-    <?php if ($editStudent || $editError !== '' || isset($_GET['edit_reg_id'])): ?>
-        <section class="card no-print" id="edit-presensi" aria-labelledby="judul-edit-presensi" style="margin-bottom:24px;">
-            <div class="card-header">
-                <h3 id="judul-edit-presensi" style="margin:0;">Edit Presensi</h3>
-            </div>
-            <div class="card-body">
-                <?php if ($editError !== ''): ?>
-                    <div class="alert alert-danger" role="alert"><?= sanitize($editError) ?></div>
-                <?php elseif ($editSaved): ?>
-                    <div class="alert alert-success" role="status">✓ Presensi pertemuan <?= $editMeeting ?> berhasil disimpan.</div>
-                <?php endif; ?>
-                <?php if ($editStudent): ?>
-                    <p style="margin-bottom:12px;">
-                        <strong><?= sanitize($editStudent['nama_lengkap']) ?></strong>
-                        · <?= sanitize($editStudent['nim']) ?> · <?= sanitize($editStudent['nama_kelas']) ?>
-                    </p>
-                    <nav aria-label="Pilih pertemuan untuk diedit" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;">
-                        <?php for ($meeting = 1; $meeting <= $max_pertemuan; $meeting++): ?>
-                            <a href="<?= sanitize($attendanceEditUrl($editRegId, $meeting)) ?>" data-no-spa
-                               class="btn btn-sm <?= $meeting === $editMeeting ? 'btn-primary' : 'btn-outline' ?>"
-                               <?= $meeting === $editMeeting ? 'aria-current="page"' : '' ?>>P<?= $meeting ?></a>
-                        <?php endfor; ?>
-                    </nav>
-                    <form method="POST" action="<?= sanitize($attendanceEditUrl($editRegId, $editMeeting)) ?>" data-no-spa>
-                        <input type="hidden" name="action" value="edit_attendance">
-                        <input type="hidden" name="csrf_token" value="<?= sanitize(csrfToken()) ?>">
-                        <input type="hidden" name="attendance_version" value="<?= $recordVersion($editRecord) ?>">
-                        <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:8px;">
-                            <div>
-                                <label for="edit-attendance-status" style="display:block;font-weight:600;">Status pertemuan <?= $editMeeting ?></label>
-                                <select id="edit-attendance-status" name="status_hadir" class="form-control" required>
-                                    <?php foreach ($editableStatuses as $code => $label): ?>
-                                        <option value="<?= $code ?>" <?= $editStatus === $code ? 'selected' : '' ?>><?= sanitize($label) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                            <div>
-                                <label for="edit-attendance-date" style="display:block;font-weight:600;">Tanggal pertemuan</label>
-                                <input id="edit-attendance-date" type="date" name="tanggal" class="form-control" value="<?= sanitize($editDate) ?>" aria-describedby="edit-attendance-date-help">
-                            </div>
-                        </div>
-                        <p id="edit-attendance-date-help" style="color:#475569;margin-bottom:12px;">
-                            Tanggal wajib diisi untuk Hadir, Izin, Sakit, atau Alpa. Pilih Belum diisi untuk mengosongkan catatan pertemuan ini.
-                        </p>
-                        <button type="submit" class="btn btn-primary">Simpan Presensi</button>
-                        <a href="?<?= sanitize($baseFilterQuery) ?>" class="btn btn-outline" data-no-spa>Tutup Edit</a>
-                    </form>
-                <?php else: ?>
-                    <?php if ($editError === ''): ?>
-                        <p>Mahasiswa atau pertemuan tidak ditemukan untuk filter yang dipilih.</p>
-                    <?php endif; ?>
-                    <a href="?<?= sanitize($baseFilterQuery) ?>" class="btn btn-outline" data-no-spa>Kembali ke Rekap</a>
-                <?php endif; ?>
-            </div>
-        </section>
-    <?php endif; ?>
+    <dialog class="presensi-edit-dialog no-print" id="edit-presensi" aria-labelledby="judul-edit-presensi"
+            <?= $showEditModal ? 'open' : '' ?>>
+        <div class="presensi-edit-header">
+            <h3 id="judul-edit-presensi" style="margin:0;">Edit Presensi</h3>
+            <a href="?<?= sanitize($baseFilterQuery) ?>" class="btn btn-sm btn-outline" data-no-spa data-presensi-edit-close aria-label="Tutup Edit Presensi" autofocus>×</a>
+        </div>
+        <div class="presensi-edit-content" data-presensi-edit-content><?= $editPanel ?></div>
+    </dialog>
 
     <!-- ============================================================== -->
     <!-- TAB 1: REKAP KEHADIRAN MAHASISWA                               -->
@@ -1248,7 +1296,7 @@ include __DIR__ . '/../includes/header.php';
     </div>
 
     <!-- Tabel Rekap Mahasiswa -->
-    <div class="card" style="margin-bottom: 24px;">
+    <div class="card" id="rekap-presensi-mahasiswa" tabindex="-1" style="margin-bottom: 24px;">
         <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <div style="font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px;">
                 <span>📋</span>
@@ -1312,7 +1360,8 @@ include __DIR__ . '/../includes/header.php';
                                     <small style="color:#64748b;"><?= sanitize($st['program_studi']) ?> <?= renderJenisProgramBadge($st['jenis_program'] ?? 'Reguler', true) ?></small>
                                     <div class="no-print" style="margin-top:5px;">
                                         <a href="<?= sanitize($attendanceEditUrl((int)$st['reg_id'], 1)) ?>"
-                                           class="btn btn-sm btn-outline" data-no-spa
+                                           class="btn btn-sm btn-outline" data-no-spa data-presensi-edit-link data-reg-id="<?= (int)$st['reg_id'] ?>"
+                                           aria-haspopup="dialog" aria-controls="edit-presensi"
                                            aria-label="<?= sanitize('Edit presensi ' . $st['nama_lengkap']) ?>">Edit Presensi</a>
                                     </div>
                                 </td>
@@ -1366,6 +1415,95 @@ include __DIR__ . '/../includes/header.php';
             <?php endif; ?>
         </div>
     </div>
+
+    <script>
+    (function () {
+        const dialog = document.getElementById('edit-presensi');
+        const rekap = document.getElementById('rekap-presensi-mahasiswa');
+        if (typeof dialog.showModal !== 'function') return;
+
+        const content = dialog.querySelector('[data-presensi-edit-content]');
+        const closeLink = dialog.querySelector('[data-presensi-edit-close]');
+        const initialRegId = new URLSearchParams(window.location.search).get('edit_reg_id');
+        let opener = Array.from(rekap.querySelectorAll('[data-presensi-edit-link]'))
+            .find(link => link.dataset.regId === initialRegId);
+        let pending = null;
+
+        if (dialog.open) {
+            dialog.removeAttribute('open');
+            dialog.showModal();
+        }
+
+        async function loadPanel(link) {
+            if (pending) pending.abort();
+            const request = new AbortController();
+            pending = request;
+            const url = new URL(link.href);
+            url.hash = '';
+            url.searchParams.set('edit_panel', '1');
+
+            const loading = document.createElement('p');
+            loading.setAttribute('role', 'status');
+            loading.textContent = 'Memuat presensi…';
+            content.replaceChildren(loading);
+            if (!dialog.open) dialog.showModal();
+            closeLink.focus();
+
+            try {
+                const response = await fetch(url, { signal: request.signal, cache: 'no-store' });
+                if (!response.ok || response.redirected) throw new Error('Editor presensi tidak tersedia.');
+                const html = new DOMParser().parseFromString(await response.text(), 'text/html');
+                const panel = html.querySelector('[data-presensi-edit-panel]');
+                if (!panel) throw new Error('Respons editor presensi tidak valid.');
+                if (pending !== request || !dialog.open) return;
+                content.replaceChildren(panel);
+                (panel.querySelector('[aria-current="page"]') || closeLink).focus();
+            } catch (error) {
+                if (pending !== request || !dialog.open) return;
+                const notice = document.createElement('p');
+                notice.setAttribute('role', 'alert');
+                notice.textContent = 'Data presensi gagal dimuat.';
+                const retry = document.createElement('a');
+                retry.href = link.href;
+                retry.textContent = 'Buka ulang editor';
+                retry.className = 'btn btn-outline';
+                retry.setAttribute('data-no-spa', '');
+                content.replaceChildren(notice, retry);
+            } finally {
+                if (pending === request) pending = null;
+            }
+        }
+
+        function handleEditLink(event) {
+            const link = event.target.closest('[data-presensi-edit-link]');
+            if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            if (rekap.contains(link)) opener = link;
+            loadPanel(link);
+        }
+
+        rekap.addEventListener('click', handleEditLink);
+        dialog.addEventListener('click', function (event) {
+            if (event.target.closest('[data-presensi-edit-close]')) {
+                event.preventDefault();
+                dialog.close();
+            } else {
+                handleEditLink(event);
+            }
+        });
+        dialog.addEventListener('close', function () {
+            if (pending) {
+                pending.abort();
+                pending = null;
+            }
+            if (new URLSearchParams(window.location.search).has('edit_reg_id')) {
+                const url = closeLink.href;
+                history.replaceState({ ...history.state, url }, '', url);
+            }
+            (opener && opener.isConnected ? opener : rekap).focus();
+        });
+    })();
+    </script>
 
 <?php else: ?>
     <!-- ============================================================== -->
