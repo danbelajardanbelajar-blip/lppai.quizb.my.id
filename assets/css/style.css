@@ -2202,6 +2202,18 @@ table tbody tr.removing {
     flex-wrap: wrap;
     gap: 6px;
 }
+.attendance-save-status {
+    align-self: center;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.attendance-save-status:empty { display: none; }
+.attendance-save-status[data-state="saving"] { color: #075985; background: #e0f2fe; }
+.attendance-save-status[data-state="saved"] { color: #065f46; background: #ecfdf5; }
+.attendance-save-status[data-state="error"] { color: #9f1239; background: #fff1f2; }
 .status-pill-btn {
     flex: 1 1 auto;
     min-width: 55px;
@@ -2639,6 +2651,11 @@ table tbody tr.removing {
         display: grid;
         grid-template-columns: repeat(5, minmax(0, 1fr));
         gap: 4px;
+    }
+    .mobile-attendance-card-list .attendance-save-status {
+        grid-column: 1 / -1;
+        order: 1;
+        justify-self: start;
     }
     .mobile-attendance-card-list .status-pill-btn {
         min-width: 0;

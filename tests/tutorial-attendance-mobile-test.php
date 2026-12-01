@@ -38,7 +38,7 @@ $requiredCssRules = [
     '.student-attendance-card',
     '.student-avatar-initial',
     '.floating-attendance-bar',
-    '.floating-save-btn',
+    '.attendance-save-status[data-state="saved"]',
     '.desktop-attendance-table',
     '.mobile-attendance-card-list',
     '@media (max-width: 767.98px)',
@@ -111,7 +111,10 @@ $requiredDosenElements = [
     'student-attendance-card',
     'student-avatar-initial',
     'floating-attendance-bar',
-    'floating-save-btn'
+    '<span class="attendance-save-status" role="status"></span>',
+    '✓ Berhasil disimpan',
+    'autoSaveAbsensiBatch(this)',
+    "setFeedback('⚠ Gagal terhubung ke server', 'error')"
 ];
 
 foreach ($requiredDosenElements as $elem) {

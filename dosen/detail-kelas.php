@@ -193,7 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     }
                     $pdo->commit();
                     if ($isAjax) {
-                        sendJsonResponse(['success' => true, 'message' => 'Absensi tersimpan otomatis.']);
+                        sendJsonResponse(['success' => true, 'message' => 'Absensi berhasil disimpan.']);
                     }
                     $message = 'Data absensi pertemuan ke-' . $pertemuan_ke . ' berhasil disimpan.';
                     $msgType = 'success';
@@ -803,24 +803,23 @@ include __DIR__ . '/../includes/header.php';
                             <label style="display: block; margin-bottom: 6px; font-weight: 700; font-size: 13px; color: #334155;">
                                 Tanggal Pertemuan *
                             </label>
-                            <div class="attendance-date-row" style="display: flex; gap: 8px; align-items: center;">
-                                <input type="date" name="tanggal" id="inputTanggalAbsensi" value="<?= sanitize($tanggalSelected) ?>" required onchange="autoSaveAbsensiBatch()" style="padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px;">
-                                <button type="button" class="btn btn-sm btn-outline" onclick="setTodayAbsensi()" style="padding: 7px 12px; font-size: 12px; font-weight: 600;">
+                            <div class="attendance-date-row" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                                <input type="date" name="tanggal" id="inputTanggalAbsensi" value="<?= sanitize($tanggalSelected) ?>" required onchange="autoSaveAbsensiBatch(this)" style="padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px;">
+                                <button type="button" class="btn btn-sm btn-outline" onclick="setTodayAbsensi(this)" style="padding: 7px 12px; font-size: 12px; font-weight: 600;">
                                     Hari Ini
                                 </button>
+                                <span class="attendance-save-status" role="status"></span>
                             </div>
                         </div>
 
                         <div class="attendance-batch-actions" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-                            <span id="absensiAutoSaveStatus" style="font-size: 12px; font-weight: 600; color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 6px 12px; border-radius: 9999px;">
-                                ✓ Tersimpan otomatis
-                            </span>
-                            <button type="button" class="btn btn-sm" onclick="markAllHadir()" style="background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; font-weight: 600; padding: 7px 14px;">
+                            <button type="button" class="btn btn-sm" onclick="markAllHadir(this)" style="background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; font-weight: 600; padding: 7px 14px;">
                                 ✨ Hadir Semua
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline" onclick="resetAllBelum()" style="font-weight: 600; padding: 7px 12px; font-size: 12px;">
+                            <button type="button" class="btn btn-sm btn-outline" onclick="resetAllBelum(this)" style="font-weight: 600; padding: 7px 12px; font-size: 12px;">
                                 ↺ Reset Belum
                             </button>
+                            <span class="attendance-save-status" role="status"></span>
                         </div>
                     </div>
 
@@ -869,25 +868,26 @@ include __DIR__ . '/../includes/header.php';
                                     <td>
                                         <div class="status-pill-group">
                                             <label class="status-pill-btn <?= $status === 'belum' ? 'active-belum' : '' ?>" style="margin: 0; display: inline-flex; align-items: center; justify-content: center;">
-                                                <input type="radio" name="status_hadir[<?= $userId ?>]" value="belum" <?= $status === 'belum' ? 'checked' : '' ?> style="position: absolute; opacity: 0; pointer-events: none;" onchange="syncAttendanceStatus(<?= $userId ?>, 'belum')">
+                                                <input type="radio" name="status_hadir[<?= $userId ?>]" value="belum" <?= $status === 'belum' ? 'checked' : '' ?> style="position: absolute; opacity: 0; pointer-events: none;" onchange="syncAttendanceStatus(<?= $userId ?>, 'belum', this)">
                                                 Belum
                                             </label>
                                             <label class="status-pill-btn <?= $status === 'hadir' ? 'active-hadir' : '' ?>" style="margin: 0; display: inline-flex; align-items: center; justify-content: center;">
-                                                <input type="radio" name="status_hadir[<?= $userId ?>]" value="hadir" <?= $status === 'hadir' ? 'checked' : '' ?> style="position: absolute; opacity: 0; pointer-events: none;" onchange="syncAttendanceStatus(<?= $userId ?>, 'hadir')">
+                                                <input type="radio" name="status_hadir[<?= $userId ?>]" value="hadir" <?= $status === 'hadir' ? 'checked' : '' ?> style="position: absolute; opacity: 0; pointer-events: none;" onchange="syncAttendanceStatus(<?= $userId ?>, 'hadir', this)">
                                                 ✓ Hadir
                                             </label>
                                             <label class="status-pill-btn <?= $status === 'absen' ? 'active-absen' : '' ?>" style="margin: 0; display: inline-flex; align-items: center; justify-content: center;">
-                                                <input type="radio" name="status_hadir[<?= $userId ?>]" value="absen" <?= $status === 'absen' ? 'checked' : '' ?> style="position: absolute; opacity: 0; pointer-events: none;" onchange="syncAttendanceStatus(<?= $userId ?>, 'absen')">
+                                                <input type="radio" name="status_hadir[<?= $userId ?>]" value="absen" <?= $status === 'absen' ? 'checked' : '' ?> style="position: absolute; opacity: 0; pointer-events: none;" onchange="syncAttendanceStatus(<?= $userId ?>, 'absen', this)">
                                                 ✗ Alpa
                                             </label>
                                             <label class="status-pill-btn <?= $status === 'izin' ? 'active-izin' : '' ?>" style="margin: 0; display: inline-flex; align-items: center; justify-content: center;">
-                                                <input type="radio" name="status_hadir[<?= $userId ?>]" value="izin" <?= $status === 'izin' ? 'checked' : '' ?> style="position: absolute; opacity: 0; pointer-events: none;" onchange="syncAttendanceStatus(<?= $userId ?>, 'izin')">
+                                                <input type="radio" name="status_hadir[<?= $userId ?>]" value="izin" <?= $status === 'izin' ? 'checked' : '' ?> style="position: absolute; opacity: 0; pointer-events: none;" onchange="syncAttendanceStatus(<?= $userId ?>, 'izin', this)">
                                                 ℹ Izin
                                             </label>
                                             <label class="status-pill-btn <?= $status === 'sakit' ? 'active-sakit' : '' ?>" style="margin: 0; display: inline-flex; align-items: center; justify-content: center;">
-                                                <input type="radio" name="status_hadir[<?= $userId ?>]" value="sakit" <?= $status === 'sakit' ? 'checked' : '' ?> style="position: absolute; opacity: 0; pointer-events: none;" onchange="syncAttendanceStatus(<?= $userId ?>, 'sakit')">
+                                                <input type="radio" name="status_hadir[<?= $userId ?>]" value="sakit" <?= $status === 'sakit' ? 'checked' : '' ?> style="position: absolute; opacity: 0; pointer-events: none;" onchange="syncAttendanceStatus(<?= $userId ?>, 'sakit', this)">
                                                 ✚ Sakit
                                             </label>
+                                            <span class="attendance-save-status" role="status"></span>
                                         </div>
                                     </td>
                                 </tr>
@@ -917,11 +917,12 @@ include __DIR__ . '/../includes/header.php';
                                 </div>
                             </div>
                             <div class="status-pill-group">
-                                <button type="button" class="status-pill-btn btn-mob-belum <?= $status === 'belum' ? 'active-belum' : '' ?>" onclick="syncAttendanceStatus(<?= $userId ?>, 'belum')">Belum</button>
-                                <button type="button" class="status-pill-btn btn-mob-hadir <?= $status === 'hadir' ? 'active-hadir' : '' ?>" onclick="syncAttendanceStatus(<?= $userId ?>, 'hadir')">✓ Hadir</button>
-                                <button type="button" class="status-pill-btn btn-mob-absen <?= $status === 'absen' ? 'active-absen' : '' ?>" onclick="syncAttendanceStatus(<?= $userId ?>, 'absen')">✗ Alpa</button>
-                                <button type="button" class="status-pill-btn btn-mob-izin <?= $status === 'izin' ? 'active-izin' : '' ?>" onclick="syncAttendanceStatus(<?= $userId ?>, 'izin')">ℹ Izin</button>
-                                <button type="button" class="status-pill-btn btn-mob-sakit <?= $status === 'sakit' ? 'active-sakit' : '' ?>" onclick="syncAttendanceStatus(<?= $userId ?>, 'sakit')">✚ Sakit</button>
+                                <button type="button" class="status-pill-btn btn-mob-belum <?= $status === 'belum' ? 'active-belum' : '' ?>" onclick="syncAttendanceStatus(<?= $userId ?>, 'belum', this)">Belum</button>
+                                <button type="button" class="status-pill-btn btn-mob-hadir <?= $status === 'hadir' ? 'active-hadir' : '' ?>" onclick="syncAttendanceStatus(<?= $userId ?>, 'hadir', this)">✓ Hadir</button>
+                                <button type="button" class="status-pill-btn btn-mob-absen <?= $status === 'absen' ? 'active-absen' : '' ?>" onclick="syncAttendanceStatus(<?= $userId ?>, 'absen', this)">✗ Alpa</button>
+                                <button type="button" class="status-pill-btn btn-mob-izin <?= $status === 'izin' ? 'active-izin' : '' ?>" onclick="syncAttendanceStatus(<?= $userId ?>, 'izin', this)">ℹ Izin</button>
+                                <button type="button" class="status-pill-btn btn-mob-sakit <?= $status === 'sakit' ? 'active-sakit' : '' ?>" onclick="syncAttendanceStatus(<?= $userId ?>, 'sakit', this)">✚ Sakit</button>
+                                <span class="attendance-save-status" role="status"></span>
                             </div>
                         </div>
                         <?php endforeach; ?>
@@ -931,11 +932,6 @@ include __DIR__ . '/../includes/header.php';
                     <div class="floating-attendance-bar">
                         <div class="floating-stats-text">
                             Presensi (P-<?= $pertemuanSelected ?>): <strong id="floatingHadirCount">0</strong> dari <?= count($students) ?> Hadir
-                        </div>
-                        <div>
-                            <span id="floatingAbsensiStatus" style="font-size: 12px; font-weight: 700; color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 6px 14px; border-radius: 9999px; display: inline-block;">
-                                ✓ Tersimpan otomatis
-                            </span>
                         </div>
                     </div>
                 </form>
@@ -1333,55 +1329,55 @@ include __DIR__ . '/../includes/header.php';
         if (e.key === 'Escape') closeFullscreenQR();
     });
 
-    function setAbsensiStatusBadge(text, state) {
-        var styles = {
-            saving: { color: '#0369a1', bg: '#e0f2fe', border: '#7dd3fc' },
-            saved: { color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
-            error: { color: '#be123c', bg: '#fff1f2', border: '#fecdd3' }
+    var attendanceSaveQueue = Promise.resolve();
+    var attendanceSaveVersion = 0;
+
+    function attendanceSaveFeedback(trigger) {
+        var anchor = trigger.closest('.status-pill-btn') || trigger;
+        var badge = anchor.parentElement.querySelector('.attendance-save-status');
+        var version = String(++attendanceSaveVersion);
+        badge.dataset.version = version;
+        if (anchor.nextElementSibling !== badge) anchor.after(badge);
+        return function(text, state) {
+            if (badge.dataset.version !== version) return;
+            badge.dataset.state = state;
+            badge.textContent = text;
         };
-        var s = styles[state] || styles.saved;
-        ['absensiAutoSaveStatus', 'floatingAbsensiStatus'].forEach(function(id) {
-            var el = document.getElementById(id);
-            if (!el) return;
-            el.textContent = text;
-            el.style.color = s.color;
-            el.style.background = s.bg;
-            el.style.borderColor = s.border;
-        });
     }
 
-    function sendAbsensiAutoSave(formData) {
+    function clearAttendanceSaveFeedback(badge) {
+        delete badge.dataset.version;
+        badge.textContent = '';
+    }
+
+    function sendAbsensiAutoSave(formData, setFeedback) {
+        var url = window.location.href;
         formData.append('ajax', '1');
-        setAbsensiStatusBadge('⏳ Menyimpan...', 'saving');
-        return fetch(window.location.href, {
-            method: 'POST',
-            body: formData,
-            credentials: 'same-origin'
-        })
-        .then(function(res) {
-            return res.json().then(function(data) {
-                return { ok: res.ok, data: data };
-            });
-        })
-        .then(function(result) {
-            if (!result.ok || !result.data || !result.data.success) {
-                var errMsg = (result.data && result.data.message) ? result.data.message : 'Gagal menyimpan absensi.';
-                setAbsensiStatusBadge('⚠ ' + errMsg, 'error');
-                return;
+        setFeedback('⏳ Menyimpan…', 'saving');
+        // Kirim sesuai urutan input, termasuk saat perubahan satu mahasiswa disusul aksi massal.
+        attendanceSaveQueue = attendanceSaveQueue.then(async function() {
+            try {
+                var response = await fetch(url, { method: 'POST', body: formData, credentials: 'same-origin' });
+                var data = await response.json();
+                if (!response.ok || !data || !data.success) {
+                    var message = data && data.message ? data.message : 'Gagal menyimpan absensi.';
+                    setFeedback('⚠ ' + message, 'error');
+                    return;
+                }
+                setFeedback('✓ Berhasil disimpan', 'saved');
+            } catch (error) {
+                setFeedback('⚠ Gagal terhubung ke server', 'error');
             }
-            setAbsensiStatusBadge('✓ Tersimpan otomatis', 'saved');
-        })
-        .catch(function() {
-            setAbsensiStatusBadge('⚠ Gagal terhubung ke server', 'error');
         });
     }
 
-    function autoSaveAbsensiSingle(userId, status) {
+    function autoSaveAbsensiSingle(userId, status, trigger) {
         var form = document.getElementById('formAttendance');
         var tanggalEl = document.getElementById('inputTanggalAbsensi');
         if (!form || !tanggalEl) return;
+        var setFeedback = attendanceSaveFeedback(trigger);
         if (!tanggalEl.value) {
-            setAbsensiStatusBadge('⚠ Tanggal pertemuan wajib diisi', 'error');
+            setFeedback('⚠ Tanggal pertemuan wajib diisi', 'error');
             return;
         }
         var formData = new FormData();
@@ -1390,29 +1386,31 @@ include __DIR__ . '/../includes/header.php';
         formData.append('pertemuan_ke', form.querySelector('input[name="pertemuan_ke"]').value);
         formData.append('tanggal', tanggalEl.value);
         formData.append('status_hadir[' + userId + ']', status);
-        sendAbsensiAutoSave(formData);
+        sendAbsensiAutoSave(formData, setFeedback);
     }
 
-    function autoSaveAbsensiBatch() {
+    function autoSaveAbsensiBatch(trigger) {
         var form = document.getElementById('formAttendance');
         var tanggalEl = document.getElementById('inputTanggalAbsensi');
         if (!form || !tanggalEl) return;
+        var setFeedback = attendanceSaveFeedback(trigger);
         if (!tanggalEl.value) {
-            setAbsensiStatusBadge('⚠ Tanggal pertemuan wajib diisi', 'error');
+            setFeedback('⚠ Tanggal pertemuan wajib diisi', 'error');
             return;
         }
-        sendAbsensiAutoSave(new FormData(form));
+        form.querySelectorAll('.status-pill-group .attendance-save-status').forEach(clearAttendanceSaveFeedback);
+        sendAbsensiAutoSave(new FormData(form), setFeedback);
     }
 
-    function setTodayAbsensi() {
+    function setTodayAbsensi(trigger) {
         var tanggalEl = document.getElementById('inputTanggalAbsensi');
         if (!tanggalEl) return;
         tanggalEl.value = '<?= date('Y-m-d') ?>';
-        autoSaveAbsensiBatch();
+        autoSaveAbsensiBatch(trigger);
     }
 
     // Attendance Sync & Live Counters
-    function syncAttendanceStatus(userId, status, skipSave) {
+    function syncAttendanceStatus(userId, status, trigger) {
         // 1. Sync Radio Input in Desktop Form
         var radio = document.querySelector('input[name="status_hadir[' + userId + ']"][value="' + status + '"]');
         if (radio) {
@@ -1450,31 +1448,36 @@ include __DIR__ . '/../includes/header.php';
         updateLiveCounters();
 
         // 5. Auto-save single student change
-        if (!skipSave) {
-            autoSaveAbsensiSingle(userId, status);
+        if (trigger) {
+            [row, mobCard].forEach(function(container) {
+                if (container && !container.contains(trigger)) {
+                    clearAttendanceSaveFeedback(container.querySelector('.attendance-save-status'));
+                }
+            });
+            autoSaveAbsensiSingle(userId, status, trigger);
         }
     }
 
-    function markAllHadir() {
+    function markAllHadir(trigger) {
         var radios = document.querySelectorAll('input[type="radio"][value="hadir"]');
         radios.forEach(function(r) {
             var match = r.name.match(/status_hadir\[(\d+)\]/);
             if (match && match[1]) {
-                syncAttendanceStatus(match[1], 'hadir', true);
+                syncAttendanceStatus(match[1], 'hadir');
             }
         });
-        autoSaveAbsensiBatch();
+        autoSaveAbsensiBatch(trigger);
     }
 
-    function resetAllBelum() {
+    function resetAllBelum(trigger) {
         var radios = document.querySelectorAll('input[type="radio"][value="belum"]');
         radios.forEach(function(r) {
             var match = r.name.match(/status_hadir\[(\d+)\]/);
             if (match && match[1]) {
-                syncAttendanceStatus(match[1], 'belum', true);
+                syncAttendanceStatus(match[1], 'belum');
             }
         });
-        autoSaveAbsensiBatch();
+        autoSaveAbsensiBatch(trigger);
     }
 
     function updateLiveCounters() {
@@ -1507,7 +1510,7 @@ include __DIR__ . '/../includes/header.php';
             form.dataset.autoSaveBound = '1';
             form.addEventListener('submit', function(e) {
                 e.preventDefault();
-                autoSaveAbsensiBatch();
+                autoSaveAbsensiBatch(e.submitter || document.getElementById('inputTanggalAbsensi'));
             });
         }
     }

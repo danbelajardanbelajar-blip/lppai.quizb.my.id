@@ -1,3 +1,21 @@
+## 2026-12-01 18:28:57 +0700 — Status simpan presensi di dekat kontrol dosen
+
+**ID:** DOSEN-PRESENSI-STATUS-DEKAT-KONTROL · **Parent Git:** a7034313f2a4a7d668c901a96ad919578b303ed0.
+
+**Perubahan dan alasan:** Form presensi manual menampilkan status Menyimpan, Berhasil disimpan, atau galat pada kontrol yang memicu penyimpanan. Status muncul di samping pilihan di tabel desktop, di bawah baris tombol pada kartu HP, atau di dekat tombol aksi massal dan tanggal. Indikator awal dikosongkan sampai ada aksi, sehingga konfirmasi berhasil hanya muncul setelah respons server. Permintaan dikirim berurutan supaya aksi yang lebih lama tidak menimpa perubahan yang lebih baru.
+
+**Lokasi snapshot:** Waktu WIB di bawah berasal dari penyimpanan terakhir yang tercatat untuk tiap file. Riwayat waktu per baris tidak tersedia.
+
+- `dosen/detail-kelas.php` — simpan terakhir WIB 2026-12-01 18:27:05.
+  - Baris 196, 800–823, 868–891, 919–936 — teks respons, pengait kontrol tanggal/aksi massal, indikator per mahasiswa, dan ringkasan bawah.
+  - Baris 1332–1409, 1413–1480, 1506–1516 — penempatan indikator, urutan permintaan, penanganan respons, sinkronisasi desktop/HP, dan submit formulir.
+- `assets/css/style.css` — simpan terakhir WIB 2026-12-01 18:27:05.
+  - Baris 2205–2216, 2655–2659 — gaya untuk status proses/berhasil/galat dan posisi indikator di bawah grid tombol HP.
+- `tests/tutorial-attendance-mobile-test.php` — simpan terakhir WIB 2026-12-01 18:27:22.
+  - Baris 41, 114–117 — kriteria regresi indikator kontekstual menggantikan pengecekan tombol simpan mengambang yang sudah tidak ada.
+
+**Verifikasi:** `php -l` kedua file PHP, suite absensi mobile, 50 pemeriksaan rekap absensi, pemeriksaan sintaks JavaScript keluaran render, dan `git diff --check` lulus. Simulasi jsdom dari halaman PHP yang dirender dengan SQLite dan fetch tiruan lulus untuk desktop, HP, klik beruntun, server menolak, koneksi putus, Hadir Semua, Reset Belum, dan kontrol tanggal. Tampilan hosting tidak digunakan dalam pengujian lokal.
+
 ## 2026-11-30 19:03:12 +0700 — Centang terkirim dan dibaca untuk pesan admin
 
 **ID:** MSG-ADMIN-CENTANG-TERKIRIM-DIBACA · **Parent Git:** 352614a3f312adc28b8b2975ccc1189ad9e4848b.
