@@ -134,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         }
                         sendJsonResponse([
                             'success' => true,
-                            'message' => 'Nilai tersimpan otomatis.',
+                            'message' => 'Nilai berhasil disimpan.',
                             'reg_id' => $reg_id,
                             'detail' => $detail,
                             'averages' => [
@@ -497,11 +497,12 @@ include __DIR__ . '/../includes/header.php';
                                     </td>
                                     <td class="nilai-rinci-quick" style="padding:10px 5px;">
                                         <div class="nilai-quick-group" style="display:flex; gap:5px; flex-wrap:wrap;">
-                                            <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 60)">60</button>
-                                            <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 70)">70</button>
-                                            <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 80)">80</button>
-                                            <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 90)">90</button>
-                                            <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px; background:#dcfce7; color:#166534; border-color:#86efac;" onclick="setVal('<?= $key ?>', 100)">100</button>
+                                            <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 60, this)">60</button>
+                                            <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 70, this)">70</button>
+                                            <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 80, this)">80</button>
+                                            <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 90, this)">90</button>
+                                            <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px; background:#dcfce7; color:#166534; border-color:#86efac;" onclick="setVal('<?= $key ?>', 100, this)">100</button>
+                                            <span class="nilai-save-status" role="status"></span>
                                         </div>
                                     </td>
                                 </tr>
@@ -512,10 +513,7 @@ include __DIR__ . '/../includes/header.php';
                     <?php endforeach; ?>
                 </div>
 
-                <div class="nilai-modal-foot" style="padding:16px 20px; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; position:sticky; bottom:0; background:#fff; border-radius:0 0 8px 8px;">
-                    <span id="nilaiAutoSaveStatus" style="font-size:13px; font-weight:600; color:#64748b;">
-                        Perubahan nilai tersimpan otomatis
-                    </span>
+                <div class="nilai-modal-foot" style="padding:16px 20px; border-top:1px solid #e2e8f0; display:flex; justify-content:flex-end; align-items:center; gap:12px; flex-wrap:wrap; position:sticky; bottom:0; background:#fff; border-radius:0 0 8px 8px;">
                     <button type="button" class="btn btn-outline" onclick="closeNilaiModal()">Tutup</button>
                 </div>
             </form>
@@ -524,14 +522,24 @@ include __DIR__ . '/../includes/header.php';
 
     <script>
     var nilaiSaveTimer = null;
+    var nilaiUnsavedStatuses = new Set();
     var nilaiDirty = false;
+    var nilaiFeedbackVersion = 0;
+    var nilaiSaveQueue = Promise.resolve();
     var nilaiActiveSavePromise = null;
 
-    function setNilaiStatus(text, color) {
-        var el = document.getElementById('nilaiAutoSaveStatus');
-        if (!el) return;
-        el.textContent = text;
-        el.style.color = color || '#64748b';
+    function trackNilaiChange(control) {
+        var status = control.closest('tr').querySelector('.nilai-save-status');
+        status.dataset.version = String(++nilaiFeedbackVersion);
+        if (control.nextElementSibling !== status) control.after(status);
+        nilaiUnsavedStatuses.add(status);
+        nilaiDirty = true;
+        return status;
+    }
+
+    function setNilaiStatus(status, text, state) {
+        status.dataset.state = state;
+        status.textContent = text;
     }
 
     function openNilaiModalFromBtn(btn) {
@@ -546,8 +554,12 @@ include __DIR__ . '/../includes/header.php';
             clearTimeout(nilaiSaveTimer);
             nilaiSaveTimer = null;
         }
+        nilaiUnsavedStatuses.clear();
         nilaiDirty = false;
-        setNilaiStatus('Perubahan nilai tersimpan otomatis', '#64748b');
+        document.querySelectorAll('#formNilaiRinci .nilai-save-status').forEach(function(status) {
+            delete status.dataset.version;
+            status.textContent = '';
+        });
 
         document.getElementById('modal_reg_id').value = regId;
         document.getElementById('modal_student_name').innerText = studentName;
@@ -575,27 +587,24 @@ include __DIR__ . '/../includes/header.php';
     }
 
     function closeNilaiModal() {
-        if (nilaiSaveTimer) {
-            clearTimeout(nilaiSaveTimer);
-            nilaiSaveTimer = null;
-        }
-        if (nilaiDirty) {
-            autoSaveNilaiNow();
-        }
-        document.getElementById('nilaiModal').style.display = 'none';
+        autoSaveNilaiNow().then(function(saved) {
+            if (saved && !nilaiActiveSavePromise && !nilaiDirty) {
+                document.getElementById('nilaiModal').style.display = 'none';
+            }
+        });
     }
 
-    function setVal(key, val) {
+    function setVal(key, val, button) {
         var inp = document.getElementById('input_' + key);
         if (!inp) return;
         inp.value = val;
-        nilaiDirty = true;
+        trackNilaiChange(button);
         autoSaveNilaiNow();
     }
 
-    function scheduleAutoSaveNilai() {
-        nilaiDirty = true;
-        setNilaiStatus('Menunggu selesai mengetik...', '#64748b');
+    function scheduleAutoSaveNilai(event) {
+        var status = trackNilaiChange(event.currentTarget);
+        setNilaiStatus(status, 'Menunggu selesai mengetik…', 'saving');
         if (nilaiSaveTimer) {
             clearTimeout(nilaiSaveTimer);
         }
@@ -607,59 +616,71 @@ include __DIR__ . '/../includes/header.php';
 
     function autoSaveNilaiNow() {
         var form = document.getElementById('formNilaiRinci');
-        if (!form) return Promise.resolve();
+        if (!form || !nilaiDirty) return nilaiActiveSavePromise || Promise.resolve(true);
         if (nilaiSaveTimer) {
             clearTimeout(nilaiSaveTimer);
             nilaiSaveTimer = null;
         }
 
         var regId = document.getElementById('modal_reg_id').value;
-        if (!regId) return Promise.resolve();
+        if (!regId) return Promise.resolve(false);
 
         nilaiDirty = false;
-        setNilaiStatus('⏳ Menyimpan nilai...', '#0369a1');
+        var feedback = new Map();
+        nilaiUnsavedStatuses.forEach(function(status) {
+            var version = String(++nilaiFeedbackVersion);
+            status.dataset.version = version;
+            feedback.set(status, version);
+        });
+        function report(text, state) {
+            feedback.forEach(function(version, status) {
+                if (status.dataset.version !== version) return;
+                setNilaiStatus(status, text, state);
+                if (state === 'saved') nilaiUnsavedStatuses.delete(status);
+            });
+        }
+        report('⏳ Menyimpan nilai…', 'saving');
 
         var formData = new FormData(form);
         formData.append('ajax', '1');
+        var url = window.location.href;
 
-        nilaiActiveSavePromise = fetch(window.location.href, {
-            method: 'POST',
-            body: formData,
-            credentials: 'same-origin'
-        })
-        .then(function(res) {
-            return res.json().then(function(data) {
-                return { ok: res.ok, data: data };
-            });
-        })
-        .then(function(result) {
-            if (!result.ok || !result.data || !result.data.success) {
-                var errMsg = (result.data && result.data.message) ? result.data.message : 'Gagal menyimpan nilai.';
-                setNilaiStatus('⚠ ' + errMsg, '#be123c');
-                return;
-            }
-            var data = result.data;
-            setNilaiStatus('✓ Tersimpan otomatis', '#059669');
-
-            var row = document.querySelector('tr[data-reg-id="' + data.reg_id + '"]');
-            if (row && data.averages) {
-                Object.keys(data.averages).forEach(function(col) {
-                    var cell = row.querySelector('[data-score-col="' + col + '"]');
-                    if (cell) {
-                        cell.textContent = data.averages[col];
-                    }
-                });
-                var btn = row.querySelector('.btn-input-nilai');
-                if (btn && data.detail !== undefined) {
-                    btn.setAttribute('data-nilai-detail', JSON.stringify(data.detail));
+        // Setiap permintaan membawa seluruh nilai, sehingga simpan sesuai urutan edit.
+        var save = nilaiSaveQueue.then(async function() {
+            try {
+                var response = await fetch(url, { method: 'POST', body: formData, credentials: 'same-origin' });
+                var data = await response.json();
+                if (!response.ok || !data || !data.success) {
+                    var message = data && data.message ? data.message : 'Gagal menyimpan nilai.';
+                    report('⚠ ' + message, 'error');
+                    return false;
                 }
+
+                var row = document.querySelector('tr[data-reg-id="' + data.reg_id + '"]');
+                if (row && data.averages) {
+                    Object.keys(data.averages).forEach(function(col) {
+                        var cell = row.querySelector('[data-score-col="' + col + '"]');
+                        if (cell) cell.textContent = data.averages[col];
+                    });
+                    var btn = row.querySelector('.btn-input-nilai');
+                    if (btn && data.detail !== undefined) {
+                        btn.setAttribute('data-nilai-detail', JSON.stringify(data.detail));
+                    }
+                }
+                report('✓ Berhasil disimpan', 'saved');
+                return true;
+            } catch (error) {
+                report('⚠ Gagal terhubung ke server. Periksa koneksi.', 'error');
+                return false;
             }
-        })
-        .catch(function() {
-            setNilaiStatus('⚠ Gagal terhubung ke server. Periksa koneksi.', '#be123c');
         });
 
-        return nilaiActiveSavePromise;
+        nilaiSaveQueue = save;
+        nilaiActiveSavePromise = save;
+        save.then(function() {
+            if (nilaiActiveSavePromise === save) nilaiActiveSavePromise = null;
+        });
+        return save;
     }
 
     (function initNilaiAutoSave() {
@@ -672,16 +693,8 @@ include __DIR__ . '/../includes/header.php';
         var inputs = form.querySelectorAll('input[type="number"]');
         inputs.forEach(function(inp) {
             inp.addEventListener('input', scheduleAutoSaveNilai);
-            inp.addEventListener('change', function() {
-                if (nilaiDirty || nilaiSaveTimer) {
-                    autoSaveNilaiNow();
-                }
-            });
-            inp.addEventListener('blur', function() {
-                if (nilaiDirty || nilaiSaveTimer) {
-                    autoSaveNilaiNow();
-                }
-            });
+            inp.addEventListener('change', autoSaveNilaiNow);
+            inp.addEventListener('blur', autoSaveNilaiNow);
         });
     })();
     </script>

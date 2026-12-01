@@ -1,3 +1,19 @@
+## 2026-12-01 18:39:37 +0700 — Status simpan di dekat input nilai rinci dosen
+
+**ID:** DOSEN-NILAI-RINCI-STATUS-DEKAT-KONTROL · **Parent Git:** dd82ee0ea041b6139b63a79dbba76c50761db735.
+
+**Perubahan dan alasan:** Form Input Rinci menampilkan status simpan tepat di bawah kolom angka yang diedit atau di dekat tombol nilai cepat 60–100. Pada HP indikator tombol tampil di bawah deretan pilihan. Konfirmasi Berhasil disimpan muncul setelah respons berhasil dari server. Permintaan beruntun diproses sesuai urutan edit, dan formulir menunggu simpan aktif ketika ditutup agar pesan gagal dapat dibaca.
+
+**Lokasi snapshot:** Waktu WIB di bawah berasal dari penyimpanan terakhir yang tercatat untuk tiap file. Riwayat waktu per baris tidak tersedia.
+
+- `dosen/detail-kelas.php` — simpan terakhir WIB 2026-12-01 18:37:28.
+  - Baris 137, 500–516 — pesan AJAX, pengait tombol cepat dan indikator per baris.
+  - Baris 524–699 — indikator input manual dan tombol cepat, debounce, urutan permintaan, pembaruan tabel, dan penutupan form setelah respons berhasil.
+- `assets/css/style.css` — simpan terakhir WIB 2026-12-01 18:36:55.
+  - Baris 2205–2221, 2472–2475, 2734–2738 — gaya indikator bersama, posisi di bawah input angka, dan posisi pada grid tombol HP.
+
+**Verifikasi:** `php -l`, pemeriksaan sintaks skrip keluaran PHP, `git diff --check`, suite absensi mobile dan 50 pemeriksaan rekap lulus. POST nilai memperbarui fixture SQLite dan mengembalikan rata-rata yang sesuai. Simulasi jsdom lulus untuk input manual, tombol cepat, penyimpanan beruntun, galat server/koneksi, pemulihan status setelah simpan berikutnya, buka/tutup form, pergantian mahasiswa, dan regresi indikator presensi. Hosting tidak dipakai dalam pengujian lokal.
+
 ## 2026-12-01 18:28:57 +0700 — Status simpan presensi di dekat kontrol dosen
 
 **ID:** DOSEN-PRESENSI-STATUS-DEKAT-KONTROL · **Parent Git:** a7034313f2a4a7d668c901a96ad919578b303ed0.

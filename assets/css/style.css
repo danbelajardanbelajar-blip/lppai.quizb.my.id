@@ -2202,7 +2202,8 @@ table tbody tr.removing {
     flex-wrap: wrap;
     gap: 6px;
 }
-.attendance-save-status {
+.attendance-save-status,
+.nilai-save-status {
     align-self: center;
     padding: 4px 8px;
     border-radius: 6px;
@@ -2210,10 +2211,14 @@ table tbody tr.removing {
     font-weight: 600;
     overflow-wrap: anywhere;
 }
-.attendance-save-status:empty { display: none; }
-.attendance-save-status[data-state="saving"] { color: #075985; background: #e0f2fe; }
-.attendance-save-status[data-state="saved"] { color: #065f46; background: #ecfdf5; }
-.attendance-save-status[data-state="error"] { color: #9f1239; background: #fff1f2; }
+.attendance-save-status:empty,
+.nilai-save-status:empty { display: none; }
+.attendance-save-status[data-state="saving"],
+.nilai-save-status[data-state="saving"] { color: #075985; background: #e0f2fe; }
+.attendance-save-status[data-state="saved"],
+.nilai-save-status[data-state="saved"] { color: #065f46; background: #ecfdf5; }
+.attendance-save-status[data-state="error"],
+.nilai-save-status[data-state="error"] { color: #9f1239; background: #fff1f2; }
 .status-pill-btn {
     flex: 1 1 auto;
     min-width: 55px;
@@ -2463,6 +2468,10 @@ table tbody tr.removing {
 #nilaiModal .nilai-rinci-input input {
     min-height: 44px;
     font-size: 16px;
+}
+#nilaiModal .nilai-rinci-input .nilai-save-status:not(:empty) {
+    display: block;
+    margin-block-start: 4px;
 }
 #nilaiModal .nilai-quick-group .btn {
     min-height: 40px;
@@ -2721,6 +2730,11 @@ table tbody tr.removing {
         display: grid !important;
         grid-template-columns: repeat(5, minmax(0, 1fr));
         gap: 4px !important;
+    }
+    #nilaiModal .nilai-quick-group .nilai-save-status {
+        grid-column: 1 / -1;
+        order: 1;
+        justify-self: start;
     }
     #nilaiModal .nilai-quick-group .btn {
         min-width: 0;
