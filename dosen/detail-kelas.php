@@ -26,6 +26,7 @@ if (!$kelas) {
 
 $message = '';
 $msgType = '';
+$attendanceResult = null;
 
 $materi_list = [
     'thaharah' => [
@@ -73,6 +74,32 @@ function sendJsonResponse(array $payload, int $statusCode = 200): void {
     exit;
 }
 
+function recordAttendanceFromGrade(PDO $pdo, int $classId, int $studentId): array {
+    $today = new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta'));
+    $tomorrow = $today->modify('+1 day');
+    $sqlite = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+    // QR memakai waktu basis data. Konversi batas hari WIB ke zona waktu sesi basis data.
+    $bound = $sqlite ? "datetime(?, 'unixepoch')" : 'FROM_UNIXTIME(?)';
+    $qr = $pdo->prepare("SELECT pertemuan_ke FROM tutorial_qr_sessions
+        WHERE tutorial_class_id = ? AND pertemuan_ke BETWEEN 1 AND 8
+            AND created_at >= $bound AND created_at < $bound
+        ORDER BY created_at DESC, id DESC LIMIT 1");
+    $qr->execute([$classId, $today->getTimestamp(), $tomorrow->getTimestamp()]);
+    $meeting = $qr->fetchColumn();
+    if ($meeting === false) {
+        return ['saved' => false, 'message' => 'tidak berhasil menyimpan kehadiran karena dosen belum mengaktifkan qr code'];
+    }
+
+    // Sama seperti pemindaian QR, satu mahasiswa memiliki satu status per pertemuan.
+    $upsert = $sqlite
+        ? "ON CONFLICT(tutorial_class_id, user_id, pertemuan_ke) DO UPDATE SET status_hadir = 'hadir', tanggal = ?"
+        : "ON DUPLICATE KEY UPDATE status_hadir = 'hadir', tanggal = ?";
+    $date = $today->format('Y-m-d');
+    $pdo->prepare("INSERT INTO tutorial_attendance (tutorial_class_id, user_id, pertemuan_ke, tanggal, status_hadir)
+        VALUES (?, ?, ?, ?, 'hadir') $upsert")->execute([$classId, $studentId, (int)$meeting, $date, $date]);
+    return ['saved' => true, 'message' => 'berhasil menyimpan kehadiran mahasiswa'];
+}
+
 // Handle form submission (standard POST & AJAX auto-save)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $isAjax = isset($_POST['ajax']) && $_POST['ajax'] === '1';
@@ -93,13 +120,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $detail = [];
             if (is_array($rawDetail)) {
                 foreach ($rawDetail as $k => $v) {
-                    $vStr = trim((string)$v);
-                    if ($vStr !== '') {
-                        $numVal = (float)$vStr;
-                        if ($numVal < 0) $numVal = 0;
-                        if ($numVal > 100) $numVal = 100;
-                        $detail[$k] = (string)$numVal;
+                    if (is_numeric($v)) {
+                        $detail[$k] = (string)max(0, min(100, (float)$v));
                     }
+                }
+            }
+
+            $hasPositiveEdit = false;
+            $knownGrades = array_merge(...array_values($materi_list));
+            foreach ((array)($_POST['edited_grade_keys'] ?? []) as $key) {
+                if (is_string($key) && isset($knownGrades[$key], $detail[$key]) && (float)$detail[$key] > 0) {
+                    $hasPositiveEdit = true;
+                    break;
                 }
             }
 
@@ -118,9 +150,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $msgType = 'danger';
             } else {
                 try {
+                    $pdo->beginTransaction();
+                    $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
+                    $registration = $pdo->prepare("SELECT user_id FROM tutorial_registrations
+                        WHERE id = ? AND tutorial_class_id = ?$lock");
+                    $registration->execute([$reg_id, $class_id]);
+                    $studentId = (int)$registration->fetchColumn();
+                    if ($studentId <= 0) {
+                        throw new DomainException('Mahasiswa tidak terdaftar di kelas ini.');
+                    }
+
                     $json_detail = json_encode($detail);
                     $updateStmt = $pdo->prepare("UPDATE tutorial_registrations SET nilai_detail=?, nilai_thaharah=?, nilai_shalat=?, nilai_surat_pendek=?, nilai_amaliyah=?, nilai_jenazah=?, nilai_ujian_tulis=? WHERE id=? AND tutorial_class_id=?");
                     $updateStmt->execute([$json_detail, $avg_th, $avg_sh, $avg_sp, $avg_am, $avg_jz, $avg_ut, $reg_id, $class_id]);
+                    $pdo->commit();
+
+                    if ($hasPositiveEdit) {
+                        try {
+                            $attendanceResult = recordAttendanceFromGrade($pdo, $class_id, $studentId);
+                        } catch (PDOException $e) {
+                            error_log('Gagal menyimpan kehadiran dari nilai: ' . $e->getMessage());
+                            $attendanceResult = ['saved' => false, 'message' => 'Tidak berhasil menyimpan kehadiran mahasiswa'];
+                        }
+                    }
 
                     if ($isAjax) {
                         $catAvgs = [$avg_th, $avg_sh, $avg_sp, $avg_am, $avg_jz, $avg_ut];
@@ -137,6 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             'message' => 'Nilai berhasil disimpan.',
                             'reg_id' => $reg_id,
                             'detail' => $detail,
+                            'attendance' => $attendanceResult,
                             'averages' => [
                                 'thaharah' => $avg_th !== null ? number_format($avg_th, 1) : '-',
                                 'shalat' => $avg_sh !== null ? number_format($avg_sh, 1) : '-',
@@ -152,8 +205,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $message = 'Nilai rincian berhasil disimpan.';
                     $msgType = 'success';
                 } catch (Exception $e) {
+                    if ($pdo->inTransaction()) $pdo->rollBack();
                     if ($isAjax) {
-                        sendJsonResponse(['success' => false, 'message' => 'Gagal menyimpan nilai: ' . $e->getMessage()], 500);
+                        $statusCode = $e instanceof DomainException ? 404 : 500;
+                        sendJsonResponse(['success' => false, 'message' => 'Gagal menyimpan nilai: ' . $e->getMessage()], $statusCode);
                     }
                     $message = 'Gagal menyimpan nilai. Error: ' . $e->getMessage();
                     $msgType = 'danger';
@@ -381,6 +436,11 @@ include __DIR__ . '/../includes/header.php';
 <?php if ($message): ?>
     <div class="alert alert-<?= $msgType ?>"><?= sanitize($message) ?></div>
 <?php endif; ?>
+<?php if ($attendanceResult !== null): ?>
+    <div class="alert alert-<?= $attendanceResult['saved'] ? 'success' : 'danger' ?>">
+        <?= $attendanceResult['saved'] ? '✓' : '✗' ?> <?= sanitize($attendanceResult['message']) ?>
+    </div>
+<?php endif; ?>
 
 <!-- Tabs -->
 <div class="tabs no-print dosen-kelas-tabs" style="display:flex; gap:10px; margin-bottom:20px; border-bottom:1px solid #e2e8f0; flex-wrap:wrap;">
@@ -502,7 +562,7 @@ include __DIR__ . '/../includes/header.php';
                                             <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 80, this)">80</button>
                                             <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 90, this)">90</button>
                                             <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px; background:#dcfce7; color:#166534; border-color:#86efac;" onclick="setVal('<?= $key ?>', 100, this)">100</button>
-                                            <span class="nilai-save-status" role="status"></span>
+                                            <span class="nilai-save-status" role="status" data-grade-key="<?= $key ?>"></span>
                                         </div>
                                     </td>
                                 </tr>
@@ -537,9 +597,16 @@ include __DIR__ . '/../includes/header.php';
         return status;
     }
 
-    function setNilaiStatus(status, text, state) {
+    function setNilaiStatus(status, text, state, attendance) {
         status.dataset.state = state;
         status.textContent = text;
+        if (attendance) {
+            var result = document.createElement('span');
+            result.className = 'nilai-attendance-result';
+            result.dataset.state = attendance.saved ? 'saved' : 'error';
+            result.textContent = (attendance.saved ? '✓ ' : '✗ ') + attendance.message;
+            status.append(result);
+        }
     }
 
     function openNilaiModalFromBtn(btn) {
@@ -626,23 +693,25 @@ include __DIR__ . '/../includes/header.php';
         if (!regId) return Promise.resolve(false);
 
         nilaiDirty = false;
+        var formData = new FormData(form);
+        formData.append('ajax', '1');
         var feedback = new Map();
         nilaiUnsavedStatuses.forEach(function(status) {
             var version = String(++nilaiFeedbackVersion);
             status.dataset.version = version;
             feedback.set(status, version);
+            formData.append('edited_grade_keys[]', status.dataset.gradeKey);
         });
-        function report(text, state) {
+        function report(text, state, attendance) {
             feedback.forEach(function(version, status) {
                 if (status.dataset.version !== version) return;
-                setNilaiStatus(status, text, state);
+                var score = Number(formData.get('detail[' + status.dataset.gradeKey + ']'));
+                setNilaiStatus(status, text, state, score > 0 ? attendance : null);
                 if (state === 'saved') nilaiUnsavedStatuses.delete(status);
             });
         }
         report('⏳ Menyimpan nilai…', 'saving');
 
-        var formData = new FormData(form);
-        formData.append('ajax', '1');
         var url = window.location.href;
 
         // Setiap permintaan membawa seluruh nilai, sehingga simpan sesuai urutan edit.
@@ -667,7 +736,7 @@ include __DIR__ . '/../includes/header.php';
                         btn.setAttribute('data-nilai-detail', JSON.stringify(data.detail));
                     }
                 }
-                report('✓ Berhasil disimpan', 'saved');
+                report('✓ Berhasil tersimpan', 'saved', data.attendance);
                 return true;
             } catch (error) {
                 report('⚠ Gagal terhubung ke server. Periksa koneksi.', 'error');

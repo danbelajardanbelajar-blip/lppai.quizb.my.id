@@ -2219,6 +2219,11 @@ table tbody tr.removing {
 .nilai-save-status[data-state="saved"] { color: #065f46; background: #ecfdf5; }
 .attendance-save-status[data-state="error"],
 .nilai-save-status[data-state="error"] { color: #9f1239; background: #fff1f2; }
+.nilai-attendance-result {
+    display: block;
+    margin-block-start: 4px;
+}
+.nilai-attendance-result[data-state="error"] { color: #9f1239; }
 .status-pill-btn {
     flex: 1 1 auto;
     min-width: 55px;

@@ -120,7 +120,8 @@ CREATE TABLE tutorial_attendance (
     user_id INTEGER,
     pertemuan_ke INTEGER,
     tanggal TEXT,
-    status_hadir TEXT
+    status_hadir TEXT,
+    UNIQUE(tutorial_class_id, user_id, pertemuan_ke)
 );
 
 -- Absensi Kelas 10:
@@ -207,6 +208,73 @@ function assertStudentRow(string $html, string $student, array $expected): void 
         return;
     }
     assertCondition(false, "Baris rekap $student ditemukan");
+}
+
+// Rute simpan nilai memanggil exit, jadi setiap skenario dijalankan sebagai proses tersendiri.
+if (($argv[1] ?? '') === 'grade_attendance') {
+    $scenario = $argv[2] ?? 'saved';
+    $today = new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta'));
+    $start = $today->getTimestamp();
+    $pdoFixture->prepare('INSERT INTO tutorial_qr_sessions (tutorial_class_id, pertemuan_ke, token, expires_at, created_at)
+        VALUES (10, 6, ?, ?, ?), (20, 8, ?, ?, ?)')
+        ->execute(['yesterday', gmdate('Y-m-d H:i:s', $start + 299), gmdate('Y-m-d H:i:s', $start - 1),
+            'other-class', gmdate('Y-m-d H:i:s', $start + 300), gmdate('Y-m-d H:i:s', $start)]);
+
+    if ($scenario !== 'no_qr') {
+        $insertQr = $pdoFixture->prepare('INSERT INTO tutorial_qr_sessions (tutorial_class_id, pertemuan_ke, token, expires_at, created_at)
+            VALUES (10, ?, ?, ?, ?)');
+        foreach ([7, 8] as $meeting) {
+            $insertQr->execute([$meeting, 'today-' . $meeting, gmdate('Y-m-d H:i:s', $start + 300), gmdate('Y-m-d H:i:s', $start)]);
+        }
+        // Status yang sudah terisi harus diganti pada pertemuan yang tepat tanpa membuat baris ganda.
+        $pdoFixture->exec("INSERT INTO tutorial_attendance (tutorial_class_id, user_id, pertemuan_ke, tanggal, status_hadir)
+            VALUES (10, 2, 8, '2026-09-01', 'absen')");
+    }
+    if ($scenario === 'attendance_error') {
+        $pdoFixture->exec("CREATE TRIGGER reject_attendance BEFORE INSERT ON tutorial_attendance
+            BEGIN SELECT RAISE(ABORT, 'failure fixture'); END");
+    }
+
+    $editedValue = match ($scenario) { 'zero' => '0', 'empty' => '', default => '85' };
+    $regId = $scenario === 'other_registration' ? 103 : 101;
+    $currentUserMock = ['id' => 1, 'nama_lengkap' => 'Dr. Ahmad Fauzi, M.Pd.', 'role' => 'dosen'];
+    $_SERVER['REQUEST_METHOD'] = 'POST';
+    $_GET = ['id' => 10, 'tab' => 'nilai'];
+    $_POST = [
+        'action' => 'save_nilai_detail', 'ajax' => '1', 'csrf_token' => 'csrf_test_token',
+        'reg_id' => $regId, 'detail' => ['t1' => $editedValue, 't2' => '90'], 'edited_grade_keys' => ['t1'],
+    ];
+    register_shutdown_function(function () use ($pdoFixture, $scenario, $today, $editedValue, $regId) {
+        $reply = json_decode(ob_get_clean(), true, 512, JSON_THROW_ON_ERROR);
+        $stored = $pdoFixture->query('SELECT nilai_detail FROM tutorial_registrations WHERE id = ' . $regId)->fetchColumn();
+        if ($scenario === 'other_registration') {
+            assertCondition(http_response_code() === 404 && $reply['success'] === false && $stored === null, 'Pendaftaran di luar kelas tidak bisa disimpan');
+            return;
+        }
+
+        $stored = json_decode($stored, true, 512, JSON_THROW_ON_ERROR);
+        assertCondition($reply['success'] === true && ($stored['t1'] ?? '') === $editedValue, 'Nilai tersimpan secara independen');
+        $rows = $pdoFixture->query('SELECT pertemuan_ke, tanggal, status_hadir FROM tutorial_attendance
+            WHERE tutorial_class_id = 10 AND user_id = 2 AND pertemuan_ke >= 7 ORDER BY pertemuan_ke')->fetchAll();
+        if ($scenario === 'saved') {
+            assertCondition($reply['attendance'] === ['saved' => true, 'message' => 'berhasil menyimpan kehadiran mahasiswa'], 'Respons kehadiran berhasil');
+            assertCondition(count($rows) === 1 && (int)$rows[0]['pertemuan_ke'] === 8 && $rows[0]['status_hadir'] === 'hadir'
+                && $rows[0]['tanggal'] === $today->format('Y-m-d'), 'Kehadiran masuk satu kali pada QR kelas terakhir dengan tanggal WIB');
+        } elseif ($scenario === 'no_qr') {
+            assertCondition($reply['attendance'] === ['saved' => false, 'message' => 'tidak berhasil menyimpan kehadiran karena dosen belum mengaktifkan qr code'], 'QR kemarin dan QR kelas lain tidak digunakan');
+            assertCondition($rows === [], 'Tidak membuat catatan presensi baru saat belum ada QR hari ini');
+        } else {
+            if ($scenario === 'attendance_error') {
+                assertCondition($reply['attendance']['saved'] === false, 'Galat presensi dilaporkan secara terpisah');
+            } else {
+                assertCondition($reply['attendance'] === null, 'Nilai nol atau kosong tidak memicu presensi meski kolom lain positif');
+            }
+            assertCondition(count($rows) === 1 && $rows[0]['status_hadir'] === 'absen', 'Status presensi sebelumnya tetap sama saat tidak ada simpan presensi yang berhasil');
+        }
+    });
+    ob_start();
+    include $tempDir . '/dosen/detail-kelas.php';
+    throw new RuntimeException('Rute simpan nilai seharusnya mengirim JSON dan selesai.');
 }
 
 // Jalankan dengan export_csv_mahasiswa atau export_pdf untuk rute yang memanggil exit.

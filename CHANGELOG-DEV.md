@@ -1,3 +1,21 @@
+## 2026-12-01 18:53:34 +0700 — Presensi otomatis dari nilai rinci dosen
+
+**ID:** DOSEN-NILAI-PRESENSI-QR-HARI-INI · **Parent Git:** 412569a2cdbc048d6fb959d2b627150ef14cca53.
+
+**Perubahan dan alasan:** Nilai positif pada kolom yang baru diedit memicu presensi setelah nilai berhasil tersimpan. Pertemuan diambil dari QR terakhir yang dibuat pada hari WIB yang sama untuk kelas tersebut. Masa berlaku pemindaian QR tetap terpisah dari pemilihan pertemuan. Presensi diisi atau diperbarui menjadi Hadir menggunakan kunci kelas, mahasiswa, dan pertemuan yang sama dengan pemindaian QR. Nilai nol/kosong tidak memicu perubahan presensi. Respons dan indikator di dekat input membedakan hasil nilai dan presensi, termasuk jika QR belum dibuat atau penyimpanan presensi gagal.
+
+**Lokasi snapshot:** Waktu WIB di bawah berasal dari penyimpanan terakhir yang tercatat untuk tiap file. Riwayat waktu per baris tidak tersedia.
+
+- `dosen/detail-kelas.php` — simpan terakhir WIB 2026-12-01 18:51:40.
+  - Baris 29, 77–102, 120–214 — batas hari WIB, pencarian QR terakhir, upsert Hadir, validasi pendaftaran dan penyimpanan nilai secara independen dari presensi.
+  - Baris 439–443, 565, 600–609, 695–739 — indikator dua hasil dan pengiriman kunci kolom nilai yang diedit.
+- `assets/css/style.css` — simpan terakhir WIB 2026-12-01 18:51:40.
+  - Baris 2222–2226 — baris status presensi dan warna galat.
+- `tests/tutorial-rekap-absensi-test.php` — simpan terakhir WIB 2026-12-01 18:52:14.
+  - Baris 123–124, 213–279 — fixture kunci presensi, enam skenario POST nilai serta pemeriksaan basis data.
+
+**Verifikasi:** `php -l` kedua file PHP, `git diff --check`, suite absensi mobile, 50 pemeriksaan rekap, dan enam skenario POST nilai pada SQLite lulus. Simulasi jsdom dari halaman PHP yang dirender lulus untuk indikator ✓/✗, dua hasil terpisah, nilai nol, input manual, tombol cepat, dan penyimpanan beruntun. Basis data produksi tidak digunakan dalam pengujian lokal.
+
 ## 2026-12-01 18:39:37 +0700 — Status simpan di dekat input nilai rinci dosen
 
 **ID:** DOSEN-NILAI-RINCI-STATUS-DEKAT-KONTROL · **Parent Git:** dd82ee0ea041b6139b63a79dbba76c50761db735.
