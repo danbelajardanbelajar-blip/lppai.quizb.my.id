@@ -210,6 +210,65 @@ function assertStudentRow(string $html, string $student, array $expected): void 
     assertCondition(false, "Baris rekap $student ditemukan");
 }
 
+// Koreksi admin yang berhasil berakhir dengan redirect, jadi jalankan skenario dalam proses tersendiri.
+if (($argv[1] ?? '') === 'edit_attendance') {
+    $scenario = $argv[2] ?? 'update';
+    $meeting = $scenario === 'insert' ? 7 : 1;
+    $before = $meeting === 7 ? [null, null] : ['hadir', '2026-09-08'];
+    $query = [
+        'tab' => 'mahasiswa', 'class_id' => $scenario === 'out_of_filter' ? 20 : 10, 'q' => 'Siti',
+        'edit_reg_id' => 101, 'pertemuan' => $scenario === 'bad_meeting' ? 9 : $meeting,
+    ];
+    $_GET = $query;
+    $_SERVER['REQUEST_METHOD'] = 'POST';
+    $currentUserMock = ['id' => 99, 'nama_lengkap' => 'Admin LPPAI', 'role' => 'admin'];
+    $_POST = [
+        'action' => 'edit_attendance', 'status_hadir' => $scenario === 'delete' ? 'belum' : 'izin',
+        'tanggal' => $scenario === 'invalid_date' ? '2026-02-31' : '2026-09-09',
+        'csrf_token' => $scenario === 'csrf' ? 'bad-token' : 'csrf_test_token',
+        'attendance_version' => hash('sha256', json_encode([101, $meeting, ...$before])),
+    ];
+    if ($scenario === 'conflict') {
+        $pdoFixture->exec("UPDATE tutorial_attendance SET status_hadir = 'sakit'
+            WHERE tutorial_class_id = 10 AND user_id = 2 AND pertemuan_ke = 1");
+    }
+    if ($scenario === 'non_admin') {
+        $currentUserMock = ['id' => 2, 'nama_lengkap' => 'Siti Aminah', 'role' => 'mahasiswa'];
+    }
+
+    register_shutdown_function(function () use ($pdoFixture, $scenario, $meeting, $before) {
+        $output = ob_get_clean();
+        $stmt = $pdoFixture->prepare('SELECT status_hadir, tanggal FROM tutorial_attendance
+            WHERE tutorial_class_id = 10 AND user_id = 2 AND pertemuan_ke = ?');
+        $stmt->execute([$meeting]);
+        $record = $stmt->fetch(PDO::FETCH_NUM) ?: [null, null];
+        $expectedCode = match ($scenario) {
+            'update', 'insert', 'delete' => 303,
+            'csrf', 'non_admin' => 403,
+            'conflict' => 409,
+            default => 422,
+        };
+        assertCondition(http_response_code() === $expectedCode, 'Respons koreksi sesuai skenario ' . $scenario);
+        $expectedRecord = match ($scenario) {
+            'update', 'insert' => ['izin', '2026-09-09'],
+            'delete' => [null, null],
+            'conflict' => ['sakit', '2026-09-08'],
+            default => $before,
+        };
+        assertCondition($record === $expectedRecord, 'Hanya catatan presensi yang dipilih berubah jika simpan berhasil');
+        assertCondition($pdoFixture->query('SELECT status_hadir FROM tutorial_attendance WHERE tutorial_class_id = 10 AND user_id = 3 AND pertemuan_ke = 1')->fetchColumn() === 'hadir', 'Catatan mahasiswa lain tetap sama');
+        if ($expectedCode === 303) {
+            assertCondition($_SESSION['tutorial_rekap_attendance_saved'] === [101, $meeting], 'Konfirmasi simpan dikaitkan dengan mahasiswa dan pertemuan yang dikoreksi');
+        } elseif ($scenario === 'conflict') {
+            assertCondition(str_contains($output, 'Presensi ini sudah diperbarui'), 'Penyuntingan lama tidak menimpa perubahan terbaru');
+        }
+    });
+
+    ob_start();
+    include $tempDir . '/admin/tutorial-rekap-absensi.php';
+    return;
+}
+
 // Rute simpan nilai memanggil exit, jadi setiap skenario dijalankan sebagai proses tersendiri.
 if (($argv[1] ?? '') === 'grade_attendance') {
     $scenario = $argv[2] ?? 'saved';
@@ -422,5 +481,14 @@ assertCondition(
     preg_match('~title="Pertemuan 1: belum terlaksana">\s*<strong[^>]*>—</strong>\s*</div>~', $dosenClassWithoutMeetings) === 1,
     'Pertemuan yang belum terlaksana menampilkan tanda pisah tanpa tanggal'
 );
+
+echo "\n=== TEST 8: Editor Presensi Admin ===\n";
+$_SESSION['tutorial_rekap_attendance_saved'] = [101, 2];
+$adminEditor = renderAdminRekap($tempDir, ['class_id' => 10, 'q' => 'Siti', 'edit_reg_id' => 101, 'pertemuan' => 2]);
+assertCondition(str_contains($adminEditor, 'aria-label="Edit presensi Siti Aminah"'), 'Aksi edit tersedia pada baris mahasiswa');
+assertCondition(str_contains($adminEditor, 'Status pertemuan 2') && str_contains($adminEditor, 'value="hadir" selected'), 'Editor memuat status pertemuan terpilih');
+assertCondition(str_contains($adminEditor, 'value="2026-09-15"') && str_contains($adminEditor, 'q=Siti'), 'Editor memuat tanggal presensi dan mempertahankan filter');
+assertCondition(str_contains($adminEditor, 'Presensi pertemuan 2 berhasil disimpan.') && !isset($_SESSION['tutorial_rekap_attendance_saved']), 'Konfirmasi simpan ditampilkan sekali');
+assertCondition(!str_contains(renderAdminRekap($tempDir, ['tab' => 'dosen']), 'id="edit-presensi"'), 'Editor tidak tampil pada tab Dosen');
 
 echo "\nSemua $assertionsPassed pengujian fungsi berhasil dengan sempurna!\n";

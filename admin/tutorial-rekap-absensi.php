@@ -74,6 +74,24 @@ if (!isset($studentStatusFilters[$selectedStatus])) {
     $selectedStatus = 'all';
 }
 $searchQuery = trim((string)($_GET['q'] ?? ''));
+$rekapFilters = [
+    'tab' => $activeTab,
+    'gelombang_id' => $selected_gel_id,
+    'class_id' => $selectedClassId,
+    'dosen' => $selectedDosen,
+    'hari' => $selectedHari,
+    'jurusan' => $selectedJurusan,
+    'status_kehadiran' => $selectedStatus,
+    'q' => $searchQuery,
+];
+$baseFilterQuery = http_build_query($rekapFilters);
+$max_pertemuan = 8;
+$editRegId = filter_var($_GET['edit_reg_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$editMeeting = filter_var($_GET['pertemuan'] ?? 1, FILTER_VALIDATE_INT, [
+    'options' => ['min_range' => 1, 'max_range' => $max_pertemuan],
+]);
+$attendanceEditUrl = static fn(int $regId, int $meeting): string =>
+    '?' . http_build_query($rekapFilters + ['edit_reg_id' => $regId, 'pertemuan' => $meeting]) . '#edit-presensi';
 
 // ── 3. Ambil Daftar Kelas Berdasarkan Periode ──────────────────────────────────
 $classes = [];
@@ -254,7 +272,103 @@ if (!empty($classIds)) {
     }
 }
 
-$max_pertemuan = 8;
+// Koreksi satu catatan presensi menggunakan pendaftaran mahasiswa di rekap yang aktif.
+$editStudent = null;
+$editError = '';
+$editSaved = false;
+$editRecord = null;
+$isAttendanceEditPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '') === 'edit_attendance';
+$editableStatuses = ['belum' => 'Belum diisi', 'hadir' => 'Hadir', 'izin' => 'Izin', 'sakit' => 'Sakit', 'absen' => 'Alpa'];
+if ($activeTab === 'mahasiswa' && $editRegId !== false && $editMeeting !== false) {
+    foreach ($students as $st) {
+        if ((int)$st['reg_id'] === $editRegId) {
+            $editStudent = $st;
+            break;
+        }
+    }
+}
+
+if ($editStudent) {
+    $editKey = [(int)$editStudent['tutorial_class_id'], (int)$editStudent['user_id'], $editMeeting];
+    $selectRecord = 'SELECT status_hadir, tanggal FROM tutorial_attendance
+        WHERE tutorial_class_id = ? AND user_id = ? AND pertemuan_ke = ?';
+    $recordVersion = static fn(?array $record): string =>
+        hash('sha256', json_encode([$editRegId, $editMeeting, $record['status_hadir'] ?? null, $record['tanggal'] ?? null]));
+}
+
+if ($isAttendanceEditPost) {
+    $token = $_POST['csrf_token'] ?? null;
+    $status = $_POST['status_hadir'] ?? null;
+    $date = $_POST['tanggal'] ?? '';
+    $parsedDate = is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)
+        ? DateTimeImmutable::createFromFormat('!Y-m-d', $date) : false;
+    if (!is_string($token) || !verifyCsrf($token)) {
+        http_response_code(403);
+        $editError = 'Sesi tidak valid. Muat ulang halaman sebelum menyimpan.';
+    } elseif (!$editStudent || !isset($_GET['pertemuan']) || !is_string($status) || !isset($editableStatuses[$status])) {
+        http_response_code(422);
+        $editError = 'Mahasiswa, pertemuan, atau status presensi tidak valid.';
+    } elseif ($status !== 'belum' && (!$parsedDate || $parsedDate->format('Y-m-d') !== $date)) {
+        http_response_code(422);
+        $editError = 'Isi tanggal pertemuan yang valid untuk status ini.';
+    } else {
+        try {
+            $pdo->beginTransaction();
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
+            $registration = $pdo->prepare('SELECT id FROM tutorial_registrations
+                WHERE id = ? AND tutorial_class_id = ? AND user_id = ?' . $lock);
+            $registration->execute([$editRegId, $editKey[0], $editKey[1]]);
+            if (!$registration->fetchColumn()) {
+                throw new DomainException('Pendaftaran mahasiswa sudah berubah. Buka ulang rekap.');
+            }
+
+            $record = $pdo->prepare($selectRecord . $lock);
+            $record->execute($editKey);
+            $current = $record->fetch(PDO::FETCH_ASSOC) ?: null;
+            if ($recordVersion($current) !== ($_POST['attendance_version'] ?? null)) {
+                throw new DomainException('Presensi ini sudah diperbarui. Periksa catatan terbaru sebelum menyimpan.');
+            }
+
+            if ($status === 'belum') {
+                $pdo->prepare('DELETE FROM tutorial_attendance
+                    WHERE tutorial_class_id = ? AND user_id = ? AND pertemuan_ke = ?')->execute($editKey);
+            } elseif ($current) {
+                $pdo->prepare('UPDATE tutorial_attendance SET status_hadir = ?, tanggal = ?
+                    WHERE tutorial_class_id = ? AND user_id = ? AND pertemuan_ke = ?')
+                    ->execute(array_merge([$status, $date], $editKey));
+            } else {
+                $pdo->prepare('INSERT INTO tutorial_attendance (tutorial_class_id, user_id, pertemuan_ke, status_hadir, tanggal)
+                    VALUES (?, ?, ?, ?, ?)')->execute(array_merge($editKey, [$status, $date]));
+            }
+            $pdo->commit();
+            $_SESSION['tutorial_rekap_attendance_saved'] = [$editRegId, $editMeeting];
+            header('Location: ' . $attendanceEditUrl($editRegId, $editMeeting), true, 303);
+            exit;
+        } catch (DomainException | PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($error instanceof DomainException) {
+                http_response_code(409);
+                $editError = $error->getMessage();
+            } else {
+                error_log('Koreksi presensi tutorial oleh admin gagal: ' . $error->getMessage());
+                http_response_code(500);
+                $editError = 'Presensi gagal disimpan. Silakan coba lagi.';
+            }
+        }
+    }
+} elseif ($editStudent && ($_SESSION['tutorial_rekap_attendance_saved'] ?? null) === [$editRegId, $editMeeting]) {
+    unset($_SESSION['tutorial_rekap_attendance_saved']);
+    $editSaved = true;
+}
+
+if ($editStudent) {
+    $record = $pdo->prepare($selectRecord);
+    $record->execute($editKey);
+    $editRecord = $record->fetch(PDO::FETCH_ASSOC) ?: null;
+    $editStatus = strtolower(trim((string)($editRecord['status_hadir'] ?? 'belum')));
+    $editDate = $editRecord['tanggal'] ?? $classMeetingDates[$editKey[0]][$editMeeting] ?? '';
+}
+
 $heldMeetingsByClass = [];
 foreach ($classIds as $cid) {
     for ($p = 1; $p <= $max_pertemuan; $p++) {
@@ -493,17 +607,7 @@ if (isset($_GET['action'])) {
         $printDateFormatted = $dtNow->format('j') . ' ' . $indonesianMonths[(int)$dtNow->format('n')] . ' ' . $dtNow->format('Y') . ', ' . $dtNow->format('H:i') . ' WIB';
         $signatureDate = $dtNow->format('j') . ' ' . $indonesianMonths[(int)$dtNow->format('n')] . ' ' . $dtNow->format('Y');
 
-        $backParams = http_build_query([
-            'tab' => $activeTab,
-            'gelombang_id' => $selected_gel_id,
-            'class_id' => $selectedClassId,
-            'dosen' => $selectedDosen,
-            'hari' => $selectedHari,
-            'jurusan' => $selectedJurusan,
-            'status_kehadiran' => $selectedStatus,
-            'q' => $searchQuery
-        ]);
-        $backUrl = '?' . $backParams;
+        $backUrl = '?' . $baseFilterQuery;
         $periodeLabel = $current_gel
             ? ($current_gel['tahun_ajaran'] . ' (' . $current_gel['gelombang'] . ' - ' . $current_gel['semester'] . ')')
             : 'Semua Periode';
@@ -889,16 +993,6 @@ include __DIR__ . '/../includes/header.php';
                 🖨️ Cetak Rekap
             </button>
             <?php
-            $baseFilterQuery = http_build_query([
-                'tab' => $activeTab,
-                'gelombang_id' => $selected_gel_id,
-                'class_id' => $selectedClassId,
-                'dosen' => $selectedDosen,
-                'hari' => $selectedHari,
-                'jurusan' => $selectedJurusan,
-                'status_kehadiran' => $selectedStatus,
-                'q' => $searchQuery
-            ]);
             $exportUrl = '?' . $baseFilterQuery . '&action=' . ($activeTab === 'dosen' ? 'export_csv_dosen' : 'export_csv_mahasiswa');
             $exportPdfUrl = '?' . $baseFilterQuery . '&action=export_pdf&print=1';
             ?>
@@ -1051,6 +1145,63 @@ include __DIR__ . '/../includes/header.php';
 </div>
 
 <?php if ($activeTab === 'mahasiswa'): ?>
+    <?php if ($editStudent || $editError !== '' || isset($_GET['edit_reg_id'])): ?>
+        <section class="card no-print" id="edit-presensi" aria-labelledby="judul-edit-presensi" style="margin-bottom:24px;">
+            <div class="card-header">
+                <h3 id="judul-edit-presensi" style="margin:0;">Edit Presensi</h3>
+            </div>
+            <div class="card-body">
+                <?php if ($editError !== ''): ?>
+                    <div class="alert alert-danger" role="alert"><?= sanitize($editError) ?></div>
+                <?php elseif ($editSaved): ?>
+                    <div class="alert alert-success" role="status">✓ Presensi pertemuan <?= $editMeeting ?> berhasil disimpan.</div>
+                <?php endif; ?>
+                <?php if ($editStudent): ?>
+                    <p style="margin-bottom:12px;">
+                        <strong><?= sanitize($editStudent['nama_lengkap']) ?></strong>
+                        · <?= sanitize($editStudent['nim']) ?> · <?= sanitize($editStudent['nama_kelas']) ?>
+                    </p>
+                    <nav aria-label="Pilih pertemuan untuk diedit" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;">
+                        <?php for ($meeting = 1; $meeting <= $max_pertemuan; $meeting++): ?>
+                            <a href="<?= sanitize($attendanceEditUrl($editRegId, $meeting)) ?>" data-no-spa
+                               class="btn btn-sm <?= $meeting === $editMeeting ? 'btn-primary' : 'btn-outline' ?>"
+                               <?= $meeting === $editMeeting ? 'aria-current="page"' : '' ?>>P<?= $meeting ?></a>
+                        <?php endfor; ?>
+                    </nav>
+                    <form method="POST" action="<?= sanitize($attendanceEditUrl($editRegId, $editMeeting)) ?>" data-no-spa>
+                        <input type="hidden" name="action" value="edit_attendance">
+                        <input type="hidden" name="csrf_token" value="<?= sanitize(csrfToken()) ?>">
+                        <input type="hidden" name="attendance_version" value="<?= $recordVersion($editRecord) ?>">
+                        <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:8px;">
+                            <div>
+                                <label for="edit-attendance-status" style="display:block;font-weight:600;">Status pertemuan <?= $editMeeting ?></label>
+                                <select id="edit-attendance-status" name="status_hadir" class="form-control" required>
+                                    <?php foreach ($editableStatuses as $code => $label): ?>
+                                        <option value="<?= $code ?>" <?= $editStatus === $code ? 'selected' : '' ?>><?= sanitize($label) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="edit-attendance-date" style="display:block;font-weight:600;">Tanggal pertemuan</label>
+                                <input id="edit-attendance-date" type="date" name="tanggal" class="form-control" value="<?= sanitize($editDate) ?>" aria-describedby="edit-attendance-date-help">
+                            </div>
+                        </div>
+                        <p id="edit-attendance-date-help" style="color:#475569;margin-bottom:12px;">
+                            Tanggal wajib diisi untuk Hadir, Izin, Sakit, atau Alpa. Pilih Belum diisi untuk mengosongkan catatan pertemuan ini.
+                        </p>
+                        <button type="submit" class="btn btn-primary">Simpan Presensi</button>
+                        <a href="?<?= sanitize($baseFilterQuery) ?>" class="btn btn-outline" data-no-spa>Tutup Edit</a>
+                    </form>
+                <?php else: ?>
+                    <?php if ($editError === ''): ?>
+                        <p>Mahasiswa atau pertemuan tidak ditemukan untuk filter yang dipilih.</p>
+                    <?php endif; ?>
+                    <a href="?<?= sanitize($baseFilterQuery) ?>" class="btn btn-outline" data-no-spa>Kembali ke Rekap</a>
+                <?php endif; ?>
+            </div>
+        </section>
+    <?php endif; ?>
+
     <!-- ============================================================== -->
     <!-- TAB 1: REKAP KEHADIRAN MAHASISWA                               -->
     <!-- ============================================================== -->
@@ -1159,6 +1310,11 @@ include __DIR__ . '/../includes/header.php';
                                 <td>
                                     <strong><?= adminUserProfileLink($st['nama_lengkap'], $uid) ?></strong><br>
                                     <small style="color:#64748b;"><?= sanitize($st['program_studi']) ?> <?= renderJenisProgramBadge($st['jenis_program'] ?? 'Reguler', true) ?></small>
+                                    <div class="no-print" style="margin-top:5px;">
+                                        <a href="<?= sanitize($attendanceEditUrl((int)$st['reg_id'], 1)) ?>"
+                                           class="btn btn-sm btn-outline" data-no-spa
+                                           aria-label="<?= sanitize('Edit presensi ' . $st['nama_lengkap']) ?>">Edit Presensi</a>
+                                    </div>
                                 </td>
                                 <td>
                                     <strong><?= sanitize($st['nama_kelas']) ?></strong><br>

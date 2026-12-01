@@ -1,3 +1,19 @@
+## 2026-12-01 21:14:21 +0700 — Edit presensi dari rekap Tutorial Reguler
+
+**ID:** ADMIN-TUTORIAL-REKAP-EDIT-PRESENSI · **Parent Git:** a69b107775c70fb5a065907bf266158ccdef9484.
+
+**Perubahan dan alasan:** Tab Mahasiswa menyediakan tombol Edit Presensi per mahasiswa. Panel di rekap memungkinkan admin memilih P1–P8 dan menyunting satu catatan presensi, dengan status Hadir, Izin, Sakit, Alpa atau Belum diisi. Belum diisi mengosongkan catatan pertemuan terpilih. Simpan menggunakan POST dengan CSRF, validasi pendaftaran menurut filter, serta pemeriksaan versi agar formulir lama tidak menimpa koreksi yang lebih baru. Redirect menjaga filter dan membuka kembali pertemuan yang disimpan dengan konfirmasi sekali tampil.
+
+**Lokasi snapshot:** Waktu WIB di bawah berasal dari penyimpanan terakhir yang tercatat untuk tiap file. Riwayat waktu per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` — simpan terakhir WIB 2026-12-01 21:12:08.
+  - Baris 77–94, 275–371 — parameter editor, pemuatan catatan, validasi dan penyimpanan koreksi di dalam transaksi.
+  - Baris 610, 995–997, 1148–1204, 1313–1317 — pemakaian filter bersama, panel edit, dan tautan pada baris mahasiswa.
+- `tests/tutorial-rekap-absensi-test.php` — simpan terakhir WIB 2026-12-01 21:13:17.
+  - Baris 213–271, 485–493 — kasus simpan/penolakan POST serta tampilan editor, filter dan pesan konfirmasi.
+
+**Verifikasi:** `php -l` kedua file PHP dan `git diff --check` lulus. Sebanyak 55 pemeriksaan rekap lulus, ditambah sembilan skenario POST editor di SQLite untuk tambah, ubah, kosongkan, benturan perubahan, CSRF, tanggal dan pertemuan tidak valid, target di luar filter, dan akun non-admin. Pengujian keluaran CSV dan cetak lulus. Basis data hosting tidak digunakan dalam pengujian lokal.
+
 ## 2026-12-01 19:05:35 +0700 — Buka input nilai dosen dari kolom komponen
 
 **ID:** DOSEN-NILAI-MODAL-PER-KOMPONEN · **Parent Git:** 5767fd3c5f1e261da2f5fa0cad570030bc0c6123.
