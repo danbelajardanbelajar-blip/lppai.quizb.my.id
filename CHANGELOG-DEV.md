@@ -1,3 +1,24 @@
+## 2026-12-03 16:33:30 +0700 — Portal ujian CBT Tutorial Reguler mahasiswa & tautan di beranda
+
+**ID:** TUTORIAL-REGULER-STUDENT-CBT-DASHBOARD · **Parent Git:** abdf809644bbc567c51beccfe72446528a66fa53.
+
+**Perubahan/alasan:** Menambahkan route ujian CBT mahasiswa Tutorial Reguler (`pages/tutorial-cbt.php` dengan `TUTORIAL_CBT_PROGRAM = 'reguler'`), menyesuaikan `pages/tutorial-rpl-cbt.php`, `api/tutorial-rpl-cbt.php`, `api/tutorial-rpl-proctoring-check.php`, dan `includes/tutorial-rpl-cbt-engine.php` agar mendukung mode `reguler` (keanggotaan `tutorialRegulerGetStudentMembership()`, sesi/paket `program_scope = 'reguler'`, endpoint `/tutorial-cbt.php`, dan label `Tutorial Reguler`), serta menampilkan kartu **Ujian Tulis Tutorial Reguler (CBT)** beserta tombol **Mulai Ujian CBT Tutorial** dan informasi syarat kelulusan (CBT + 5 nilai praktik >= 70) di beranda mahasiswa (`pages/dashboard.php`) bagi peserta Tutorial Reguler (non-RPL).
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- includes/tutorial-rpl-helper.php | baris 1562–1587 (`tutorialRegulerGetStudentMembership`) | simpan terakhir WIB 2026-12-03 16:31:34
+- includes/tutorial-rpl-cbt-engine.php | baris 94–125 (`tutorialRplCbtGetActiveSessions` & `tutorialRplCbtGetActiveSession` scope `TUTORIAL_CBT_PROGRAM`), baris 301–304 (pesan status tutup dinamis) | simpan terakhir WIB 2026-12-03 16:31:38
+- api/tutorial-rpl-cbt.php | baris 23–40 (dukungan keanggotaan `reguler`) | simpan terakhir WIB 2026-12-03 16:31:48
+- api/tutorial-rpl-proctoring-check.php | baris 61–76 (dukungan keanggotaan `reguler`) | simpan terakhir WIB 2026-12-03 16:31:51
+- pages/tutorial-rpl-cbt.php | baris 36–66, 92–99, 136–149, 287–396, 511–517 (dukungan `TUTORIAL_CBT_PROGRAM = 'reguler'`, URL `/tutorial-cbt.php`, kembali ke `/dashboard.php`, label dinamis) | simpan terakhir WIB 2026-12-03 16:32:33
+- pages/tutorial-cbt.php | baris 1–3 (route wrapper `TUTORIAL_CBT_PROGRAM = 'reguler'`) | simpan terakhir WIB 2026-12-03 16:32:35
+- pages/dashboard.php | baris 405–481 (kartu `#dashboard-tutorial-reguler-cbt` & tombol `/tutorial-cbt.php` untuk peserta Tutorial Reguler non-RPL) | simpan terakhir WIB 2026-12-03 16:32:58
+- tests/tutorial-reguler-cbt-duplication-test.php | baris 16–20 & 61–64 (cek `pages/tutorial-cbt.php`, `tutorialRegulerGetStudentMembership`, dan kartu beranda) | simpan terakhir WIB 2026-12-03 16:33:11
+
+**Verifikasi:** `git diff --check` lulus; `php -l` dan asersi non-PDO `tests/tutorial-reguler-cbt-duplication-test.php` dijalankan di VPS setelah pull.
+
+**Batas:** Bagian SQLite in-memory pada `tests/tutorial-reguler-cbt-duplication-test.php` tidak dapat dijalankan di CLI PHP VPS karena ketiadaan ekstensi `pdo_sqlite`; alur login mahasiswa Reguler hingga submit CBT di browser produksi belum diuji langsung.
+
 ## 2026-12-03 16:24:30 +0700 — Sinkronisasi otomatis nilai CBT Tutorial Reguler ke UT (nilai_ujian_tulis)
 
 **ID:** TUTORIAL-REGULER-CBT-SYNC-UT · **Parent Git:** 32e004a1c7dd6f4ad3c3245310332037a95e8fad.

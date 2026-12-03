@@ -22,20 +22,24 @@ if (!is_array($input) || !is_string($input['csrf_token'] ?? null) || !verifyCsrf
 
 $user = getCurrentUser();
 $userId = (int)$user['id'];
+$isRegulerCbt = defined('TUTORIAL_CBT_PROGRAM') && TUTORIAL_CBT_PROGRAM === 'reguler';
+$cbtProgramLabel = $isRegulerCbt ? 'Tutorial Reguler' : 'Tutorial RPL';
 $regId = filter_var($input['registration_id'] ?? null, FILTER_VALIDATE_INT);
-if (!$regId || $regId < 1) tutorialRplCbtReply(400, ['success' => false, 'message' => 'Keanggotaan Tutorial RPL tidak valid.']);
+if (!$regId || $regId < 1) tutorialRplCbtReply(400, ['success' => false, 'message' => "Keanggotaan {$cbtProgramLabel} tidak valid."]);
 
 $pdo = getDBConnection();
 ensureTutorialRplCbtProctoringTables($pdo);
 
 $isTester = (string)($user['username'] ?? '') === '12345' || (string)($user['nim'] ?? '') === '12345' || $userId === 12345;
-$membership = tutorialRplGetStudentMembership($pdo, $userId);
+$membership = $isRegulerCbt
+    ? tutorialRegulerGetStudentMembership($pdo, $userId)
+    : tutorialRplGetStudentMembership($pdo, $userId);
 if ($membership && (int)$membership['id'] === (int)$regId) {
-    $classId = (int)$membership['class_id'];
+    $classId = (int)($membership['class_id'] ?? 0);
 } elseif ($isTester && (int)$regId === 999999) {
-    $classId = $membership ? (int)$membership['class_id'] : 999999;
+    $classId = $membership ? (int)($membership['class_id'] ?? 0) : 999999;
 } else {
-    tutorialRplCbtReply(403, ['success' => false, 'message' => 'Keanggotaan Tutorial RPL bukan milik akun Anda.']);
+    tutorialRplCbtReply(403, ['success' => false, 'message' => "Keanggotaan {$cbtProgramLabel} bukan milik akun Anda."]);
 }
 
 $sessionIdInput = filter_var($input['session_id'] ?? null, FILTER_VALIDATE_INT) ?: null;

@@ -91,8 +91,11 @@ function tutorialRplCbtLock(PDO $pdo, int $userId, int $classId): ?array {
     return $attempt ? tutorialRplCbtTiming($pdo, $attempt) : null;
 }
 
-function tutorialRplCbtGetActiveSessions(PDO $pdo): array {
-    $all = tutorialRplCbtGetSessions($pdo);
+function tutorialRplCbtGetActiveSessions(PDO $pdo, ?string $program = null): array {
+    if ($program === null && defined('TUTORIAL_CBT_PROGRAM')) {
+        $program = (string)TUTORIAL_CBT_PROGRAM;
+    }
+    $all = tutorialRplCbtGetSessions($pdo, $program);
     $active = [];
     foreach ($all as $s) {
         $mode = $s['mode'] ?? 'resmi';
@@ -106,13 +109,16 @@ function tutorialRplCbtGetActiveSessions(PDO $pdo): array {
     return $active;
 }
 
-function tutorialRplCbtGetActiveSession(PDO $pdo, ?int $preferredSessionId = null): array {
+function tutorialRplCbtGetActiveSession(PDO $pdo, ?int $preferredSessionId = null, ?string $program = null): array {
+    if ($program === null && defined('TUTORIAL_CBT_PROGRAM')) {
+        $program = (string)TUTORIAL_CBT_PROGRAM;
+    }
     if ($preferredSessionId !== null && $preferredSessionId > 0) {
-        $s = tutorialRplCbtGetSession($pdo, $preferredSessionId);
+        $s = tutorialRplCbtGetSession($pdo, $preferredSessionId, $program);
         if (!empty($s['id'])) return $s;
     }
-    $active = tutorialRplCbtGetActiveSessions($pdo);
-    return $active[0] ?? tutorialRplCbtGetSession($pdo);
+    $active = tutorialRplCbtGetActiveSessions($pdo, $program);
+    return $active[0] ?? tutorialRplCbtGetSession($pdo, null, $program);
 }
 
 function tutorialRplCbtFinalize(PDO $pdo, array $attempt, int $now): array {
@@ -293,7 +299,8 @@ function tutorialRplCbtStart(PDO $pdo, int $userId, int $classId, ?int $now = nu
             $sessionId = (int)($session['id'] ?? 1);
 
             if ($session && !$ignoreExamClosed && (int)($session['exam_open'] ?? 1) !== 1) {
-                throw new RuntimeException('Pengerjaan ujian Tutorial RPL sedang ditutup oleh admin. Silakan tunggu informasi pembukaan ujian.');
+                $progLabel = (defined('TUTORIAL_CBT_PROGRAM') && TUTORIAL_CBT_PROGRAM === 'reguler') ? 'Tutorial Reguler' : 'Tutorial RPL';
+                throw new RuntimeException("Pengerjaan ujian {$progLabel} sedang ditutup oleh admin. Silakan tunggu informasi pembukaan ujian.");
             }
 
             if ($session) {

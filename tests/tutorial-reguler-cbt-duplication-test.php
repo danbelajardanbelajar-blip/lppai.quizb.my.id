@@ -16,6 +16,7 @@ $check = static function (bool $cond, string $msg) use (&$errors): void {
 foreach ([
     __DIR__ . '/../admin/tutorial-cbt.php',
     __DIR__ . '/../admin/tutorial-cbt-review.php',
+    __DIR__ . '/../pages/tutorial-cbt.php',
 ] as $f) {
     $check(is_file($f), 'File wrapper harus ada: ' . basename($f));
     $src = is_file($f) ? (string)file_get_contents($f) : '';
@@ -58,6 +59,9 @@ $engineSrc = (string)file_get_contents(__DIR__ . '/../includes/tutorial-rpl-cbt-
 $helperSrc = (string)file_get_contents(__DIR__ . '/../includes/tutorial-rpl-helper.php');
 $check(str_contains($engineSrc, 'tutorialCbtSyncRegulerUtScore('), 'tutorial-rpl-cbt-engine.php harus memanggil tutorialCbtSyncRegulerUtScore() saat submit.');
 $check(str_contains($helperSrc, 'function tutorialCbtSyncRegulerUtScore('), 'tutorial-rpl-helper.php harus mendefinisikan tutorialCbtSyncRegulerUtScore().');
+$check(str_contains($helperSrc, 'function tutorialRegulerGetStudentMembership('), 'tutorial-rpl-helper.php harus mendefinisikan tutorialRegulerGetStudentMembership().');
+$dashboardSrc = (string)file_get_contents(__DIR__ . '/../pages/dashboard.php');
+$check(str_contains($dashboardSrc, 'dashboard-tutorial-reguler-cbt') && str_contains($dashboardSrc, '/tutorial-cbt.php'), 'pages/dashboard.php harus menampilkan kartu & tautan /tutorial-cbt.php untuk Tutorial Reguler.');
 
 require_once __DIR__ . '/../includes/tutorial-rpl-helper.php';
 

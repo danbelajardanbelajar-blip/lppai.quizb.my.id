@@ -58,15 +58,21 @@ $isTesterPrivileged = (isset($user['username']) && (string)$user['username'] ===
     || (isset($user['nim']) && (string)$user['nim'] === '12345')
     || ($userId === 12345);
 
-$membership = tutorialRplGetStudentMembership($pdo, $userId);
+$isRegulerCbt = defined('TUTORIAL_CBT_PROGRAM') && TUTORIAL_CBT_PROGRAM === 'reguler';
+$cbtProgramLabel = $isRegulerCbt ? 'Tutorial Reguler' : 'Tutorial RPL';
+$cbtGroupLabel = $isRegulerCbt ? 'kelas' : 'kelompok';
+
+$membership = $isRegulerCbt
+    ? tutorialRegulerGetStudentMembership($pdo, $userId)
+    : tutorialRplGetStudentMembership($pdo, $userId);
 if ($membership && ($regIdInput <= 0 || (int)$membership['id'] === $regIdInput)) {
     $regId = (int)$membership['id'];
-    $classId = (int)$membership['class_id'];
+    $classId = (int)($membership['class_id'] ?? 0);
 } elseif ($isTesterPrivileged) {
     $regId = $membership ? (int)$membership['id'] : 999999;
-    $classId = $membership ? (int)$membership['class_id'] : 999999;
+    $classId = $membership ? (int)($membership['class_id'] ?? 0) : 999999;
 } else {
-    echo json_encode(['success' => false, 'message' => 'Anda belum terdaftar pada kelompok Tutorial RPL yang aktif.']);
+    echo json_encode(['success' => false, 'message' => "Anda belum terdaftar pada {$cbtGroupLabel} {$cbtProgramLabel} yang aktif."]);
     exit;
 }
 

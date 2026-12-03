@@ -33,7 +33,14 @@ if (isset($_GET['cbt_style'])) {
     exit;
 }
 
-define('PAGE_TITLE', 'Ujian Tulis Tutorial RPL & Pengawas AI');
+$tutorialCbtProgram = defined('TUTORIAL_CBT_PROGRAM') ? TUTORIAL_CBT_PROGRAM : 'rpl';
+$isRegulerCbt = ($tutorialCbtProgram === 'reguler');
+$cbtProgramLabel = $isRegulerCbt ? 'Tutorial Reguler' : 'Tutorial RPL';
+$cbtRouteSlug = $isRegulerCbt ? 'tutorial-cbt.php' : 'tutorial-rpl-cbt.php';
+$cbtBackUrl = $isRegulerCbt ? '/dashboard.php' : '/tutorial-rpl.php';
+$cbtBackLabel = $isRegulerCbt ? 'Kembali ke Beranda' : 'Kembali ke Info & Kelas RPL';
+
+define('PAGE_TITLE', 'Ujian Tulis ' . $cbtProgramLabel . ' & Pengawas AI');
 define('HIDE_MESSAGE_WIDGET', true);
 require_once __DIR__ . '/../includes/auth.php';
 requireLogin();
@@ -47,14 +54,16 @@ ensurePretesProctoringTables($pdo);
 ensureTutorialRplCbtProctoringTables($pdo);
 
 $userId = (int)($user['id'] ?? 0);
-$membership = tutorialRplGetStudentMembership($pdo, $userId);
+$membership = $isRegulerCbt
+    ? tutorialRegulerGetStudentMembership($pdo, $userId)
+    : tutorialRplGetStudentMembership($pdo, $userId);
 
 $isTesterPrivileged = (isset($user['username']) && (string)$user['username'] === '12345')
     || (isset($user['nim']) && (string)$user['nim'] === '12345')
     || ($userId === 12345);
 
 $regId = $membership ? (int)$membership['id'] : 0;
-$classId = $membership ? (int)$membership['class_id'] : 0;
+$classId = $membership ? (int)($membership['class_id'] ?? 0) : 0;
 
 if ($isTesterPrivileged && isset($_GET['action'])) {
     if ($_GET['action'] === 'reset_session' || $_GET['action'] === 'reset_cbt') {
@@ -80,13 +89,13 @@ if ($isTesterPrivileged && isset($_GET['action'])) {
                 }
             } catch (Throwable $e) {}
         }
-        header('Location: ' . BASE_URL . '/tutorial-rpl-cbt.php');
+        header('Location: ' . BASE_URL . '/' . $cbtRouteSlug);
         exit;
     } elseif ($_GET['action'] === 'bypass_checkin' && getenv('PRETES_ALLOW_TEST_BYPASS') === '1') {
         $bypassId = $regId ?: 999999;
         $_SESSION['tutorial_rpl_cbt_verified_' . $bypassId] = time();
         $_SESSION['tutorial_rpl_cbt_verified_v2_' . $bypassId] = time();
-        header('Location: ' . BASE_URL . '/tutorial-rpl-cbt.php');
+        header('Location: ' . BASE_URL . '/' . $cbtRouteSlug);
         exit;
     }
 }
@@ -96,7 +105,7 @@ if (!$membership && $isTesterPrivileged) {
         'id' => 999999,
         'user_id' => $userId,
         'class_id' => 999999,
-        'nama_kelompok' => 'Kelompok Uji Coba RPL (Akun 12345)',
+        'nama_kelompok' => 'Uji Coba ' . $cbtProgramLabel . ' (Akun 12345)',
     ];
     $regId = 999999;
     $classId = 999999;
@@ -124,18 +133,18 @@ if (!$isCameraRequired) {
     $isVerified = true;
 }
 
-$examStatus = tutorialRplCbtExamStatus($pdo);
+$examStatus = tutorialRplCbtExamStatus($pdo, null, $tutorialCbtProgram);
 $isSessionOpen = !empty($examStatus['open']) || $isTesterPrivileged;
-$sessionNotice = $isSessionOpen ? '' : ($examStatus['notice'] ?? 'Ujian tulis Tutorial RPL belum dibuka.');
+$sessionNotice = $isSessionOpen ? '' : ($examStatus['notice'] ?? "Ujian tulis {$cbtProgramLabel} belum dibuka.");
 if (!$isSessionOpen && $existingAttempt) {
     $isSessionOpen = true;
 }
 
 $cbtViewOptions = [
-    'style_url' => BASE_URL . '/tutorial-rpl-cbt.php?cbt_style=exam&amp;v=' . filemtime(__DIR__ . '/../assets/css/pretes-cbt-exam.css'),
-    'aria_label' => 'CBT Ujian Tulis Tutorial RPL',
-    'eyebrow' => 'LPPAI / Ruang Asesmen Tutorial RPL',
-    'title' => 'CBT Tutorial RPL Online',
+    'style_url' => BASE_URL . '/' . $cbtRouteSlug . '?cbt_style=exam&amp;v=' . filemtime(__DIR__ . '/../assets/css/pretes-cbt-exam.css'),
+    'aria_label' => 'CBT Ujian Tulis ' . $cbtProgramLabel,
+    'eyebrow' => 'LPPAI / Ruang Asesmen ' . $cbtProgramLabel,
+    'title' => 'CBT ' . $cbtProgramLabel . ' Online',
 ];
 
 include __DIR__ . '/../includes/header.php';
@@ -275,7 +284,7 @@ include __DIR__ . '/../includes/header.php';
             <div style="display:flex;align-items:center;gap:10px;min-width:0;">
                 <span style="font-size:26px;flex-shrink:0;">🧪</span>
                 <div>
-                    <strong style="color:#92400e;font-size:14px;display:block;">Panel Percobaan CBT Tutorial RPL (Hak Akses Akun: <?= sanitize($user['username'] ?? '12345') ?>)</strong>
+                    <strong style="color:#92400e;font-size:14px;display:block;">Panel Percobaan CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> (Hak Akses Akun: <?= sanitize($user['username'] ?? '12345') ?>)</strong>
                     <div style="color:#b45309;font-size:12px;margin-top:2px;">
                         Privilege aktif: Anda dapat menguji Skenario A (Check-in Awal) dan Skenario B (Pengawasan Kamera) secara langsung.
                     </div>
@@ -310,19 +319,19 @@ include __DIR__ . '/../includes/header.php';
 <?php if (!$membership): ?>
     <div class="card" style="border:2px solid #0f766e; border-radius:16px; padding:32px 20px; text-align:center; margin-top:20px;">
         <span style="font-size:48px; display:block; margin-bottom:12px;">⚠️</span>
-        <h3 style="margin:0 0 8px; font-weight:800; color:#0f172a;">Anda Belum Terdaftar pada Kelompok Tutorial RPL yang Aktif</h3>
+        <h3 style="margin:0 0 8px; font-weight:800; color:#0f172a;">Anda Belum Terdaftar pada <?= $isRegulerCbt ? 'Kelas Tutorial Reguler' : 'Kelompok Tutorial RPL' ?> yang Aktif</h3>
         <p style="color:#64748b; font-size:14px; max-width:520px; margin:0 auto 20px; line-height:1.5;">
-            Ujian Tulis Tutorial RPL (CBT) hanya dapat diakses oleh mahasiswa yang sudah terdaftar dan diplot pada kelompok Tutorial RPL Online.
+            Ujian Tulis <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> (CBT) hanya dapat diakses oleh mahasiswa yang sudah terdaftar pada <?= $isRegulerCbt ? 'Tutorial Reguler' : 'kelompok Tutorial RPL Online' ?>.
         </p>
-        <a href="<?= BASE_URL ?>/tutorial-rpl.php" class="btn btn-primary" style="padding:10px 24px; font-weight:700; border-radius:10px;">
-            👉 Kembali ke Info & Kelas RPL
+        <a href="<?= BASE_URL . $cbtBackUrl ?>" class="btn btn-primary" style="padding:10px 24px; font-weight:700; border-radius:10px;">
+            👉 <?= htmlspecialchars($cbtBackLabel, ENT_QUOTES, 'UTF-8') ?>
         </a>
     </div>
 
 <?php elseif (!$isSessionOpen): ?>
     <div class="card" style="border:2px solid #0284c7; border-radius:16px; padding:32px 20px; text-align:center; margin-top:20px; background:#f0f9ff;">
         <span style="font-size:48px; display:block; margin-bottom:12px;">🕒</span>
-        <h3 style="margin:0 0 8px; font-weight:800; color:#0369a1;"><?= sanitize($activeSession['title'] ?? 'Sesi Ujian Tulis Tutorial RPL') ?></h3>
+        <h3 style="margin:0 0 8px; font-weight:800; color:#0369a1;"><?= sanitize($activeSession['title'] ?? ('Sesi Ujian Tulis ' . $cbtProgramLabel)) ?></h3>
         <p style="color:#334155; font-size:14px; max-width:550px; margin:0 auto 16px; line-height:1.6;">
             <?= sanitize($sessionNotice) ?>
         </p>
@@ -353,7 +362,7 @@ include __DIR__ . '/../includes/header.php';
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                 <div>
                     <h2 style="margin:0; font-size:22px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:8px;">
-                        <span>🛡️</span> <span>Verifikasi Identitas Peserta Ujian Tutorial RPL</span>
+                        <span>🛡️</span> <span>Verifikasi Identitas Peserta Ujian <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?></span>
                     </h2>
                     <p style="margin:4px 0 0; color:#64748b; font-size:13.5px;">
                         Tahap 1 (Skenario A): Pengecekan wajah live mahasiswa terhadap foto profil acuan sebelum membuka soal.
@@ -384,7 +393,7 @@ include __DIR__ . '/../includes/header.php';
                             <?php endif; ?>
                         </div>
                         <div style="font-size:13px; font-weight:700; color:#0f172a;">
-                            <?= sanitize($user['nama_lengkap'] ?? $user['name'] ?? 'Peserta Tutorial RPL') ?>
+                            <?= sanitize($user['nama_lengkap'] ?? $user['name'] ?? ('Peserta ' . $cbtProgramLabel)) ?>
                         </div>
                         <div style="font-size:12px; color:#64748b;">NIM: <?= sanitize($user['nim'] ?? '-') ?></div>
                     </div>
@@ -499,12 +508,12 @@ include __DIR__ . '/../includes/header.php';
 
 </div>
 
-<script src="<?= BASE_URL ?>/tutorial-rpl-cbt.php?cbt_asset=1&amp;v=<?= filemtime(__DIR__ . '/../assets/js/pretes-cbt.js') ?>"></script>
+<script src="<?= BASE_URL . '/' . $cbtRouteSlug ?>?cbt_asset=1&amp;v=<?= filemtime(__DIR__ . '/../assets/js/pretes-cbt.js') ?>"></script>
 <script>
 const CSRF_TOKEN = <?= json_encode(csrfToken()) ?>;
 const REGISTRATION_ID = <?= (int)$regId ?>;
-const API_URL = <?= json_encode(BASE_URL . '/tutorial-rpl-cbt.php?face_api=1') ?>;
-const CBT_API_URL = <?= json_encode(BASE_URL . '/tutorial-rpl-cbt.php?cbt_api=1') ?>;
+const API_URL = <?= json_encode(BASE_URL . '/' . $cbtRouteSlug . '?face_api=1') ?>;
+const CBT_API_URL = <?= json_encode(BASE_URL . '/' . $cbtRouteSlug . '?cbt_api=1') ?>;
 const IS_CAMERA_REQUIRED = <?= json_encode($isCameraRequired ?? false) ?>;
 window.TOKEN_REQUIRED = <?= json_encode(!empty($activeSession['token_required']) && !empty($activeSession['token'])) ?>;
 

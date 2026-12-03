@@ -402,6 +402,85 @@ if ($alkJadwal):
 </div>
 <?php endif; ?>
 
+<?php
+// Kartu Ujian Tulis Tutorial (CBT) untuk peserta Tutorial Reguler (non-RPL)
+if (($user['role'] ?? '') === 'mahasiswa' && !$isRplUser && (!empty($tutorialRegs) || $isTesterPrivileged)):
+    if (file_exists(__DIR__ . '/../includes/tutorial-rpl-helper.php')) {
+        require_once __DIR__ . '/../includes/tutorial-rpl-helper.php';
+    }
+    $regTutorialMember = function_exists('tutorialRegulerGetStudentMembership')
+        ? tutorialRegulerGetStudentMembership($pdo, (int)$user['id'])
+        : (!empty($tutorialRegs[0]) ? $tutorialRegs[0] : null);
+    $regClassId = (int)($regTutorialMember['class_id'] ?? ($regTutorialMember['tutorial_class_id'] ?? 0));
+    $regCbtStatus = function_exists('tutorialRplCbtExamStatus')
+        ? tutorialRplCbtExamStatus($pdo, null, 'reguler')
+        : ['open' => false, 'notice' => 'Sesi ujian CBT Tutorial Reguler belum tersedia.', 'session' => null];
+    $regCbtAttempt = (function_exists('tutorialRplCbtGetStudentAttempt') && ($regClassId > 0 || $isTesterPrivileged))
+        ? tutorialRplCbtGetStudentAttempt($pdo, (int)$user['id'], $regClassId > 0 ? $regClassId : 999999)
+        : null;
+    $regCbtSubmitted = !empty($regCbtAttempt) && (!empty($regCbtAttempt['submitted']) || $regCbtAttempt['submitted_at'] !== null);
+    $regCbtOpen = !empty($regCbtStatus['open']) || $isTesterPrivileged || !empty($regCbtAttempt);
+    $regCbtSession = $regCbtStatus['session'] ?? null;
+    $regCbtPassGrade = (float)($regCbtSession['passing_grade'] ?? 70.0);
+?>
+<div class="card" id="dashboard-tutorial-reguler-cbt" style="margin-bottom:24px;border-left:4px solid <?= $regCbtSubmitted ? '#16a34a' : ($regCbtOpen ? '#2563eb' : '#64748b') ?>;box-shadow:var(--shadow);">
+    <div class="card-body" style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;padding:18px 22px;">
+        <div style="width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:24px;background:<?= $regCbtSubmitted ? '#dcfce7' : ($regCbtOpen ? '#dbeafe' : '#f1f5f9') ?>;flex-shrink:0;">📝</div>
+        <div style="flex:1;min-width:240px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                <div style="font-size:12px;font-weight:800;letter-spacing:.05em;color:#1e3a8a;">UJIAN TULIS TUTORIAL REGULER (CBT)</div>
+                <?php if ($regCbtSubmitted): ?>
+                    <span class="badge badge-success" style="font-size:11.5px;padding:4px 10px;">✅ Selesai Dikerjakan</span>
+                <?php elseif ($regCbtOpen): ?>
+                    <span class="badge badge-info" style="font-size:11.5px;padding:4px 10px;">🟢 Ujian Dibuka</span>
+                <?php else: ?>
+                    <span class="badge badge-secondary" style="font-size:11.5px;padding:4px 10px;">🔒 Belum Dibuka</span>
+                <?php endif; ?>
+            </div>
+            <h3 style="margin:4px 0 4px;font-size:17px;color:#0f172a;">
+                <?= sanitize($regCbtSession['title'] ?? 'Ujian Tulis Tutorial Reguler (CBT)') ?>
+            </h3>
+            <?php if (!empty($regTutorialMember['nama_kelompok'])): ?>
+                <div style="font-size:12.5px;color:#475569;margin-bottom:6px;">
+                    Kelas: <strong><?= sanitize($regTutorialMember['nama_kelompok']) ?></strong>
+                    <?php if (!empty($regTutorialMember['dosen_nama'])): ?>
+                        · Dosen: <strong><?= sanitize($regTutorialMember['dosen_nama']) ?></strong>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($regCbtSubmitted): ?>
+                <?php
+                    $regScore = (float)($regCbtAttempt['score'] ?? 0);
+                    $regGrad = function_exists('tutorialCbtEvaluateGraduation')
+                        ? tutorialCbtEvaluateGraduation($regScore, $regCbtPassGrade, 'reguler', $regTutorialMember)
+                        : ['passed' => false, 'badge_label' => 'Selesai', 'detail' => ''];
+                ?>
+                <p style="margin:0 0 10px;color:#334155;font-size:13.5px;line-height:1.55;">
+                    Nilai CBT Anda: <strong><?= number_format($regScore, 1) ?></strong> · Status: <strong><?= sanitize($regGrad['badge_label']) ?></strong>
+                    <br><small style="color:#64748b;">Syarat kelulusan Tutorial Reguler: Nilai CBT &ge; <?= (int)$regCbtPassGrade ?> dan seluruh 5 komponen nilai praktik &ge; 70.</small>
+                </p>
+                <a href="<?= BASE_URL ?>/tutorial-cbt.php" class="btn btn-secondary btn-sm" style="padding:8px 16px;font-weight:700;font-size:13px;text-decoration:none;">
+                    📄 Lihat Hasil CBT
+                </a>
+            <?php elseif ($regCbtOpen): ?>
+                <p style="margin:0 0 10px;color:#334155;font-size:13.5px;line-height:1.55;">
+                    Ujian tulis CBT Tutorial Reguler sudah dibuka. Silakan kerjakan ujian sesuai jadwal yang ditentukan.
+                    <br><small style="color:#64748b;">Catatan: Kelulusan Tutorial Reguler membutuhkan Nilai CBT &ge; <?= (int)$regCbtPassGrade ?> dan seluruh 5 komponen nilai praktik &ge; 70.</small>
+                </p>
+                <a href="<?= BASE_URL ?>/tutorial-cbt.php" class="btn btn-primary" style="padding:9px 18px;font-weight:800;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
+                    <?= !empty($regCbtAttempt) ? '▶️ Lanjutkan Ujian CBT Tutorial ➔' : '🚀 Mulai Ujian CBT Tutorial ➔' ?>
+                </a>
+            <?php else: ?>
+                <p style="margin:0;color:#475569;font-size:13px;line-height:1.55;">
+                    <?= sanitize($regCbtStatus['notice'] ?? 'Ujian tulis CBT Tutorial Reguler belum dibuka oleh admin.') ?>
+                </p>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <!-- Pretes Registration & Schedule (Disembunyikan jika pretes dinyatakan selesai atau CBT sudah selesai dikerjakan) -->
 <?php if (!$hidePretesMenus && $myPretesReg && !$isPretesSelesai && !$isCbtSubmitted): ?>
 <div class="card" style="margin-bottom: 24px; border-left: 4px solid var(--primary); box-shadow: var(--shadow);">
