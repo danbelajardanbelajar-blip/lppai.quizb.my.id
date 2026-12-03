@@ -1560,16 +1560,18 @@ if (!function_exists('tutorialRplCbtGetSession')) {
  * Memeriksa status pembukaan gerbang ujian CBT Tutorial RPL (berparitas penuh dengan pretesCbtExamStatus).
  */
 if (!function_exists('tutorialRplCbtExamStatus')) {
-    function tutorialRplCbtExamStatus(PDO $pdo, ?int $now = null): array {
+    function tutorialRplCbtExamStatus(PDO $pdo, ?int $now = null, ?string $program = null): array {
         $now ??= time();
-        $sessions = tutorialRplCbtGetSessions($pdo);
+        $programNorm = $program !== null ? tutorialRplCbtNormalizeProgram($program) : null;
+        $programLabel = ($programNorm === 'reguler') ? 'Tutorial Reguler' : 'Tutorial RPL';
+        $sessions = tutorialRplCbtGetSessions($pdo, $programNorm);
         $activeSessions = array_values(array_filter($sessions, fn($s) => !empty($s['is_active']) && ($s['mode'] ?? 'resmi') === 'resmi'));
         if (empty($activeSessions)) {
             return [
                 'open' => false,
                 'reason' => 'no_session',
                 'session' => null,
-                'notice' => 'Belum ada sesi ujian CBT Tutorial RPL resmi yang aktif. Silakan tunggu informasi dari admin LPPAI.'
+                'notice' => "Belum ada sesi ujian CBT {$programLabel} resmi yang aktif. Silakan tunggu informasi dari admin LPPAI."
             ];
         }
 
@@ -1598,7 +1600,7 @@ if (!function_exists('tutorialRplCbtExamStatus')) {
         }
 
         if ($anyOpen) {
-            return ['open' => true, 'reason' => 'open', 'session' => $bestSession, 'notice' => 'Pengerjaan ujian CBT Tutorial RPL telah dibuka.'];
+            return ['open' => true, 'reason' => 'open', 'session' => $bestSession, 'notice' => "Pengerjaan ujian CBT {$programLabel} telah dibuka."];
         }
 
         $fallbackSession = $activeSessions[0];
@@ -1607,7 +1609,7 @@ if (!function_exists('tutorialRplCbtExamStatus')) {
                 'open' => false,
                 'reason' => 'closed',
                 'session' => $fallbackSession,
-                'notice' => 'Pengerjaan ujian CBT Tutorial RPL belum dibuka / sedang ditutup oleh admin. Silakan persiapkan diri dan tunggu informasi pembukaan ujian.'
+                'notice' => "Pengerjaan ujian CBT {$programLabel} belum dibuka / sedang ditutup oleh admin. Silakan persiapkan diri dan tunggu informasi pembukaan ujian."
             ];
         }
 
@@ -1897,7 +1899,7 @@ if (!function_exists('tutorialRplCbtUpdateSession')) {
  * Mengambil daftar butir soal CBT Tutorial RPL dengan filter kategori dan paket soal.
  */
 if (!function_exists('tutorialRplCbtGetQuestions')) {
-    function tutorialRplCbtGetQuestions(PDO $pdo, ?string $category = null, ?int $packageId = null): array {
+    function tutorialRplCbtGetQuestions(PDO $pdo, ?string $category = null, ?int $packageId = null, ?string $program = null): array {
         ensureTutorialRplCbtTables($pdo);
 
         $sql = "SELECT q.*, p.name AS package_name, p.code AS package_code
@@ -1905,6 +1907,10 @@ if (!function_exists('tutorialRplCbtGetQuestions')) {
                 LEFT JOIN tutorial_rpl_cbt_packages p ON p.id = q.package_id
                 WHERE q.is_active = 1";
         $params = [];
+        if ($program !== null) {
+            $sql .= " AND COALESCE(p.program, 'rpl') = ?";
+            $params[] = tutorialRplCbtNormalizeProgram($program);
+        }
         if (!empty($category)) {
             $sql .= " AND q.category = ?";
             $params[] = $category;
@@ -1986,24 +1992,52 @@ if (!function_exists('tutorialRplCbtSeedQuestionsIfEmpty')) {
  * Mengambil riwayat attempt CBT Tutorial RPL seluruh mahasiswa atau per kelompok.
  */
 if (!function_exists('tutorialRplCbtGetAttempts')) {
-    function tutorialRplCbtGetAttempts(PDO $pdo, ?int $classId = null): array {
+    function tutorialRplCbtGetAttempts(PDO $pdo, ?int $classId = null, ?string $program = null): array {
         ensureTutorialRplCbtTables($pdo);
-        $sql = "
-            SELECT a.*,
-                   u.nama_lengkap, u.nim, u.program_studi,
-                   c.nama_kelompok, c.dosen_nama,
-                   s.title AS session_title, s.code AS session_code,
-                   p.name AS package_name, p.code AS package_code
-            FROM tutorial_rpl_cbt_attempts a
-            JOIN users u ON a.user_id = u.id
-            LEFT JOIN tutorial_rpl_classes c ON a.class_id = c.id
-            LEFT JOIN tutorial_rpl_cbt_sessions s ON a.session_id = s.id
-            LEFT JOIN tutorial_rpl_cbt_packages p ON a.package_id = p.id
-        ";
+        $programNorm = $program !== null ? tutorialRplCbtNormalizeProgram($program) : null;
+        if ($programNorm === 'reguler') {
+            $sql = "
+                SELECT a.*,
+                       u.nama_lengkap, u.nim, u.program_studi,
+                       COALESCE(tc.nama_kelas, c.nama_kelompok) AS nama_kelompok,
+                       COALESCE(tc.dosen_pengampu, c.dosen_nama) AS dosen_nama,
+                       s.title AS session_title, s.code AS session_code,
+                       p.name AS package_name, p.code AS package_code,
+                       tr.nilai_thaharah, tr.nilai_shalat, tr.nilai_surat_pendek, tr.nilai_amaliyah, tr.nilai_jenazah
+                FROM tutorial_rpl_cbt_attempts a
+                JOIN users u ON a.user_id = u.id
+                LEFT JOIN tutorial_classes tc ON a.class_id = tc.id
+                LEFT JOIN tutorial_rpl_classes c ON a.class_id = c.id
+                LEFT JOIN tutorial_registrations tr ON tr.user_id = a.user_id AND tr.tutorial_class_id = a.class_id
+                LEFT JOIN tutorial_rpl_cbt_sessions s ON a.session_id = s.id
+                LEFT JOIN tutorial_rpl_cbt_packages p ON a.package_id = p.id
+            ";
+        } else {
+            $sql = "
+                SELECT a.*,
+                       u.nama_lengkap, u.nim, u.program_studi,
+                       c.nama_kelompok, c.dosen_nama,
+                       s.title AS session_title, s.code AS session_code,
+                       p.name AS package_name, p.code AS package_code
+                FROM tutorial_rpl_cbt_attempts a
+                JOIN users u ON a.user_id = u.id
+                LEFT JOIN tutorial_rpl_classes c ON a.class_id = c.id
+                LEFT JOIN tutorial_rpl_cbt_sessions s ON a.session_id = s.id
+                LEFT JOIN tutorial_rpl_cbt_packages p ON a.package_id = p.id
+            ";
+        }
+        $where = [];
         $params = [];
+        if ($programNorm !== null) {
+            $where[] = "COALESCE(s.program, p.program, 'rpl') = ?";
+            $params[] = $programNorm;
+        }
         if (!empty($classId)) {
-            $sql .= " WHERE a.class_id = ?";
+            $where[] = "a.class_id = ?";
             $params[] = $classId;
+        }
+        if (!empty($where)) {
+            $sql .= " WHERE " . implode(" AND ", $where);
         }
         $sql .= " ORDER BY a.submitted_at DESC, a.id DESC";
 
@@ -2727,10 +2761,116 @@ if (!function_exists('tutorialRplCbtImportQuestions')) {
 /**
  * Format data butir soal untuk ekspor Excel XLSX.
  */
+if (!function_exists('tutorialCbtEvaluateGraduation')) {
+    /**
+     * Evaluasi status kelulusan CBT berdasarkan program:
+     * - Tutorial RPL: cukup lulus CBT (nilai >= passingGrade).
+     * - Tutorial Reguler: wajib lulus CBT DAN seluruh 5 komponen nilai praktik >= 70.00.
+     */
+    function tutorialCbtEvaluateGraduation(float $cbtScore, float $passingGrade, string $program = 'rpl', ?array $practiceRow = null): array {
+        $programNorm = tutorialRplCbtNormalizeProgram($program);
+        $cbtPassed = $cbtScore >= $passingGrade;
+
+        if ($programNorm !== 'reguler') {
+            return [
+                'cbt_passed' => $cbtPassed,
+                'practice_required' => false,
+                'practice_passed' => true,
+                'practice_filled' => 0,
+                'practice_total' => 0,
+                'practice_status_label' => 'Tidak Diwajibkan (RPL)',
+                'passed' => $cbtPassed,
+                'label' => $cbtPassed ? 'LULUS' : 'BELUM MEMENUHI STANDAR',
+                'badge_label' => $cbtPassed ? 'Lulus' : 'Belum Memenuhi',
+                'detail' => $cbtPassed ? 'Lulus CBT' : 'Nilai CBT di bawah KKM',
+            ];
+        }
+
+        $components = [
+            'nilai_thaharah' => 'Thaharah',
+            'nilai_shalat' => 'Shalat',
+            'nilai_surat_pendek' => 'Surat Pendek',
+            'nilai_amaliyah' => 'Amaliyah',
+            'nilai_jenazah' => 'Jenazah',
+        ];
+        $filledCount = 0;
+        $passedCount = 0;
+        $practiceSum = 0.0;
+        $missingLabels = [];
+        $failedLabels = [];
+
+        foreach ($components as $col => $label) {
+            $raw = $practiceRow[$col] ?? null;
+            if ($raw === null || $raw === '') {
+                $missingLabels[] = $label;
+                continue;
+            }
+            $filledCount++;
+            $val = (float)$raw;
+            $practiceSum += $val;
+            if ($val >= 70.0) {
+                $passedCount++;
+            } else {
+                $failedLabels[] = $label;
+            }
+        }
+
+        $totalComponents = count($components);
+        $practicePassed = ($filledCount === $totalComponents && $passedCount === $totalComponents);
+        $practiceAvg = $filledCount > 0 ? round($practiceSum / $filledCount, 2) : null;
+        $passed = $cbtPassed && $practicePassed;
+
+        if ($practicePassed) {
+            $practiceStatusLabel = 'Praktik Lulus (5/5' . ($practiceAvg !== null ? ', Rata2 ' . number_format($practiceAvg, 1) : '') . ')';
+        } elseif ($filledCount === 0) {
+            $practiceStatusLabel = 'Nilai Praktik Belum Diinput (0/5)';
+        } else {
+            $notes = [];
+            if (!empty($missingLabels)) {
+                $notes[] = 'Belum diisi: ' . implode(', ', $missingLabels);
+            }
+            if (!empty($failedLabels)) {
+                $notes[] = 'Di bawah 70: ' . implode(', ', $failedLabels);
+            }
+            $practiceStatusLabel = "Praktik {$passedCount}/{$totalComponents} lulus" . (!empty($notes) ? ' (' . implode('; ', $notes) . ')' : '');
+        }
+
+        if ($passed) {
+            $label = 'LULUS (CBT + PRAKTIK)';
+            $badgeLabel = 'Lulus (CBT + Praktik)';
+            $detail = 'Lulus CBT & 5 komponen praktik >= 70';
+        } elseif ($cbtPassed && !$practicePassed) {
+            $label = 'BELUM LULUS (BUTUH PRAKTIK)';
+            $badgeLabel = 'CBT Lulus, Praktik Belum';
+            $detail = $practiceStatusLabel;
+        } else {
+            $label = 'BELUM MEMENUHI STANDAR';
+            $badgeLabel = 'Belum Memenuhi';
+            $detail = !$practicePassed
+                ? 'Nilai CBT < KKM & ' . $practiceStatusLabel
+                : 'Nilai CBT di bawah KKM';
+        }
+
+        return [
+            'cbt_passed' => $cbtPassed,
+            'practice_required' => true,
+            'practice_passed' => $practicePassed,
+            'practice_filled' => $filledCount,
+            'practice_total' => $totalComponents,
+            'practice_avg' => $practiceAvg,
+            'practice_status_label' => $practiceStatusLabel,
+            'passed' => $passed,
+            'label' => $label,
+            'badge_label' => $badgeLabel,
+            'detail' => $detail,
+        ];
+    }
+}
+
 if (!function_exists('tutorialRplCbtExportQuestions')) {
-    function tutorialRplCbtExportQuestions(PDO $pdo, ?int $packageId = null): array {
+    function tutorialRplCbtExportQuestions(PDO $pdo, ?int $packageId = null, ?string $program = null): array {
         ensureTutorialRplCbtTables($pdo);
-        $questions = tutorialRplCbtGetQuestions($pdo, null, $packageId);
+        $questions = tutorialRplCbtGetQuestions($pdo, null, $packageId, $program);
         $rows = [];
         $rows[] = ['Kode Soal', 'Paket', 'Kategori', 'Pertanyaan', 'Pilihan A', 'Pilihan B', 'Pilihan C', 'Pilihan D', 'Pilihan E', 'Kunci', 'Status'];
 
@@ -2756,16 +2896,22 @@ if (!function_exists('tutorialRplCbtExportQuestions')) {
 }
 
 /**
- * Format data hasil pengerjaan CBT Tutorial RPL untuk ekspor Excel.
+ * Format data hasil pengerjaan CBT Tutorial RPL / Reguler untuk ekspor Excel.
  */
 if (!function_exists('tutorialRplCbtExportResults')) {
-    function tutorialRplCbtExportResults(PDO $pdo, ?int $classId = null): array {
+    function tutorialRplCbtExportResults(PDO $pdo, ?int $classId = null, ?string $program = null): array {
         ensureTutorialRplCbtTables($pdo);
-        $attempts = tutorialRplCbtGetAttempts($pdo, $classId);
+        $programNorm = $program !== null ? tutorialRplCbtNormalizeProgram($program) : 'rpl';
+        $attempts = tutorialRplCbtGetAttempts($pdo, $classId, $program);
         $rows = [];
-        $rows[] = ['NIM', 'Nama Mahasiswa', 'Program Studi', 'Kelompok RPL', 'Tutor', 'Sesi Ujian', 'Paket Soal', 'Mulai (WIB)', 'Selesai (WIB)', 'Status', 'Jawaban Benar', 'Jumlah Soal', 'Nilai CBT', 'Status Kelulusan'];
+        $groupHeader = ($programNorm === 'reguler') ? 'Kelas Reguler' : 'Kelompok RPL';
+        if ($programNorm === 'reguler') {
+            $rows[] = ['NIM', 'Nama Mahasiswa', 'Program Studi', $groupHeader, 'Tutor', 'Sesi Ujian', 'Paket Soal', 'Mulai (WIB)', 'Selesai (WIB)', 'Status', 'Jawaban Benar', 'Jumlah Soal', 'Nilai CBT', 'Status Praktik', 'Status Kelulusan'];
+        } else {
+            $rows[] = ['NIM', 'Nama Mahasiswa', 'Program Studi', $groupHeader, 'Tutor', 'Sesi Ujian', 'Paket Soal', 'Mulai (WIB)', 'Selesai (WIB)', 'Status', 'Jawaban Benar', 'Jumlah Soal', 'Nilai CBT', 'Status Kelulusan'];
+        }
 
-        $session = tutorialRplCbtGetSession($pdo);
+        $session = tutorialRplCbtGetSession($pdo, null, $program);
         $passingGrade = (float)($session['passing_grade'] ?? 70.00);
 
         foreach ($attempts as $a) {
@@ -2773,9 +2919,9 @@ if (!function_exists('tutorialRplCbtExportResults')) {
             $submittedWib = !empty($a['submitted_at']) ? (new DateTimeImmutable('@' . $a['submitted_at']))->setTimezone(new DateTimeZone('Asia/Jakarta'))->format('d/m/Y H:i') : '-';
             $isSubmitted = !empty($a['submitted']);
             $score = ($a['score'] !== null) ? (float)$a['score'] : 0.0;
-            $statusLulus = ($score >= $passingGrade) ? 'LULUS' : 'BELUM MEMENUHI STANDAR';
+            $grad = tutorialCbtEvaluateGraduation($score, $passingGrade, $programNorm, $a);
 
-            $rows[] = [
+            $row = [
                 $a['nim'] ?? '-',
                 $a['nama_lengkap'] ?? '-',
                 $a['program_studi'] ?? '-',
@@ -2789,8 +2935,12 @@ if (!function_exists('tutorialRplCbtExportResults')) {
                 $a['correct_count'] !== null ? (int)$a['correct_count'] : '-',
                 (int)($a['total_questions'] ?? 25),
                 $score,
-                $isSubmitted ? $statusLulus : 'Proses'
             ];
+            if ($programNorm === 'reguler') {
+                $row[] = $grad['practice_status_label'];
+            }
+            $row[] = $isSubmitted ? $grad['label'] : 'Proses';
+            $rows[] = $row;
         }
         return $rows;
     }

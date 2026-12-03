@@ -1,3 +1,19 @@
+## 2026-12-03 16:16:30 +0700 — Penyesuaian label Tutorial Reguler & parameter kelulusan CBT + Praktik
+
+**ID:** TUTORIAL-REGULER-CBT-PARITY-AND-GRADUATION · **Parent Git:** 79a3d4572144352b3dcc93c1106c316bbb9beeb7.
+
+**Perubahan/alasan:** Menyesuaikan seluruh label, judul halaman (`Ujian Tulis Tutorial (CBT)`), nama file/sheet Excel (`tutorial-reguler`), judul/tanda tangan PDF (`REKAPITULASI HASIL UJIAN CBT TUTORIAL REGULER`), filter/kolom `Kelas` (bukan `Kelompok`), placeholder modal, pesan status gerbang ujian, serta statistik `live_results` di `admin/tutorial-rpl-cbt.php` dan `includes/tutorial-rpl-helper.php` agar sesuai dengan menu **Tutorial Reguler**. Menerapkan aturan kelulusan khusus Tutorial Reguler melalui `tutorialCbtEvaluateGraduation()` yang mensyaratkan **Nilai CBT >= passing_grade (70)** dan **seluruh 5 komponen nilai praktik** (`nilai_thaharah`, `nilai_shalat`, `nilai_surat_pendek`, `nilai_amaliyah`, `nilai_jenazah` >= 70) pada tampilan hasil, `live_results` AJAX, ekspor PDF, dan ekspor Excel (`tutorialRplCbtExportResults()`), sementara Tutorial RPL tetap cukup memenuhi nilai CBT.
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- includes/tutorial-rpl-helper.php | baris 1562–1619 (`tutorialRplCbtExamStatus` berparameter `$program`), baris 1901–1927 (`tutorialRplCbtGetQuestions` filter `$program`), baris 1994–2043 (`tutorialRplCbtGetAttempts` join `tutorial_classes` & `tutorial_registrations` untuk `reguler`), baris 2765–2907 (`tutorialCbtEvaluateGraduation`, `tutorialRplCbtExportQuestions`, `tutorialRplCbtExportResults`) | simpan terakhir WIB 2026-12-03 14:58:52
+- admin/tutorial-rpl-cbt.php | baris 6–18 (konstanta label `$cbtGroupLabel`, `$cbtProgramSlug`, `PAGE_TITLE`), baris 33–58 (ekspor template/bank/hasil Excel dinamis), baris 74–335 (query praktik & PDF Tutorial Reguler), baris 419–530 (`live_results` AJAX + statistik ter-scope + status kelulusan praktik), baris 666–788 (pesan flash dinamis), baris 952–980 (query hasil + praktik), baris 1019–2087 (hero, tab, banner parameter kelulusan Reguler, modal, filter `Kelas`), baris 3122–3198 (JS polling status kelulusan & empty state) | simpan terakhir WIB 2026-12-03 16:15:40
+- tests/tutorial-reguler-cbt-duplication-test.php | baris 44–82 (verifikasi tidak ada label statis `Tutorial RPL` bocor & unit test `tutorialCbtEvaluateGraduation` untuk RPL vs Reguler) | simpan terakhir WIB 2026-12-03 16:16:10
+
+**Verifikasi:** `git diff --check` pada seluruh file berubah lulus tanpa error whitespace/konflik. Verifikasi `php -l` dan unit test PHP dijalankan di VPS setelah pull.
+
+**Batas:** Ekstensi `pdo_sqlite` tidak tersedia di CLI PHP VPS sehingga bagian SQLite in-memory pada `tests/tutorial-reguler-cbt-duplication-test.php` tidak dapat dieksekusi di VPS CLI.
+
 ## 2026-12-03 14.51.40 +0700 — Duplikasi halaman CBT Tutorial RPL ke menu Tutorial Reguler
 
 **ID:** TUTORIAL-REGULER-CBT-DUPLICATION · **Parent Git:** 4ab607aa29358a5d3d4f75af0f5142902d089f5f.

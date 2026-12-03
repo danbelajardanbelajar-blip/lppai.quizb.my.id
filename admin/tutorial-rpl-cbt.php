@@ -6,12 +6,16 @@
 $tutorialCbtProgram = defined('TUTORIAL_CBT_PROGRAM') ? TUTORIAL_CBT_PROGRAM : null;
 $isRegulerCbt = ($tutorialCbtProgram === 'reguler');
 $cbtProgramLabel = $isRegulerCbt ? 'Tutorial Reguler' : 'Tutorial RPL';
+$cbtGroupLabel = $isRegulerCbt ? 'Kelas' : 'Kelompok';
+$cbtProgramSlug = $isRegulerCbt ? 'tutorial-reguler' : 'tutorial-rpl';
+$cbtExcelSheetPrefix = $isRegulerCbt ? 'Reguler' : 'RPL';
+$cbtSampleCodePrefix = $isRegulerCbt ? 'TUTOR-REG' : 'TUTOR-RPL';
 $cbtClassTable = $isRegulerCbt ? 'tutorial_classes' : 'tutorial_rpl_classes';
 $cbtClassNameCol = $isRegulerCbt ? 'c.nama_kelas' : 'c.nama_kelompok';
 $cbtClassDosenCol = $isRegulerCbt ? 'c.dosen_pengampu' : 'c.dosen_nama';
 $cbtReviewPage = $isRegulerCbt ? 'tutorial-cbt-review.php' : 'tutorial-rpl-cbt-review.php';
 
-define('PAGE_TITLE', 'Paket Soal & Sesi CBT ' . $cbtProgramLabel);
+define('PAGE_TITLE', ($isRegulerCbt ? 'Ujian Tulis Tutorial (CBT) - ' : 'Paket Soal & Sesi CBT ') . $cbtProgramLabel);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/tutorial-rpl-helper.php';
 require_once __DIR__ . '/../includes/pretes-cbt-xlsx.php';
@@ -28,30 +32,34 @@ if (isset($_GET['download'])) {
     $dl = $_GET['download'];
     if ($dl === 'template') {
         $tplPath = __DIR__ . '/../downloads/template-bank-soal-cbt.xlsx';
+        $tplDownloadName = 'template-bank-soal-' . $cbtProgramSlug . '.xlsx';
         if (file_exists($tplPath)) {
-            cbtSendXlsx($tplPath, 'template-bank-soal-tutorial-rpl.xlsx');
+            cbtSendXlsx($tplPath, $tplDownloadName);
         } else {
             // Bangun template Excel secara on-the-fly
             $rows = [
                 ['Kode Soal', 'Kategori', 'Pertanyaan', 'Pilihan A', 'Pilihan B', 'Pilihan C', 'Pilihan D', 'Pilihan E', 'Kunci', 'Status'],
-                ['TUTOR-RPL-01', 'Thaharah', 'Rukun wudhu yang pertama sesuai syariat Islam adalah...', 'Niat', 'Membasuh muka', 'Membasuh kedua tangan', 'Mengusap kepala', 'Tertib', 'A', 'Aktif'],
-                ['TUTOR-RPL-02', 'Sholat Wajib', 'Membaca Surat Al-Fatihah dalam setiap rakaat sholat fardhu termasuk...', 'Syarat sah sholat', 'Rukun sholat', 'Sunnah ab\'adh', 'Sunnah hai\'ah', 'Syarat wajib', 'B', 'Aktif']
+                [$cbtSampleCodePrefix . '-01', 'Thaharah', 'Rukun wudhu yang pertama sesuai syariat Islam adalah...', 'Niat', 'Membasuh muka', 'Membasuh kedua tangan', 'Mengusap kepala', 'Tertib', 'A', 'Aktif'],
+                [$cbtSampleCodePrefix . '-02', 'Sholat Wajib', 'Membaca Surat Al-Fatihah dalam setiap rakaat sholat fardhu termasuk...', 'Syarat sah sholat', 'Rukun sholat', 'Sunnah ab\'adh', 'Sunnah hai\'ah', 'Syarat wajib', 'B', 'Aktif']
             ];
             $gen = (function() use ($rows) { foreach ($rows as $r) yield $r; })();
-            cbtSendXlsx(cbtWriteXlsx($gen, 'Template Bank Soal', [16, 20, 48, 24, 24, 24, 24, 24, 10, 12]), 'template-bank-soal-tutorial-rpl.xlsx', true);
+            cbtSendXlsx(cbtWriteXlsx($gen, 'Template Bank Soal', [16, 20, 48, 24, 24, 24, 24, 24, 10, 12]), $tplDownloadName, true);
         }
         exit;
     } elseif ($dl === 'bank') {
         $pkgId = isset($_GET['package_id']) && (int)$_GET['package_id'] > 0 ? (int)$_GET['package_id'] : null;
-        $rows = tutorialRplCbtExportQuestions($pdo, $pkgId);
+        $rows = tutorialRplCbtExportQuestions($pdo, $pkgId, $tutorialCbtProgram);
         $gen = (function() use ($rows) { foreach ($rows as $r) yield $r; })();
         $suffix = $pkgId ? '-paket-' . $pkgId : '';
-        cbtSendXlsx(cbtWriteXlsx($gen, 'Bank Soal RPL', [16, 26, 20, 50, 24, 24, 24, 24, 24, 10, 12]), 'bank-soal-tutorial-rpl' . $suffix . '-' . date('Ymd') . '.xlsx', true);
+        cbtSendXlsx(cbtWriteXlsx($gen, 'Bank Soal ' . $cbtExcelSheetPrefix, [16, 26, 20, 50, 24, 24, 24, 24, 24, 10, 12]), 'bank-soal-' . $cbtProgramSlug . $suffix . '-' . date('Ymd') . '.xlsx', true);
         exit;
     } elseif ($dl === 'results') {
-        $rows = tutorialRplCbtExportResults($pdo);
+        $rows = tutorialRplCbtExportResults($pdo, null, $tutorialCbtProgram);
         $gen = (function() use ($rows) { foreach ($rows as $r) yield $r; })();
-        cbtSendXlsx(cbtWriteXlsx($gen, 'Hasil CBT RPL', [14, 26, 22, 22, 22, 26, 24, 18, 18, 16, 14, 12, 12, 22]), 'hasil-cbt-tutorial-rpl-' . date('Ymd') . '.xlsx', true);
+        $colWidths = $isRegulerCbt
+            ? [14, 26, 22, 22, 22, 26, 24, 18, 18, 16, 14, 12, 12, 32, 26]
+            : [14, 26, 22, 22, 22, 26, 24, 18, 18, 16, 14, 12, 12, 22];
+        cbtSendXlsx(cbtWriteXlsx($gen, 'Hasil CBT ' . $cbtExcelSheetPrefix, $colWidths), 'hasil-cbt-' . $cbtProgramSlug . '-' . date('Ymd') . '.xlsx', true);
         exit;
     } elseif ($dl === 'results_pdf') {
         $filterSrc = $_GET;
@@ -63,17 +71,26 @@ if (isset($_GET['download'])) {
         $passingGrade = 70.0;
         [$whereSql, $params] = tutorialRplCbtResultWhere($cbtFilters, $now, $passingGrade, true, $tutorialCbtProgram);
 
+        $practiceSelect = $isRegulerCbt
+            ? ", tr.nilai_thaharah, tr.nilai_shalat, tr.nilai_surat_pendek, tr.nilai_amaliyah, tr.nilai_jenazah"
+            : "";
+        $practiceJoin = $isRegulerCbt
+            ? "LEFT JOIN tutorial_registrations tr ON tr.user_id = a.user_id AND tr.tutorial_class_id = a.class_id"
+            : "";
+
         $stmt = $pdo->prepare("
             SELECT a.*,
                    u.nama_lengkap, u.nim, u.program_studi,
                    $cbtClassNameCol AS nama_kelompok, $cbtClassDosenCol AS dosen_nama,
                    s.title AS session_title, s.code AS session_code,
                    p.name AS package_name, p.code AS package_code
+                   $practiceSelect
             FROM tutorial_rpl_cbt_attempts a
             JOIN users u ON a.user_id = u.id
             LEFT JOIN $cbtClassTable c ON a.class_id = c.id
             LEFT JOIN tutorial_rpl_cbt_sessions s ON a.session_id = s.id
             LEFT JOIN tutorial_rpl_cbt_packages p ON a.package_id = p.id
+            $practiceJoin
             $whereSql
             ORDER BY a.started_at DESC
         ");
@@ -147,7 +164,7 @@ if (isset($_GET['download'])) {
         <head>
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>Hasil Ujian CBT Tutorial RPL - LPPAI UNISDA</title>
+            <title>Hasil Ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> - LPPAI UNISDA</title>
             <link rel="icon" href="<?= BASE_URL ?>/assets/logo.svg" type="image/svg+xml">
             <style>
                 @page { size: A4 landscape; margin: 10mm; }
@@ -212,14 +229,14 @@ if (isset($_GET['download'])) {
                 </header>
 
                 <div class="doc-heading">
-                    <h3>REKAPITULASI HASIL UJIAN CBT TUTORIAL RPL</h3>
+                    <h3>REKAPITULASI HASIL UJIAN CBT <?= htmlspecialchars(strtoupper($cbtProgramLabel), ENT_QUOTES, 'UTF-8') ?></h3>
                 </div>
 
                 <div class="filter-summary">
                     <span>Status Sesi: <strong><?= htmlspecialchars($statusLabelMap[$cbtFilters['status_filter']] ?? 'Semua', ENT_QUOTES, 'UTF-8') ?></strong></span>
                     <span>Paket Soal: <strong><?= htmlspecialchars($pkgLabelMap[$cbtFilters['result_filter']] ?? 'Semua Paket', ENT_QUOTES, 'UTF-8') ?></strong></span>
                     <span>Kelulusan: <strong><?= htmlspecialchars($passLabelMap[$cbtFilters['pass_filter']] ?? 'Semua', ENT_QUOTES, 'UTF-8') ?></strong></span>
-                    <span>Kelompok: <strong><?= htmlspecialchars($cbtFilters['group'] !== '' ? $cbtFilters['group'] : 'Semua Kelompok', ENT_QUOTES, 'UTF-8') ?></strong></span>
+                    <span><?= htmlspecialchars($cbtGroupLabel, ENT_QUOTES, 'UTF-8') ?>: <strong><?= htmlspecialchars($cbtFilters['group'] !== '' ? $cbtFilters['group'] : ('Semua ' . $cbtGroupLabel), ENT_QUOTES, 'UTF-8') ?></strong></span>
                     <?php if ($cbtFilters['q'] !== ''): ?>
                         <span>Kata Kunci: <strong><?= htmlspecialchars($cbtFilters['q'], ENT_QUOTES, 'UTF-8') ?></strong></span>
                     <?php endif; ?>
@@ -231,7 +248,7 @@ if (isset($_GET['download'])) {
                             <th width="26">No</th>
                             <th width="82">NIM</th>
                             <th>Nama Mahasiswa &amp; Prodi</th>
-                            <th>Kelompok &amp; Dosen</th>
+                            <th><?= htmlspecialchars($cbtGroupLabel, ENT_QUOTES, 'UTF-8') ?> &amp; Dosen</th>
                             <th>Paket &amp; Sesi</th>
                             <th width="92">Waktu Mulai</th>
                             <th width="54">Terjawab</th>
@@ -242,7 +259,7 @@ if (isset($_GET['download'])) {
                     </thead>
                     <tbody>
                         <?php if (empty($attempts)): ?>
-                            <tr><td colspan="10" class="text-center" style="padding:14px;">Tidak ada data hasil ujian CBT Tutorial RPL yang cocok dengan filter aktif.</td></tr>
+                            <tr><td colspan="10" class="text-center" style="padding:14px;">Tidak ada data hasil ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> yang cocok dengan filter aktif.</td></tr>
                         <?php else: ?>
                             <?php $no = 1; foreach ($attempts as $a):
                                 $attId = (int)$a['id'];
@@ -259,8 +276,9 @@ if (isset($_GET['download'])) {
                                 $pkgDesc = !empty($a['package_name']) ? $a['package_name'] : (($pkgId === 2) ? 'Paket 2 (Kristen)' : 'Paket 1 (Muslim)');
 
                                 if ($isSubmitted) {
-                                    $isPass = ($score >= $passingGrade);
-                                    $statusText = $isPass ? 'Lulus' : 'Tidak Lulus';
+                                    $grad = tutorialCbtEvaluateGraduation($score, $passingGrade, $tutorialCbtProgram ?? 'rpl', $a);
+                                    $isPass = $grad['passed'];
+                                    $statusText = $grad['badge_label'];
                                     $statusCls = $isPass ? 'st-pass' : 'st-fail';
                                 } elseif ($isExpired) {
                                     $statusText = 'Waktu Habis';
@@ -304,10 +322,13 @@ if (isset($_GET['download'])) {
                         • Selesai &amp; Tidak Lulus (&lt; <?= (int)$passingGrade ?>): <strong><?= $totalTidakLulus ?></strong> peserta<br>
                         • Sedang Berlangsung: <strong><?= $totalOngoing ?></strong> peserta<br>
                         • Rata-rata Nilai Selesai: <strong><?= $avgScore ?></strong>
+                        <?php if ($isRegulerCbt): ?>
+                            <br>• Ketentuan Kelulusan Reguler: <strong>CBT &ge; <?= (int)$passingGrade ?> &amp; seluruh 5 nilai praktik &ge; 70</strong>
+                        <?php endif; ?>
                     </div>
                     <div class="signature-box">
                         Lamongan, <?= htmlspecialchars($signatureDate, ENT_QUOTES, 'UTF-8') ?><br>
-                        <strong>Koordinator Tutorial RPL LPPAI</strong>
+                        <strong>Koordinator <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> LPPAI</strong>
                         <div class="signature-space"></div>
                         <strong>( _______________________ )</strong>
                     </div>
@@ -395,17 +416,26 @@ if (isset($_GET['ajax'])) {
             }
             $offset = ($page - 1) * $perPage;
 
+            $practiceSelect = $isRegulerCbt
+                ? ", tr.nilai_thaharah, tr.nilai_shalat, tr.nilai_surat_pendek, tr.nilai_amaliyah, tr.nilai_jenazah"
+                : "";
+            $practiceJoin = $isRegulerCbt
+                ? "LEFT JOIN tutorial_registrations tr ON tr.user_id = a.user_id AND tr.tutorial_class_id = a.class_id"
+                : "";
+
             $stmt = $pdo->prepare("
                 SELECT a.*,
                        u.nama_lengkap, u.nim, u.program_studi,
                        $cbtClassNameCol AS nama_kelompok, $cbtClassDosenCol AS dosen_nama,
                        s.title AS session_title, s.code AS session_code,
                        p.name AS package_name, p.code AS package_code
+                       $practiceSelect
                 FROM tutorial_rpl_cbt_attempts a
                 JOIN users u ON a.user_id = u.id
                 LEFT JOIN $cbtClassTable c ON a.class_id = c.id
                 LEFT JOIN tutorial_rpl_cbt_sessions s ON a.session_id = s.id
                 LEFT JOIN tutorial_rpl_cbt_packages p ON a.package_id = p.id
+                $practiceJoin
                 $whereSql
                 ORDER BY a.started_at DESC
                 LIMIT $perPage OFFSET $offset
@@ -461,6 +491,9 @@ if (isset($_GET['ajax'])) {
 
                 $pkgId = (int)($a['package_id'] ?? 1);
                 $pkgDesc = ($pkgId === 2) ? 'Paket 2 (Kristen)' : 'Paket 1 (Muslim)';
+                $grad = $isSubmitted
+                    ? tutorialCbtEvaluateGraduation((float)($score ?? 0.0), $passingGrade, $tutorialCbtProgram ?? 'rpl', $a)
+                    : null;
 
                 $data[] = [
                     'id' => $attId,
@@ -489,15 +522,21 @@ if (isset($_GET['ajax'])) {
                     'correct_count' => $correct,
                     'wrong_count' => $wrong,
                     'score' => $score !== null ? number_format($score, 1) : null,
+                    'is_pass' => $grad ? $grad['passed'] : null,
+                    'pass_label' => $grad ? $grad['badge_label'] : null,
+                    'pass_detail' => $grad ? $grad['detail'] : null,
                     'progress_percent' => $totalItems > 0 ? min(100, round(($answered / $totalItems) * 100)) : 0
                 ];
             }
 
-            $totalAll = (int)($pdo->query('SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts')->fetchColumn() ?: 0);
-            $totalPkg1 = (int)($pdo->query('SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts WHERE package_id = 1')->fetchColumn() ?: 0);
-            $totalPkg2 = (int)($pdo->query('SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts WHERE package_id = 2')->fetchColumn() ?: 0);
-            $ongoingCount = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts WHERE submitted_at IS NULL AND deadline_at > $now")->fetchColumn() ?: 0);
-            $finishedCount = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts WHERE submitted_at IS NOT NULL OR deadline_at <= $now")->fetchColumn() ?: 0);
+            $statsProgFilter = $tutorialCbtProgram !== null
+                ? "LEFT JOIN tutorial_rpl_cbt_sessions s ON s.id = a.session_id LEFT JOIN tutorial_rpl_cbt_packages p ON p.id = a.package_id WHERE COALESCE(s.program, p.program, 'rpl') = " . $pdo->quote($tutorialCbtProgram)
+                : "WHERE 1=1";
+            $totalAll = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a $statsProgFilter")->fetchColumn() ?: 0);
+            $totalPkg1 = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a $statsProgFilter AND a.package_id = 1")->fetchColumn() ?: 0);
+            $totalPkg2 = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a $statsProgFilter AND a.package_id = 2")->fetchColumn() ?: 0);
+            $ongoingCount = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a $statsProgFilter AND a.submitted_at IS NULL AND a.deadline_at > $now")->fetchColumn() ?: 0);
+            $finishedCount = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a $statsProgFilter AND (a.submitted_at IS NOT NULL OR a.deadline_at <= $now)")->fetchColumn() ?: 0);
 
             echo json_encode([
                 'success' => true,
@@ -516,7 +555,7 @@ if (isset($_GET['ajax'])) {
                 'result_filter' => $filter,
                 'group' => $cbtFilters['group'],
                 'pass_filter' => $cbtFilters['pass_filter'],
-                'pass_counts' => tutorialRplCbtResultPassCounts($pdo, $cbtFilters, $now, $passingGrade),
+                'pass_counts' => tutorialRplCbtResultPassCounts($pdo, $cbtFilters, $now, $passingGrade, $tutorialCbtProgram),
                 'data' => $data
             ], JSON_UNESCAPED_UNICODE);
         } catch (Throwable $e) {
@@ -626,8 +665,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $open = (int)($_POST['open'] ?? 0) === 1;
         if ($sesId > 0 && tutorialRplCbtSetExamOpen($pdo, $sesId, $open)) {
             $message = $open
-                ? '🟢 Pengerjaan ujian CBT Tutorial RPL DIBUKA. Peserta dapat memulai ujian.'
-                : '🔴 Pengerjaan ujian CBT Tutorial RPL DITUTUP. Peserta tidak dapat memulai ujian baru.';
+                ? "🟢 Pengerjaan ujian CBT {$cbtProgramLabel} DIBUKA. Peserta dapat memulai ujian."
+                : "🔴 Pengerjaan ujian CBT {$cbtProgramLabel} DITUTUP. Peserta tidak dapat memulai ujian baru.";
             $msgType = 'success';
         } else {
             $message = 'Gagal mengubah status gerbang pengerjaan ujian.';
@@ -746,7 +785,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $activeTab = 'packages';
     } elseif ($action === 'reset_default_questions' || $action === 'reset_pretes_parity_packages') {
         $res = tutorialRplCbtSeedPackagesAndQuestions($pdo, true);
-        $message = "Paket soal dan sesi CBT Tutorial RPL berhasil disinkronkan & ditindih dengan paket soal CBT Pretes ({$res['total_questions']} butir soal: {$res['questions_islam']} Muslim + {$res['questions_kristen']} Kristen Protestan).";
+        $message = "Paket soal dan sesi CBT {$cbtProgramLabel} berhasil disinkronkan & ditindih dengan paket soal CBT Pretes ({$res['total_questions']} butir soal: {$res['questions_islam']} Muslim + {$res['questions_kristen']} Kristen Protestan).";
         $msgType = 'success';
         $activeTab = 'packages';
     } elseif ($action === 'import_xlsx') {
@@ -910,17 +949,26 @@ if ($activeTab === 'results') {
         }
         $offset = ($page - 1) * $perPage;
 
+        $practiceSelect = $isRegulerCbt
+            ? ", tr.nilai_thaharah, tr.nilai_shalat, tr.nilai_surat_pendek, tr.nilai_amaliyah, tr.nilai_jenazah"
+            : "";
+        $practiceJoin = $isRegulerCbt
+            ? "LEFT JOIN tutorial_registrations tr ON tr.user_id = a.user_id AND tr.tutorial_class_id = a.class_id"
+            : "";
+
         $stmt = $pdo->prepare("
             SELECT a.*,
                    u.nama_lengkap, u.nim, u.program_studi,
                    $cbtClassNameCol AS nama_kelompok, $cbtClassDosenCol AS dosen_nama,
                    s.title AS session_title, s.code AS session_code,
                    p.name AS package_name, p.code AS package_code
+                   $practiceSelect
             FROM tutorial_rpl_cbt_attempts a
             JOIN users u ON a.user_id = u.id
             LEFT JOIN $cbtClassTable c ON a.class_id = c.id
             LEFT JOIN tutorial_rpl_cbt_sessions s ON a.session_id = s.id
             LEFT JOIN tutorial_rpl_cbt_packages p ON a.package_id = p.id
+            $practiceJoin
             $whereClause
             ORDER BY a.started_at DESC
             LIMIT $perPage OFFSET $offset
@@ -969,9 +1017,9 @@ include __DIR__ . '/../includes/header.php';
     <!-- Hero Header -->
     <div class="bank-hero" style="margin-bottom:20px;">
         <div>
-            <div class="bank-eyebrow">LPPAI / CBT TUTORIAL RPL</div>
-            <h2>🧩 Paket Soal &amp; Sesi Ujian Tulis Tutorial RPL</h2>
-            <p>Kelola paket materi soal, sesi ujian 90 menit (passing grade <?= $passingGrade ?>), impor Excel, serta pantau hasil ujian mahasiswa secara real-time.</p>
+            <div class="bank-eyebrow">LPPAI / <?= htmlspecialchars(strtoupper($cbtProgramLabel), ENT_QUOTES, 'UTF-8') ?> / CBT</div>
+            <h2>🧩 <?= $isRegulerCbt ? 'Ujian Tulis Tutorial (CBT)' : 'Paket Soal &amp; Sesi Ujian Tulis Tutorial RPL' ?></h2>
+            <p>Kelola paket materi soal, sesi ujian 90 menit (passing grade <?= $passingGrade ?>), impor Excel, serta pantau hasil ujian mahasiswa <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> secara real-time.<?= $isRegulerCbt ? ' Kelulusan akhir Tutorial Reguler wajib memenuhi nilai CBT &ge; ' . (int)$passingGrade . ' dan 5 komponen nilai praktik &ge; 70.' : '' ?></p>
         </div>
         <div class="bank-actions">
             <button type="button" class="bank-button primary" onclick="openAddModal();">
@@ -1048,11 +1096,11 @@ include __DIR__ . '/../includes/header.php';
         <div class="bank-panel" style="margin-bottom:24px;">
             <div class="bank-panel-head">
                 <div>
-                    <h3>Daftar Paket Soal CBT Tutorial RPL</h3>
+                    <h3>Daftar Paket Soal CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?></h3>
                     <p>Kelola wadah materi soal ujian. Paket 1 Utama (Muslim) &amp; Paket 2 Kristen Protestan.</p>
                 </div>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <form method="POST" style="margin:0;" onsubmit="return confirm('Tindih seluruh data soal Tutorial RPL dengan butir soal resmi CBT Pretes (177 Muslim + 25 Kristen Protestan = 202 Soal)? Tindakan ini akan menimpa data soal lama.');">
+                    <form method="POST" style="margin:0;" onsubmit="return confirm('Tindih seluruh data soal <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> dengan butir soal resmi CBT Pretes (177 Muslim + 25 Kristen Protestan = 202 Soal)? Tindakan ini akan menimpa data soal lama.');">
                         <input type="hidden" name="action" value="reset_pretes_parity_packages">
                         <button type="submit" class="bank-button" style="background:#fef3c7; border-color:#fde047; color:#92400e; font-weight:700;">
                             🔄 Pulihkan &amp; Tindih Soal CBT Pretes
@@ -1157,8 +1205,13 @@ include __DIR__ . '/../includes/header.php';
                 <button type="button" class="bank-button" data-action="create-tryout" style="background:#eff6ff;color:#1e3a8a;border-color:#bfdbfe">📝 ＋ Buat Tryout</button>
             </div>
         </div>
-        <?php $examStatusAdmin = tutorialRplCbtExamStatus($pdo); $examSes = $examStatusAdmin['session']; $examSwitchOpen = $examSes && (int)($examSes['exam_open'] ?? 0) === 1; ?>
-        <div class="bank-exam-switch <?= $examStatusAdmin['open'] ? 'is-open' : 'is-closed' ?>" id="examOpenSwitch" role="region" aria-label="Status pengerjaan ujian tutorial RPL resmi">
+        <?php $examStatusAdmin = tutorialRplCbtExamStatus($pdo, null, $tutorialCbtProgram); $examSes = $examStatusAdmin['session']; $examSwitchOpen = $examSes && (int)($examSes['exam_open'] ?? 0) === 1; ?>
+        <?php if ($isRegulerCbt): ?>
+            <div style="margin:0 24px 16px;padding:12px 16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;color:#1e3a8a;font-size:12.5px;line-height:1.5;">
+                <strong>ℹ️ Parameter Kelulusan Tutorial Reguler:</strong> Berbeda dengan Tutorial RPL (cukup CBT), kelulusan mahasiswa <strong>Tutorial Reguler</strong> membutuhkan <strong>Nilai CBT &ge; <?= (int)$passingGrade ?></strong> <strong>DAN</strong> seluruh <strong>5 komponen nilai praktik</strong> (Thaharah, Shalat, Surat Pendek, Amaliyah, Jenazah) terisi serta masing-masing <strong>&ge; 70</strong>.
+            </div>
+        <?php endif; ?>
+        <div class="bank-exam-switch <?= $examStatusAdmin['open'] ? 'is-open' : 'is-closed' ?>" id="examOpenSwitch" role="region" aria-label="Status pengerjaan ujian <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> resmi">
             <div class="bank-exam-switch-info">
                 <div class="bank-exam-switch-state"><?= $examStatusAdmin['open'] ? '🟢 PENGERJAAN UJIAN CBT DIBUKA' : '🔴 PENGERJAAN UJIAN CBT DITUTUP' ?></div>
                 <div class="bank-exam-switch-desc">
@@ -1179,7 +1232,7 @@ include __DIR__ . '/../includes/header.php';
             </div>
             <?php if ($examSes): ?>
                 <form method="post" action="?tab=sessions" data-no-spa style="margin:0"
-                      onsubmit="return confirm(<?= htmlspecialchars(json_encode($examSwitchOpen ? 'TUTUP pengerjaan ujian CBT Tutorial RPL sekarang? Peserta tidak akan bisa memulai ujian baru.' : 'BUKA pengerjaan ujian CBT Tutorial RPL sekarang? Peserta tutorial aktif akan bisa memulai ujian.'), ENT_QUOTES, 'UTF-8') ?>)">
+                      onsubmit="return confirm(<?= htmlspecialchars(json_encode($examSwitchOpen ? "TUTUP pengerjaan ujian CBT {$cbtProgramLabel} sekarang? Peserta tidak akan bisa memulai ujian baru." : "BUKA pengerjaan ujian CBT {$cbtProgramLabel} sekarang? Peserta tutorial aktif akan bisa memulai ujian."), ENT_QUOTES, 'UTF-8') ?>)">
                     <input type="hidden" name="action" value="set_exam_open">
                     <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
                     <input type="hidden" name="session_id" value="<?= (int)$examSes['id'] ?>">
@@ -1407,7 +1460,7 @@ include __DIR__ . '/../includes/header.php';
                             <div class="bank-form-aside">
                                 <h4>📋 Petunjuk Susunan Kolom Template:</h4>
                                 <ul class="bank-steps" style="font-size:12px;">
-                                    <li><b>A</b> <div><strong>Kode Soal</strong> Cth: <code>TUTOR-RPL-01</code> (opsional, jika kosong dibuat otomatis).</div></li>
+                                    <li><b>A</b> <div><strong>Kode Soal</strong> Cth: <code><?= htmlspecialchars($cbtSampleCodePrefix, ENT_QUOTES, 'UTF-8') ?>-01</code> (opsional, jika kosong dibuat otomatis).</div></li>
                                     <li><b>B</b> <div><strong>Kategori</strong> Cth: <code>Thaharah</code>, <code>Sholat Wajib</code>, <code>Ubudiyah</code>.</div></li>
                                     <li><b>C</b> <div><strong>Teks Pertanyaan</strong> Pertanyaan lengkap butir soal.</div></li>
                                     <li><b>D</b> <div><strong>Pilihan A</strong> Teks opsi A.</div></li>
@@ -1432,21 +1485,21 @@ include __DIR__ . '/../includes/header.php';
         <section class="bank-panel">
             <div class="bank-panel-head">
                 <div>
-                    <h3>Hasil Ujian Mahasiswa &amp; Live Monitoring CBT Tutorial RPL</h3>
+                    <h3>Hasil Ujian Mahasiswa &amp; Live Monitoring CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?></h3>
                     <p>
                         <?php if ($statusFilter === 'live'): ?>
-                            <strong>⚡ Mode Live:</strong> Memantau mahasiswa RPL yang sedang aktif mengerjakan ujian secara real-time.
+                            <strong>⚡ Mode Live:</strong> Memantau mahasiswa <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> yang sedang aktif mengerjakan ujian secara real-time.
                         <?php elseif ($statusFilter === 'finished'): ?>
-                            <strong>✓ Mode Selesai:</strong> Riwayat hasil akhir, nilai, dan lembar jawaban mahasiswa RPL yang telah selesai.
+                            <strong>✓ Mode Selesai:</strong> Riwayat hasil akhir, nilai, dan lembar jawaban mahasiswa <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> yang telah selesai.
                         <?php else: ?>
-                            Semua sesi pengerjaan CBT Tutorial RPL (berlangsung maupun telah selesai).
+                            Semua sesi pengerjaan CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> (berlangsung maupun telah selesai).
                         <?php endif; ?>
                         <?= $resultFilter === '1' ? ' (Filter: Paket 1 - Muslim)' : ($resultFilter === '2' ? ' (Filter: Paket 2 - Kristen)' : '') ?>
                     </p>
                 </div>
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                     <?php if (!empty($attempts)): ?>
-                        <form method="post" action="<?= buildTutorialRplResultUrl(['tab' => 'results']) ?>" style="margin:0;display:inline;" onsubmit="return confirm('PERINGATAN: Yakin ingin menghapus <?= $resultFilter === '1' ? 'SEMUA sesi Paket 1 (Muslim)' : ($resultFilter === '2' ? 'SEMUA sesi Paket 2 (Kristen)' : 'SEMUA sesi CBT Tutorial RPL') ?> mahasiswa?\n\nSemua riwayat pengerjaan, jawaban, dan nilai sesuai filter akan dihapus.')">
+                        <form method="post" action="<?= buildTutorialRplResultUrl(['tab' => 'results']) ?>" style="margin:0;display:inline;" onsubmit="return confirm('PERINGATAN: Yakin ingin menghapus <?= $resultFilter === '1' ? 'SEMUA sesi Paket 1 (Muslim)' : ($resultFilter === '2' ? 'SEMUA sesi Paket 2 (Kristen)' : ('SEMUA sesi CBT ' . htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8'))) ?> mahasiswa?\n\nSemua riwayat pengerjaan, jawaban, dan nilai sesuai filter akan dihapus.')">
                             <input type="hidden" name="action" value="delete_all_attempts">
                             <input type="hidden" name="delete_scope" value="<?= sanitize($resultFilter) ?>">
                             <button type="submit" class="bank-button danger" title="Hapus Semua Hasil CBT mahasiswa sesuai filter">🗑️ Hapus Semua Hasil (<?= $resultFilter === '1' ? 'Paket 1' : ($resultFilter === '2' ? 'Paket 2' : 'Semua') ?>)</button>
@@ -1468,10 +1521,10 @@ include __DIR__ . '/../includes/header.php';
                             'q' => $searchQuery ?? '',
                         ], fn($v) => $v !== ''));
                         $exportPdfSuffix = $exportPdfQs !== '' ? '&amp;' . htmlspecialchars($exportPdfQs, ENT_QUOTES, 'UTF-8') : '';
-                        $exportNote = $exportQs !== '' ? ' (mengikuti filter aktif: paket/kelulusan/kelompok/pencarian)' : '';
+                        $exportNote = $exportQs !== '' ? ' (mengikuti filter aktif: paket/kelulusan/' . strtolower($cbtGroupLabel) . '/pencarian)' : '';
                     ?>
-                    <a data-no-spa class="bank-button" style="background:#dc2626;color:#ffffff;border-color:#b91c1c;" href="?download=results_pdf&amp;print=1<?= $exportPdfSuffix ?>" target="_blank" rel="noopener" title="Ekspor dokumen PDF hasil ujian CBT Tutorial RPL<?= $exportNote ?>">📄 Export PDF</a>
-                    <a data-no-spa class="bank-button primary" href="?download=results<?= $exportSuffix ?>" title="Ekspor data nilai ujian CBT Tutorial RPL<?= $exportNote ?>">📊 Ekspor Hasil (.xlsx)</a>
+                    <a data-no-spa class="bank-button" style="background:#dc2626;color:#ffffff;border-color:#b91c1c;" href="?download=results_pdf&amp;print=1<?= $exportPdfSuffix ?>" target="_blank" rel="noopener" title="Ekspor dokumen PDF hasil ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') . $exportNote ?>">📄 Export PDF</a>
+                    <a data-no-spa class="bank-button primary" href="?download=results<?= $exportSuffix ?>" title="Ekspor data nilai ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') . $exportNote ?>">📊 Ekspor Hasil (.xlsx)</a>
                     <?php if ($exportQs !== ''): ?>
                         <span class="cbt-export-note" id="cbtExportFilterNote">⚙️ Ekspor mengikuti filter aktif</span>
                     <?php endif; ?>
@@ -1500,7 +1553,7 @@ include __DIR__ . '/../includes/header.php';
                     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
                         <span style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#0f172a">
                             <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#10b981;box-shadow:0 0 0 3px rgba(16,185,129,0.2)"></span>
-                            Live Monitoring CBT Tutorial RPL
+                            Live Monitoring CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?>
                         </span>
                         <span id="cbtLiveOngoingCounter" class="bank-badge" style="background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;font-size:11px">
                             ⚡ <strong id="cbtLiveOngoingNum"><?= $ongoingCount ?></strong> peserta sedang mengerjakan
@@ -1554,9 +1607,9 @@ include __DIR__ . '/../includes/header.php';
                         <?php if ($passFilter !== 'all'): ?><input type="hidden" name="pass_filter" value="<?= sanitize($passFilter) ?>"><?php endif; ?>
                         <?php if ($perPage !== 25): ?><input type="hidden" name="per_page" value="<?= (int)$perPage ?>"><?php endif; ?>
                         <label class="cbt-filter-field cbt-filter-day">
-                            <span class="cbt-filter-label">Kelompok</span>
+                            <span class="cbt-filter-label"><?= htmlspecialchars($cbtGroupLabel, ENT_QUOTES, 'UTF-8') ?></span>
                             <select name="group" id="cbtGroupFilter" class="bank-input" onchange="this.form.submit()">
-                                <option value="">Semua Kelompok RPL</option>
+                                <option value="">Semua <?= htmlspecialchars($cbtGroupLabel . ' ' . $cbtExcelSheetPrefix, ENT_QUOTES, 'UTF-8') ?></option>
                                 <?php foreach ($groupOptions as $grp): ?>
                                     <option value="<?= sanitize($grp) ?>" <?= $grp === $groupFilter ? 'selected' : '' ?>><?= sanitize($grp) ?></option>
                                 <?php endforeach; ?>
@@ -1584,6 +1637,11 @@ include __DIR__ . '/../includes/header.php';
                             <?php if ($searchQuery !== ''): ?><span class="cbt-active-tag">🔍 &ldquo;<?= sanitize($searchQuery) ?>&rdquo; <a href="<?= buildTutorialRplResultUrl(['q' => '', 'page' => 1]) ?>" aria-label="Hapus pencarian">✕</a></span><?php endif; ?>
                         </div>
                     <?php endif; ?>
+                    <?php if ($isRegulerCbt): ?>
+                        <div style="margin-top:10px;padding:10px 14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;color:#1e3a8a;font-size:12px;line-height:1.45;">
+                            <strong>ℹ️ Parameter Kelulusan Tutorial Reguler:</strong> Mahasiswa dinyatakan lulus apabila <strong>Nilai CBT &ge; <?= (int)$passingGrade ?></strong> <strong>DAN</strong> seluruh <strong>5 nilai praktik</strong> (Thaharah, Shalat, Surat Pendek, Amaliyah, Jenazah) sudah terisi &ge; 70.
+                        </div>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -1593,7 +1651,7 @@ include __DIR__ . '/../includes/header.php';
                         <tr>
                             <th>Peserta</th>
                             <th>NIM</th>
-                            <th>Kelompok &amp; Tutor</th>
+                            <th><?= htmlspecialchars($cbtGroupLabel, ENT_QUOTES, 'UTF-8') ?> &amp; Tutor</th>
                             <th>Paket / Sesi</th>
                             <th>Waktu &amp; Sisa</th>
                             <th>Status</th>
@@ -1714,9 +1772,13 @@ include __DIR__ . '/../includes/header.php';
                             </td>
                             <td>
                                 <?php if ($isSubmitted): ?>
-                                    <span class="bank-key" title="Nilai Akhir Ujian"><?= $attempt['score'] !== null ? number_format((float)$attempt['score'], 1) : '—' ?></span>
-                                    <?php $isPass = $attempt['score'] !== null && (float)$attempt['score'] >= $passingGrade; ?>
-                                    <span class="cbt-pass-label <?= $isPass ? 'is-pass' : 'is-fail' ?>"><?= $isPass ? 'Lulus' : 'Belum Memenuhi' ?></span>
+                                    <?php
+                                        $scoreVal = $attempt['score'] !== null ? (float)$attempt['score'] : 0.0;
+                                        $grad = tutorialCbtEvaluateGraduation($scoreVal, $passingGrade, $tutorialCbtProgram ?? 'rpl', $attempt);
+                                        $isPass = $grad['passed'];
+                                    ?>
+                                    <span class="bank-key" title="Nilai Akhir CBT"><?= $attempt['score'] !== null ? number_format($scoreVal, 1) : '—' ?></span>
+                                    <span class="cbt-pass-label <?= $isPass ? 'is-pass' : 'is-fail' ?>" title="<?= sanitize($grad['detail']) ?>"><?= sanitize($grad['badge_label']) ?></span>
                                 <?php else: ?>
                                     <?php
                                         $liveScore = $totItems > 0 ? round(($corCount / $totItems) * 100, 1) : 0.0;
@@ -1765,7 +1827,7 @@ include __DIR__ . '/../includes/header.php';
                                 </td>
                             </tr>
                         <?php else: ?>
-                            <tr><td colspan="10" class="bank-empty">Belum ada mahasiswa yang memulai CBT Tutorial RPL.</td></tr>
+                            <tr><td colspan="10" class="bank-empty">Belum ada mahasiswa yang memulai CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?>.</td></tr>
                         <?php endif; ?>
                     <?php endif; ?>
                     </tbody>
@@ -1859,7 +1921,7 @@ include __DIR__ . '/../includes/header.php';
                 <div style="display:grid;grid-template-columns:2fr 1fr;gap:14px">
                     <div class="bank-field">
                         <label class="bank-label" for="sesModalTitle">Nama Sesi Ujian *</label>
-                        <input id="sesModalTitle" class="bank-input" name="title" maxlength="150" required placeholder="Contoh: Sesi 1 - CBT Tutorial RPL 2026/2027">
+                        <input id="sesModalTitle" class="bank-input" name="title" maxlength="150" required placeholder="Contoh: Sesi 1 - CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> 2026/2027">
                     </div>
                     <div class="bank-field">
                         <label class="bank-label" for="sesModalCode">Kode Sesi</label>
@@ -1996,7 +2058,7 @@ include __DIR__ . '/../includes/header.php';
                 </div>
                 <label class="bank-toggle">
                     <input type="checkbox" name="is_active" id="sesModalActive" value="1" checked>
-                    <strong>Jadikan Sesi Aktif Saat Ini</strong> (Peserta tutorial RPL yang login otomatis diarahkan ke sesi ini)
+                    <strong>Jadikan Sesi Aktif Saat Ini</strong> (Peserta <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> yang login otomatis diarahkan ke sesi ini)
                 </label>
                 <input type="hidden" name="exam_open" value="0">
                 <label class="bank-toggle" id="sesModalExamOpenWrap" style="margin-top:8px">
@@ -2020,7 +2082,7 @@ include __DIR__ . '/../includes/header.php';
         <div class="bank-modal-head" style="background:#eff6ff;">
             <div>
                 <h3 id="packageModalTitle" style="color:#1e40af;">📦 Buat Paket Soal Baru</h3>
-                <div style="font-size:12px; color:#475569; margin-top:2px;">Wadah materi butir soal ujian tulis Tutorial RPL</div>
+                <div style="font-size:12px; color:#475569; margin-top:2px;">Wadah materi butir soal ujian tulis <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?></div>
             </div>
             <button type="button" class="bank-modal-close" onclick="closePackageModal();">✕</button>
         </div>
@@ -3060,10 +3122,12 @@ function initCbtLiveMonitor() {
         let scoreCellHtml = '';
         if (isSubmitted) {
             const sc = att.score !== null ? Number(att.score).toFixed(1) : '—';
-            const isPass = att.score !== null && Number(att.score) >= passMinScore;
+            const isPass = (typeof att.is_pass === 'boolean') ? att.is_pass : (att.score !== null && Number(att.score) >= passMinScore);
+            const passLabel = att.pass_label ? String(att.pass_label) : (isPass ? 'Lulus' : 'Belum Memenuhi');
+            const passDetail = att.pass_detail ? String(att.pass_detail) : '';
             scoreCellHtml =
-                '<span class="bank-key" title="Nilai Akhir Ujian">' + sc + '</span>' +
-                '<span class="cbt-pass-label ' + (isPass ? 'is-pass' : 'is-fail') + '">' + (isPass ? 'Lulus' : 'Belum Memenuhi') + '</span>';
+                '<span class="bank-key" title="Nilai Akhir CBT">' + sc + '</span>' +
+                '<span class="cbt-pass-label ' + (isPass ? 'is-pass' : 'is-fail') + '"' + (passDetail ? ' title="' + escapeHtml(passDetail) + '"' : '') + '>' + escapeHtml(passLabel) + '</span>';
         } else {
             const sc = att.score !== null ? Number(att.score).toFixed(1) : '0.0';
             scoreCellHtml =
@@ -3130,7 +3194,7 @@ function initCbtLiveMonitor() {
                     : 'Tidak ada sesi yang cocok dengan filter ini.';
                 tbody.innerHTML = '<tr><td colspan="10" class="bank-empty" style="padding:28px 16px"><div style="font-size:22px;margin-bottom:6px">🔍</div><div style="font-weight:700;color:#0f172a;margin-bottom:4px">' + msg + '</div></td></tr>';
             } else {
-                tbody.innerHTML = '<tr><td colspan="10" class="bank-empty">Belum ada mahasiswa yang memulai CBT Tutorial RPL.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="10" class="bank-empty">Belum ada mahasiswa yang memulai CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?>.</td></tr>';
             }
             return;
         }

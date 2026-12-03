@@ -41,8 +41,46 @@ $check(str_contains($sidebarHtml, '/admin/tutorial-cbt.php'), 'Sidebar Tutorial 
 $check(str_contains($sidebarHtml, 'nav-group open" data-group="admin-tutorial"'), 'Halaman tutorial-cbt.php harus membuka grup admin-tutorial.');
 $check(!str_contains($sidebarHtml, 'nav-group open" data-group="admin-tutorial-rpl"'), 'Halaman tutorial-cbt.php tidak boleh membuka grup admin-tutorial-rpl.');
 
-// 3. Isolasi program_scope pada helper CBT
+// 3. Verifikasi label dinamis & aturan kelulusan Tutorial Reguler (CBT + 5 komponen praktik >= 70)
+$cbtMainSrc = (string)file_get_contents(__DIR__ . '/../admin/tutorial-rpl-cbt.php');
+foreach ([
+    'LPPAI / CBT TUTORIAL RPL',
+    'REKAPITULASI HASIL UJIAN CBT TUTORIAL RPL',
+    'Koordinator Tutorial RPL LPPAI',
+    'Live Monitoring CBT Tutorial RPL',
+    'Belum ada mahasiswa yang memulai CBT Tutorial RPL.',
+] as $leakedLabel) {
+    $check(!str_contains($cbtMainSrc, $leakedLabel), "admin/tutorial-rpl-cbt.php tidak boleh menyisakan label statis '{$leakedLabel}'.");
+}
+$check(str_contains($cbtMainSrc, 'tutorialCbtEvaluateGraduation('), 'admin/tutorial-rpl-cbt.php harus memakai tutorialCbtEvaluateGraduation().');
+
 require_once __DIR__ . '/../includes/tutorial-rpl-helper.php';
+
+$gradRpl = tutorialCbtEvaluateGraduation(75.0, 70.0, 'rpl', null);
+$check($gradRpl['passed'] === true && $gradRpl['practice_required'] === false, 'Tutorial RPL cukup lulus CBT (>= 70).');
+
+$gradRegNoPractice = tutorialCbtEvaluateGraduation(85.0, 70.0, 'reguler', []);
+$check($gradRegNoPractice['passed'] === false && $gradRegNoPractice['cbt_passed'] === true && $gradRegNoPractice['practice_passed'] === false, 'Tutorial Reguler dengan CBT lulus tetapi nilai praktik kosong tidak boleh lulus.');
+
+$gradRegLowPractice = tutorialCbtEvaluateGraduation(85.0, 70.0, 'reguler', [
+    'nilai_thaharah' => 80,
+    'nilai_shalat' => 65,
+    'nilai_surat_pendek' => 80,
+    'nilai_amaliyah' => 80,
+    'nilai_jenazah' => 80,
+]);
+$check($gradRegLowPractice['passed'] === false, 'Tutorial Reguler dengan salah satu nilai praktik < 70 tidak boleh lulus.');
+
+$gradRegPass = tutorialCbtEvaluateGraduation(70.0, 70.0, 'reguler', [
+    'nilai_thaharah' => 70,
+    'nilai_shalat' => 75,
+    'nilai_surat_pendek' => 80,
+    'nilai_amaliyah' => 85,
+    'nilai_jenazah' => 90,
+]);
+$check($gradRegPass['passed'] === true && $gradRegPass['practice_passed'] === true, 'Tutorial Reguler lulus jika CBT >= 70 dan seluruh 5 praktik >= 70.');
+
+// 4. Isolasi program_scope pada helper CBT
 $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->exec("CREATE TABLE tutorial_rpl_cbt_packages (
