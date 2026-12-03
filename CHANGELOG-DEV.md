@@ -1,3 +1,18 @@
+## 2026-12-03 16:18:30 +0700 — Perbaikan definisi tutorialRplCbtNormalizeProgram() & kolom program_scope
+
+**ID:** TUTORIAL-REGULER-CBT-PROGRAM-SCOPE-FIX · **Parent Git:** ae923feb288e744305eb71b65c38234c707a05ce.
+
+**Perubahan/alasan:** Menambahkan fungsi `tutorialRplCbtNormalizeProgram()` yang dipanggil oleh helper/evaluasi kelulusan, serta memperbaiki filter SQL pada `tutorialRplCbtGetQuestions()`, `tutorialRplCbtGetAttempts()`, dan statistik `live_results` agar menggunakan nama kolom aktual `program_scope` (bukan `program`).
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- includes/tutorial-rpl-helper.php | baris 1562–1566 (`tutorialRplCbtNormalizeProgram`), baris 1916–1921 (`tutorialRplCbtGetQuestions` filter `program_scope`), baris 2038–2043 (`tutorialRplCbtGetAttempts` filter `program_scope`) | simpan terakhir WIB 2026-12-03 16:18:12
+- admin/tutorial-rpl-cbt.php | baris 532–537 (`$statsProgFilter` menggunakan `program_scope`) | simpan terakhir WIB 2026-12-03 16:18:14
+
+**Verifikasi:** `git diff --check` lulus; `php -l` dan `tests/tutorial-reguler-cbt-duplication-test.php` dijalankan di VPS setelah pull.
+
+**Batas:** Bagian SQLite in-memory pada `tests/tutorial-reguler-cbt-duplication-test.php` tetap bergantung pada ekstensi `pdo_sqlite` di VPS CLI.
+
 ## 2026-12-03 16:16:30 +0700 — Penyesuaian label Tutorial Reguler & parameter kelulusan CBT + Praktik
 
 **ID:** TUTORIAL-REGULER-CBT-PARITY-AND-GRADUATION · **Parent Git:** 79a3d4572144352b3dcc93c1106c316bbb9beeb7.

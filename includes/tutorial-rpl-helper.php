@@ -1559,6 +1559,12 @@ if (!function_exists('tutorialRplCbtGetSession')) {
 /**
  * Memeriksa status pembukaan gerbang ujian CBT Tutorial RPL (berparitas penuh dengan pretesCbtExamStatus).
  */
+if (!function_exists('tutorialRplCbtNormalizeProgram')) {
+    function tutorialRplCbtNormalizeProgram(?string $program): string {
+        return strtolower(trim((string)$program)) === 'reguler' ? 'reguler' : 'rpl';
+    }
+}
+
 if (!function_exists('tutorialRplCbtExamStatus')) {
     function tutorialRplCbtExamStatus(PDO $pdo, ?int $now = null, ?string $program = null): array {
         $now ??= time();
@@ -1908,8 +1914,9 @@ if (!function_exists('tutorialRplCbtGetQuestions')) {
                 WHERE q.is_active = 1";
         $params = [];
         if ($program !== null) {
-            $sql .= " AND COALESCE(p.program, 'rpl') = ?";
-            $params[] = tutorialRplCbtNormalizeProgram($program);
+            $sql .= tutorialRplCbtNormalizeProgram($program) === 'reguler'
+                ? " AND LOWER(TRIM(COALESCE(p.program_scope, ''))) = 'reguler'"
+                : " AND (p.program_scope IS NULL OR TRIM(p.program_scope) = '' OR LOWER(TRIM(p.program_scope)) = 'rpl')";
         }
         if (!empty($category)) {
             $sql .= " AND q.category = ?";
@@ -2029,8 +2036,9 @@ if (!function_exists('tutorialRplCbtGetAttempts')) {
         $where = [];
         $params = [];
         if ($programNorm !== null) {
-            $where[] = "COALESCE(s.program, p.program, 'rpl') = ?";
-            $params[] = $programNorm;
+            $where[] = ($programNorm === 'reguler')
+                ? "LOWER(TRIM(COALESCE(s.program_scope, p.program_scope, ''))) = 'reguler'"
+                : "(COALESCE(s.program_scope, p.program_scope) IS NULL OR TRIM(COALESCE(s.program_scope, p.program_scope)) = '' OR LOWER(TRIM(COALESCE(s.program_scope, p.program_scope))) = 'rpl')";
         }
         if (!empty($classId)) {
             $where[] = "a.class_id = ?";

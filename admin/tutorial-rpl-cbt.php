@@ -530,7 +530,9 @@ if (isset($_GET['ajax'])) {
             }
 
             $statsProgFilter = $tutorialCbtProgram !== null
-                ? "LEFT JOIN tutorial_rpl_cbt_sessions s ON s.id = a.session_id LEFT JOIN tutorial_rpl_cbt_packages p ON p.id = a.package_id WHERE COALESCE(s.program, p.program, 'rpl') = " . $pdo->quote($tutorialCbtProgram)
+                ? ("LEFT JOIN tutorial_rpl_cbt_sessions s ON s.id = a.session_id LEFT JOIN tutorial_rpl_cbt_packages p ON p.id = a.package_id WHERE " . ($isRegulerCbt
+                    ? "LOWER(TRIM(COALESCE(s.program_scope, p.program_scope, ''))) = 'reguler'"
+                    : "(COALESCE(s.program_scope, p.program_scope) IS NULL OR TRIM(COALESCE(s.program_scope, p.program_scope)) = '' OR LOWER(TRIM(COALESCE(s.program_scope, p.program_scope))) = 'rpl')"))
                 : "WHERE 1=1";
             $totalAll = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a $statsProgFilter")->fetchColumn() ?: 0);
             $totalPkg1 = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a $statsProgFilter AND a.package_id = 1")->fetchColumn() ?: 0);
