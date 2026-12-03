@@ -28,7 +28,10 @@ function getUserExamReferencePhoto(PDO $pdo, int $userId): string
 function invalidateUserPhotoVerification(): void
 {
     foreach (array_keys($_SESSION ?? []) as $key) {
-        if (str_starts_with((string)$key, 'pretes_cbt_verified_')) unset($_SESSION[$key]);
+        $k = (string)$key;
+        if (str_starts_with($k, 'pretes_cbt_verified_') || str_starts_with($k, 'tutorial_rpl_cbt_verified_')) {
+            unset($_SESSION[$key]);
+        }
     }
 }
 

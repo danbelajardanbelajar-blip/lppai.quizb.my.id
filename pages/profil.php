@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $res = saveVerifiedUserPhoto($pdo, $userId, $_FILES['foto_profil'] ?? [], $photoData);
             if ($res['success']) {
-                $message = 'Foto profil lolos pemeriksaan dan disimpan sebagai acuan verifikasi pretes serta tryout.';
+                $message = 'Foto profil lolos pemeriksaan dan disimpan sebagai acuan verifikasi pretes, tryout, serta CBT tutorial.';
                 $msgType = 'success';
                 // Refresh data
                 $stmt->execute([$userId]);
@@ -171,31 +171,59 @@ include __DIR__ . '/../includes/header.php';
                         <?php endif; ?>
                     </div>
 
-                    <form method="POST" enctype="multipart/form-data" id="formUploadPhoto" style="margin-top:16px;">
+                    <form method="POST" enctype="multipart/form-data" id="formUploadPhoto" style="margin-top:16px; text-align:left;">
                         <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
                         <input type="hidden" name="action" value="upload_photo">
                         <input type="hidden" name="foto_data" id="profilePhotoData" value="">
-                        <p style="text-align:left;font-size:13px;line-height:1.6;margin-bottom:12px;">Gunakan foto terbaru perorangan, berpakaian rapi, wajah menghadap depan, kedua mata terbuka, tanpa masker atau kacamata hitam. Foto harus terang, tajam, dan wajah tidak terpotong. Foto ini menjadi acuan verifikasi ujian.</p>
+                        <p style="font-size:12.5px;line-height:1.55;margin:0 0 12px;color:#475569;">
+                            Gunakan pasfoto terbaru menghadap depan, kedua mata terbuka, terang, dan tanpa masker/kacamata hitam. Foto ini menjadi acuan verifikasi ujian.
+                        </p>
 
-                        <div style="margin-bottom:12px;">
-                            <label for="foto_profil" style="display:block; text-align:left; font-size:12px; font-weight:700; color:var(--text-dark); margin-bottom:6px;">
-                                Pilih Foto Baru (JPG, PNG, WEBP, maks 5MB):
+                        <!-- Langkah 1: Pilih Metode (Unggah File atau Kamera Langsung) -->
+                        <div id="profilePhotoMethodBar" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
+                            <button type="button" id="profilePhotoChooseFile" class="btn btn-secondary" style="font-size:12.5px; padding:9px 10px; border-radius:10px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:6px; border:1.5px solid var(--primary); background:#ecfdf5; color:#065f46;">
+                                <span>📁</span> Pilih File
+                            </button>
+                            <button type="button" id="profilePhotoCamera" class="btn btn-secondary" style="font-size:12.5px; padding:9px 10px; border-radius:10px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:6px;">
+                                <span>📷</span> Kamera
+                            </button>
+                        </div>
+
+                        <!-- Panel Unggah File -->
+                        <div id="profilePhotoFileWrap" style="margin-bottom:12px;">
+                            <label for="foto_profil" style="display:block; font-size:12px; font-weight:700; color:var(--text-dark); margin-bottom:6px;">
+                                Pilih Foto (JPG, PNG, WEBP, maks 5MB):
                             </label>
                             <input type="file" name="foto_profil" id="foto_profil" accept="image/jpeg,image/png,image/webp" required
-                                style="width:100%; padding:8px 10px; font-size:12px; border:1px dashed #cbd5e1; border-radius:10px; background:#f8fafc; cursor:pointer;"
-                                >
+                                style="width:100%; padding:8px 10px; font-size:12px; border:1.5px dashed #cbd5e1; border-radius:10px; background:#f8fafc; cursor:pointer;">
                         </div>
-                        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-                            <button type="button" class="btn btn-secondary" id="profilePhotoCamera">Ambil dari Kamera</button>
-                            <button type="button" class="btn btn-secondary" id="profilePhotoCapture" hidden>Ambil Foto</button>
-                            <button type="button" class="btn btn-secondary" id="profilePhotoStop" hidden>Tutup Kamera</button>
-                        </div>
-                        <video id="profilePhotoVideo" autoplay playsinline muted hidden style="width:100%;max-height:300px;object-fit:cover;transform:scaleX(-1);border-radius:10px;"></video>
-                        <p id="profilePhotoStatus" role="status" aria-live="polite" style="text-align:left;font-size:13px;line-height:1.6;">Pilih foto atau gunakan kamera. Foto akan dipotong 3:4 dan diperiksa sebelum disimpan.</p>
 
-                        <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
-                            <button type="submit" id="profilePhotoSubmit" disabled class="btn btn-primary" style="flex:1; min-width:120px; font-size:12.5px; padding:9px 14px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; gap:6px;">
-                                <span>📤</span> Unggah Foto
+                        <!-- Panel Kamera Langsung (Bingkai 3:4 + Panduan Wajah, Tombol Aksi di Bawah Video) -->
+                        <div id="profilePhotoCameraBox" hidden style="margin-bottom:12px;">
+                            <div style="position:relative; width:100%; max-width:240px; aspect-ratio:3/4; margin:0 auto 10px; border-radius:14px; overflow:hidden; background:#0f172a; border:2px solid #0f766e; box-shadow:0 4px 14px rgba(15,23,42,0.18);">
+                                <video id="profilePhotoVideo" autoplay playsinline muted hidden style="width:100%; height:100%; object-fit:cover; transform:scaleX(-1); display:block;"></video>
+                                <div aria-hidden="true" style="position:absolute; inset:14% 18%; border:2px dashed rgba(255,255,255,0.75); border-radius:50% / 44%; pointer-events:none; box-shadow:0 0 0 999px rgba(15,23,42,0.28);"></div>
+                            </div>
+                            <div style="display:flex; gap:8px; justify-content:center;">
+                                <button type="button" class="btn btn-primary" id="profilePhotoCapture" hidden style="flex:1; padding:9px 14px; font-size:13px; font-weight:700; border-radius:10px;">
+                                    📸 Ambil Foto
+                                </button>
+                                <button type="button" class="btn btn-secondary" id="profilePhotoStop" hidden style="padding:9px 14px; font-size:13px; font-weight:600; border-radius:10px;">
+                                    ✕ Tutup
+                                </button>
+                            </div>
+                        </div>
+
+                        <p id="profilePhotoStatus" role="status" aria-live="polite" style="font-size:12.5px; line-height:1.55; margin:0 0 12px; padding:8px 10px; border-radius:8px; background:#f8fafc; color:#475569; border:1px solid #e2e8f0;">
+                            Pilih file foto atau buka kamera untuk mengambil pasfoto 3:4.
+                        </p>
+
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" id="profilePhotoRetake" hidden class="btn btn-secondary" style="padding:9px 12px; font-size:12.5px; font-weight:700; border-radius:10px;">
+                                🔄 Foto Ulang
+                            </button>
+                            <button type="submit" id="profilePhotoSubmit" disabled class="btn btn-primary" style="flex:1; min-width:140px; font-size:13px; font-weight:700; padding:10px 14px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; gap:6px;">
+                                <span>💾</span> Simpan Foto Profil
                             </button>
                         </div>
                     </form>
@@ -211,7 +239,7 @@ include __DIR__ . '/../includes/header.php';
                     <?php endif; ?>
 
                     <div style="margin-top:14px; padding:10px; background:#f8fafc; border-radius:10px; font-size:11.5px; color:var(--text-muted); text-align:left; line-height:1.4;">
-                        💡 <strong>Catatan:</strong> Foto yang lolos pemeriksaan dipakai pada avatar dan sebagai acuan verifikasi pretes serta tryout. Ukuran minimal 240 × 320 piksel; maksimal 12 megapiksel sebelum diproses. Mengganti foto mengharuskan verifikasi wajah ulang.
+                        💡 <strong>Catatan:</strong> Foto yang lolos pemeriksaan dipakai pada avatar dan sebagai acuan verifikasi pretes, tryout, serta CBT tutorial. Ukuran minimal 240 × 320 piksel; maksimal 12 megapiksel sebelum diproses. Mengganti foto mengharuskan verifikasi wajah ulang.
                     </div>
                 </div>
             </div>

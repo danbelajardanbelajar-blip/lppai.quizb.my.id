@@ -1,3 +1,19 @@
+## 2026-12-03 19:49:10 +0700 — Perbaikan alur UX tombol unggah & kamera foto profil
+
+**ID:** PROFILE-PHOTO-UX-IMPROVEMENT · **Parent Git:** f248d36677e878b7bb82c9f842381e87b431ee9c.
+
+**Perubahan/alasan:** Merapikan navigasi dan tombol proses pengambilan/unggah foto profil pada `pages/profil.php` & `assets/js/profile-photo.js`: (1) memisahkan mode **Pilih File** (`#profilePhotoChooseFile`) dan **Kamera** (`#profilePhotoCamera`) secara visual; (2) menampilkan pratinjau kamera dalam bingkai 3:4 (`#profilePhotoCameraBox`) lengkap dengan panduan oval wajah serta meletakkan tombol **📸 Ambil Foto** & **✕ Tutup** tepat di bawah video; (3) menyamakan orientasi mirror hasil jepretan kamera (`scale(-1, 1)`) dengan pratinjau video; (4) menambahkan tombol **🔄 Foto Ulang** (`#profilePhotoRetake`) dan mengubah label tombol simpan akhir menjadi **💾 Simpan Foto Profil**; (5) memperbarui `invalidateUserPhotoVerification()` pada `includes/user-exam-photo.php` agar ikut mereset verifikasi CBT Tutorial serta memperbarui redaksi catatan.
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- pages/profil.php | baris 42 (pesan sukses), baris 174–226 (bar metode Pilih File vs Kamera, bingkai 3:4 + tombol bawah video, tombol Foto Ulang & Simpan Foto Profil), baris 242 (catatan) | simpan terakhir WIB 2026-12-03 19:49:01
+- assets/js/profile-photo.js | baris 9–136 (switching mode file/kamera, mirror capture 3:4, tombol Foto Ulang, status visual) | simpan terakhir WIB 2026-12-03 19:48:46
+- includes/user-exam-photo.php | baris 28–35 (`invalidateUserPhotoVerification()` hapus sesi `pretes_cbt_verified_*` & `tutorial_rpl_cbt_verified_*`) | simpan terakhir WIB 2026-12-03 19:48:48
+
+**Verifikasi:** `git diff --check` lulus; `php -l`, `node --check`, dan `tests/user-profile-avatar-menu-test.php` dijalankan di VPS setelah pull.
+
+**Batas:** Pengujian browser langsung pada kamera/canvas halaman profil belum dijalankan.
+
 ## 2026-12-03 16:50:10 +0700 — Pembatasan visibilitas menu & halaman Pendaftaran Tutorial serta Pengambilan Sertifikat
 
 **ID:** TUTORIAL-PENDAFTARAN-AND-SERTIFIKAT-VISIBILITY · **Parent Git:** 660e6bcac3c3ee1db350c9cdad3522f1b07a45f6.
