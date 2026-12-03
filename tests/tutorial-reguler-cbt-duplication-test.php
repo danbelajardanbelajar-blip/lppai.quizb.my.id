@@ -54,6 +54,11 @@ foreach ([
 }
 $check(str_contains($cbtMainSrc, 'tutorialCbtEvaluateGraduation('), 'admin/tutorial-rpl-cbt.php harus memakai tutorialCbtEvaluateGraduation().');
 
+$engineSrc = (string)file_get_contents(__DIR__ . '/../includes/tutorial-rpl-cbt-engine.php');
+$helperSrc = (string)file_get_contents(__DIR__ . '/../includes/tutorial-rpl-helper.php');
+$check(str_contains($engineSrc, 'tutorialCbtSyncRegulerUtScore('), 'tutorial-rpl-cbt-engine.php harus memanggil tutorialCbtSyncRegulerUtScore() saat submit.');
+$check(str_contains($helperSrc, 'function tutorialCbtSyncRegulerUtScore('), 'tutorial-rpl-helper.php harus mendefinisikan tutorialCbtSyncRegulerUtScore().');
+
 require_once __DIR__ . '/../includes/tutorial-rpl-helper.php';
 
 $gradRpl = tutorialCbtEvaluateGraduation(75.0, 70.0, 'rpl', null);

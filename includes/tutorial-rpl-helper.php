@@ -2062,6 +2062,67 @@ if (!function_exists('tutorialRplCbtGetAttempts')) {
 /**
  * Simpan / submit attempt pengerjaan CBT Tutorial RPL dan sinkronisasi ke tutorial_rpl_members.
  */
+if (!function_exists('tutorialCbtSyncRegulerUtScore')) {
+    /**
+     * Menyinkronkan nilai hasil CBT Tutorial Reguler ke kolom UT (tutorial_registrations.nilai_ujian_tulis).
+     * Jika $score === null (saat reset/hapus attempt), nilai_ujian_tulis dikembalikan ke NULL.
+     */
+    function tutorialCbtSyncRegulerUtScore(PDO $pdo, int $userId, int $classId, ?float $score, ?int $attemptId = null, ?string $programScopeHint = null): bool {
+        if ($userId <= 0) return false;
+
+        $isReguler = ($programScopeHint !== null && strtolower(trim($programScopeHint)) === 'reguler');
+        if (!$isReguler && $attemptId !== null && $attemptId > 0) {
+            try {
+                $stScope = $pdo->prepare("
+                    SELECT COALESCE(s.program_scope, p.program_scope, '') AS program_scope
+                    FROM tutorial_rpl_cbt_attempts a
+                    LEFT JOIN tutorial_rpl_cbt_sessions s ON s.id = a.session_id
+                    LEFT JOIN tutorial_rpl_cbt_packages p ON p.id = a.package_id
+                    WHERE a.id = ?
+                    LIMIT 1
+                ");
+                $stScope->execute([$attemptId]);
+                $scopeVal = (string)($stScope->fetchColumn() ?: '');
+                $isReguler = (strtolower(trim($scopeVal)) === 'reguler');
+            } catch (Throwable $e) {
+                // Abaikan jika skema belum lengkap
+            }
+        }
+        if (!$isReguler) {
+            try {
+                $stUser = $pdo->prepare("SELECT jenis_program FROM users WHERE id = ? LIMIT 1");
+                $stUser->execute([$userId]);
+                $jp = (string)($stUser->fetchColumn() ?: '');
+                $isReguler = (strtolower(trim($jp)) === 'reguler');
+            } catch (Throwable $e) {
+                // Abaikan
+            }
+        }
+        if (!$isReguler) return false;
+
+        try {
+            $regId = 0;
+            if ($classId > 0) {
+                $stReg = $pdo->prepare("SELECT id FROM tutorial_registrations WHERE user_id = ? AND tutorial_class_id = ? ORDER BY id DESC LIMIT 1");
+                $stReg->execute([$userId, $classId]);
+                $regId = (int)($stReg->fetchColumn() ?: 0);
+            }
+            if ($regId <= 0) {
+                $stReg = $pdo->prepare("SELECT id FROM tutorial_registrations WHERE user_id = ? ORDER BY id DESC LIMIT 1");
+                $stReg->execute([$userId]);
+                $regId = (int)($stReg->fetchColumn() ?: 0);
+            }
+            if ($regId <= 0) return false;
+
+            $stUpd = $pdo->prepare("UPDATE tutorial_registrations SET nilai_ujian_tulis = ? WHERE id = ?");
+            $stUpd->execute([$score !== null ? round($score, 2) : null, $regId]);
+            return true;
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+}
+
 if (!function_exists('tutorialRplCbtSubmitAttempt')) {
     function tutorialRplCbtSubmitAttempt(PDO $pdo, int $userId, int $classId, float $score, int $correctCount, int $totalQuestions = 25): bool {
         ensureTutorialRplCbtTables($pdo);
@@ -2120,6 +2181,8 @@ if (!function_exists('tutorialRplCbtSubmitAttempt')) {
             $stmtUpd->execute([$score, $nilaiAkhir, $statusLulus, $memberId]);
         }
 
+        tutorialCbtSyncRegulerUtScore($pdo, $userId, $classId, $score, $existingId ? (int)$existingId : null);
+
         return true;
     }
 }
@@ -2129,9 +2192,18 @@ if (!function_exists('tutorialRplCbtResetAttempt')) {
         ensureTutorialRplCbtTables($pdo);
 
         // Hapus item-item pada attempt mahasiswa
-        $stmtFind = $pdo->prepare("SELECT id FROM tutorial_rpl_cbt_attempts WHERE user_id = ? AND class_id = ?");
+        $stmtFind = $pdo->prepare("
+            SELECT a.id, COALESCE(s.program_scope, p.program_scope, '') AS program_scope
+            FROM tutorial_rpl_cbt_attempts a
+            LEFT JOIN tutorial_rpl_cbt_sessions s ON s.id = a.session_id
+            LEFT JOIN tutorial_rpl_cbt_packages p ON p.id = a.package_id
+            WHERE a.user_id = ? AND a.class_id = ?
+            LIMIT 1
+        ");
         $stmtFind->execute([$userId, $classId]);
-        $attemptId = (int)$stmtFind->fetchColumn();
+        $foundAttempt = $stmtFind->fetch(PDO::FETCH_ASSOC);
+        $attemptId = (int)($foundAttempt['id'] ?? 0);
+        $programScopeHint = (string)($foundAttempt['program_scope'] ?? '');
 
         if ($attemptId > 0) {
             $pdo->prepare("DELETE FROM tutorial_rpl_cbt_items WHERE attempt_id = ?")->execute([$attemptId]);
@@ -2155,6 +2227,8 @@ if (!function_exists('tutorialRplCbtResetAttempt')) {
                 WHERE id = ?
             ")->execute([$nilaiPraktik, $memberId]);
         }
+
+        tutorialCbtSyncRegulerUtScore($pdo, $userId, $classId, null, $attemptId > 0 ? $attemptId : null, $programScopeHint);
         return true;
     }
 }
@@ -2648,6 +2722,8 @@ if (!function_exists('tutorialRplCbtFinishAttempt')) {
             ");
             $stmtUpd->execute([$score, $nilaiAkhir, $statusLulus, $memberId]);
         }
+
+        tutorialCbtSyncRegulerUtScore($pdo, $userId, $classId, $score, $attemptId);
 
         return [
             'attempt_id' => $attemptId,

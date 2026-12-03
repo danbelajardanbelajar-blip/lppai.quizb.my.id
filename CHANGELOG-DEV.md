@@ -1,3 +1,19 @@
+## 2026-12-03 16:24:30 +0700 — Sinkronisasi otomatis nilai CBT Tutorial Reguler ke UT (nilai_ujian_tulis)
+
+**ID:** TUTORIAL-REGULER-CBT-SYNC-UT · **Parent Git:** 32e004a1c7dd6f4ad3c3245310332037a95e8fad.
+
+**Perubahan/alasan:** Menambahkan helper `tutorialCbtSyncRegulerUtScore()` pada `includes/tutorial-rpl-helper.php` dan memanggilnya pada `tutorialRplCbtFinish()` (`includes/tutorial-rpl-cbt-engine.php`), `tutorialRplCbtSubmitAttempt()`, `tutorialRplCbtSubmitInteractiveAttempt()`, dan `tutorialRplCbtResetAttempt()` sehingga nilai hasil CBT Tutorial Reguler otomatis masuk ke `tutorial_registrations.nilai_ujian_tulis` saat mahasiswa submit ujian dan ikut dikembalikan ke `NULL` bila attempt di-reset/dihapus.
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- includes/tutorial-rpl-helper.php | baris 2065–2126 (`tutorialCbtSyncRegulerUtScore`), baris 2173–2175 (`tutorialRplCbtSubmitAttempt`), baris 2194–2234 (`tutorialRplCbtResetAttempt`), baris 2723–2725 (`tutorialRplCbtSubmitInteractiveAttempt`) | simpan terakhir WIB 2026-12-03 16:24:06
+- includes/tutorial-rpl-cbt-engine.php | baris 175–182 (`tutorialRplCbtFinish` memanggil `tutorialCbtSyncRegulerUtScore`) | simpan terakhir WIB 2026-12-03 16:24:08
+- tests/tutorial-reguler-cbt-duplication-test.php | baris 55–61 (asersi keberadaan & pemanggilan `tutorialCbtSyncRegulerUtScore`) | simpan terakhir WIB 2026-12-03 16:24:16
+
+**Verifikasi:** `git diff --check` lulus; `php -l` dan asersi non-PDO `tests/tutorial-reguler-cbt-duplication-test.php` dijalankan di VPS setelah pull.
+
+**Batas:** Pengujian database `tutorial_registrations` in-memory tidak dieksekusi di VPS CLI karena tidak tersedia ekstensi `pdo_sqlite`.
+
 ## 2026-12-03 16:18:30 +0700 — Perbaikan definisi tutorialRplCbtNormalizeProgram() & kolom program_scope
 
 **ID:** TUTORIAL-REGULER-CBT-PROGRAM-SCOPE-FIX · **Parent Git:** ae923feb288e744305eb71b65c38234c707a05ce.

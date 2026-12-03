@@ -177,6 +177,10 @@ function tutorialRplCbtFinalize(PDO $pdo, array $attempt, int $now): array {
         }
     }
 
+    if (function_exists('tutorialCbtSyncRegulerUtScore')) {
+        tutorialCbtSyncRegulerUtScore($pdo, $userId, $classId, $score, (int)$attempt['id']);
+    }
+
     return $attempt;
 }
 
