@@ -583,6 +583,7 @@ include __DIR__ . '/../includes/header.php';
                                             <button type="button" class="btn btn-sm btn-outline btn-nilai-catatan" data-note-toggle="<?= $key ?>" aria-expanded="false" aria-controls="note_wrap_<?= $key ?>" onclick="toggleNilaiNote('<?= $key ?>', this)" style="padding:4px 8px; background:#f8fafc; color:#475569; border-color:#cbd5e1;" title="Tambah atau ubah catatan poin penilaian">📝 Catatan</button>
                                             <span class="nilai-save-status" role="status" data-grade-key="<?= $key ?>"></span>
                                         </div>
+                                        <div id="note_preview_<?= $key ?>" class="nilai-note-preview" hidden style="margin-top:6px; padding:6px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:4px; font-size:12.5px; color:#78350f; line-height:1.4; white-space:pre-wrap; word-break:break-word;"></div>
                                         <div id="note_wrap_<?= $key ?>" class="nilai-note-wrap" hidden style="margin-top:6px;">
                                             <textarea name="notes[<?= $key ?>]" id="note_<?= $key ?>" class="nilai-note-input" data-note-key="<?= $key ?>" rows="2" maxlength="500" placeholder="Tulis catatan untuk <?= sanitize($materi) ?>..." style="width:100%; padding:6px 8px; border:1px solid #cbd5e1; border-radius:4px; font-size:12.5px; resize:vertical;"></textarea>
                                         </div>
@@ -625,13 +626,24 @@ include __DIR__ . '/../includes/header.php';
     function updateNilaiNoteButtonState(key) {
         var btn = document.querySelector('.btn-nilai-catatan[data-note-toggle="' + key + '"]');
         var noteEl = document.getElementById('note_' + key);
+        var previewEl = document.getElementById('note_preview_' + key);
         if (!btn || !noteEl) return;
-        var hasNote = noteEl.value.trim() !== '';
+        var cleanText = noteEl.value.trim();
+        var hasNote = cleanText !== '';
         btn.dataset.hasNote = hasNote ? '1' : '0';
         btn.textContent = hasNote ? '📝 Catatan ✓' : '📝 Catatan';
         btn.style.background = hasNote ? '#fef3c7' : '#f8fafc';
         btn.style.color = hasNote ? '#92400e' : '#475569';
         btn.style.borderColor = hasNote ? '#fcd34d' : '#cbd5e1';
+        if (previewEl) {
+            if (hasNote) {
+                previewEl.textContent = 'Catatan: ' + cleanText;
+                previewEl.hidden = false;
+            } else {
+                previewEl.textContent = '';
+                previewEl.hidden = true;
+            }
+        }
     }
 
     function toggleNilaiNote(key, button) {

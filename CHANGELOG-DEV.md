@@ -1,3 +1,18 @@
+## 2026-12-03 14.00.25 +0700 — Tampilkan isi catatan diawali "Catatan: " di baris poin penilaian
+
+**ID:** DOSEN-NILAI-CATATAN-PREVIEW · **Parent Git:** e96c3b7c3555be21d0ac10aaa4527d6a307396de.
+
+**Perubahan/alasan:** Menambahkan elemen pratinjau `.nilai-note-preview` di bawah grup tombol nilai cepat pada `dosen/detail-kelas.php` dan memperbarui `updateNilaiNoteButtonState()` agar isi catatan langsung tampil pada baris poin penilaian diawali `"Catatan: "` (aman dari XSS via `textContent`), baik saat modal dibuka kembali maupun secara langsung saat mengetik, tanpa harus membuka textarea editor. Memperbarui `tests/dosen-nilai-catatan-test.php` untuk memeriksa keberadaan pratinjau dan awalan `"Catatan: "`.
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- dosen/detail-kelas.php | baris 586 (elemen `#note_preview_<key>`), baris 626–647 (`updateNilaiNoteButtonState()` render `"Catatan: " + cleanText`) | simpan terakhir WIB 2026-12-03 14.00.01
+- tests/dosen-nilai-catatan-test.php | baris 23–24 (asersi `.nilai-note-preview` dan awalan `"Catatan: "`) | simpan terakhir WIB 2026-12-03 13.59.53
+
+**Verifikasi:** `git diff --check -- dosen/detail-kelas.php tests/dosen-nilai-catatan-test.php` lulus tanpa error whitespace/konflik. Verifikasi `php -l` dan eksekusi unit test PHP dijalankan langsung di VPS setelah pull.
+
+**Batas:** Tampilan pratinjau berada di modal Input Nilai Rinci dosen.
+
 ## 2026-12-03 13.42.40 +0700 — Tambah tombol Catatan per poin penilaian di detail kelas dosen
 
 **ID:** DOSEN-NILAI-CATATAN-PER-ITEM · **Parent Git:** b196794c6662277d77b038bbc50cc6b7b1eb9b53.

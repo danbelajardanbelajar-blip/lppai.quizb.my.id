@@ -20,6 +20,8 @@ $check(str_contains($src, 'toggleNilaiNote('), 'Fungsi toggleNilaiNote() harus a
 $check(str_contains($src, 'name="notes['), 'Textarea catatan (notes[key]) harus ada di form nilai rinci.');
 $check(str_contains($src, "\$detail['_notes'] = \$notes;"), 'Backend save_nilai_detail harus menyimpan _notes ke nilai_detail.');
 $check(str_contains($src, "detail._notes"), 'JS openNilaiModal harus memuat detail._notes.');
+$check(str_contains($src, 'nilai-note-preview'), 'Elemen pratinjau catatan (.nilai-note-preview) harus ada di baris penilaian.');
+$check(str_contains($src, "'Catatan: ' +"), 'Pratinjau catatan harus diawali teks "Catatan: ".');
 
 // Verifikasi calcMateriAvg mengabaikan _notes
 $calcMatch = preg_match('/function calcMateriAvg\(array \$detail, array \$keys\): \?float \{.*?\n\}/s', $src, $m);
