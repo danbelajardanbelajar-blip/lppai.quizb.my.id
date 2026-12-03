@@ -71,6 +71,7 @@ function isLoggedIn(){return $_SESSION['role']!=='guest';}
 function isAdmin(){return $_SESSION['role']==='admin';}
 function requireAdmin(){if(!isAdmin()){http_response_code(403);exit('Forbidden');}}
 function verifyCsrf($token){return $token==='fixture-token';}
+function csrfToken(){return 'fixture-token';}
 function sanitize($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function getDBConnection(){return new PDO('sqlite:'.__DIR__.'/../test.sqlite',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);}
 ''', encoding='utf-8')

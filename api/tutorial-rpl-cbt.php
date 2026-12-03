@@ -2,6 +2,7 @@
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/user-exam-photo.php';
 require_once __DIR__ . '/../includes/tutorial-rpl-cbt-engine.php';
 
 function tutorialRplCbtReply(int $status, array $data): void {
@@ -51,8 +52,7 @@ $activeSession = tutorialRplCbtGetActiveSession($pdo, $effectiveSessionId);
 $cameraRequired = ($activeSession['camera_mode'] ?? 'tidak_aktif') === 'wajib';
 
 if ($cameraRequired) {
-    $verifiedAt = (int)($_SESSION['tutorial_rpl_cbt_verified_v2_' . $regId] ?? 0);
-    if (!$verifiedAt || time() - $verifiedAt > 14400) {
+    if (!isUserExamPhotoVerificationCurrent($pdo, $userId, 'tutorial_rpl_cbt_verified_v2_' . $regId)) {
         tutorialRplCbtReply(403, ['success' => false, 'message' => 'Lakukan verifikasi wajah kembali untuk mengakses CBT.']);
     }
 }

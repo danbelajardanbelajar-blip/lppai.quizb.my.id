@@ -3,7 +3,9 @@ define('PAGE_TITLE', 'Profil Pengguna — Tampilan Admin');
 require_once __DIR__ . '/../includes/auth.php';
 requireAdmin();
 header('Cache-Control: private, no-store');
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') { http_response_code(405); header('Allow: GET'); exit('Halaman ini hanya untuk melihat profil.'); }
+if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'POST'], true)) {
+    http_response_code(405); header('Allow: GET, POST'); exit('Metode tidak didukung.');
+}
 require_once __DIR__ . '/../includes/admin-user-profile.php';
 require_once __DIR__ . '/../includes/user-table-avatar.php';
 $pdo = getDBConnection();
@@ -24,6 +26,31 @@ if (isset($_GET['id'])) {
         header('Location: ' . BASE_URL . '/admin/profil-pengguna.php?id=' . (int)$profileChoices[0]['id']); exit;
     }
 } else { http_response_code(400); exit('Pilih pengguna dari nama pada tabel.'); }
+$photoResetFeedback = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (($_POST['action'] ?? '') !== 'reset_exam_photo') {
+        http_response_code(405); exit('Aksi tidak didukung.');
+    }
+    $token = $_POST['csrf_token'] ?? null;
+    if (!$profileUser || $profileUser['role'] !== 'mahasiswa' || !is_string($token) || !verifyCsrf($token)) {
+        http_response_code(403); exit('Reset foto acuan tidak diizinkan. Muat ulang halaman dan coba lagi.');
+    }
+    require_once __DIR__ . '/../includes/user-exam-photo.php';
+    try {
+        resetStudentExamPhoto($pdo, (int)$profileUser['id']);
+        $photoResetFeedback = ['type' => 'success', 'message' => 'Foto acuan direset. Mahasiswa perlu mengunggah foto acuan baru.'];
+    } catch (Throwable $error) {
+        error_log('Gagal mereset foto acuan mahasiswa: ' . $error->getMessage());
+        $photoResetFeedback = ['type' => 'danger', 'message' => 'Foto acuan gagal direset. Silakan coba lagi.'];
+    }
+    $_SESSION['admin_exam_photo_feedback'][(int)$profileUser['id']] = $photoResetFeedback;
+    header('Location: ' . BASE_URL . '/admin/profil-pengguna.php?id=' . (int)$profileUser['id'] . '#foto-acuan', true, 303);
+    exit;
+}
+if ($profileUser) {
+    $photoResetFeedback = $_SESSION['admin_exam_photo_feedback'][(int)$profileUser['id']] ?? null;
+    unset($_SESSION['admin_exam_photo_feedback'][(int)$profileUser['id']]);
+}
 $profileHistory = $profileUser ? adminProfileHistory($pdo, $profileUser) : null;
 // Resolve only the viewed account's photo, without reading or modifying the admin session.
 $profileIdentity = $profileUser;
@@ -129,6 +156,24 @@ document.getElementById('admin-profile-back').addEventListener('click', function
 <?php endforeach; ?>
 </div>
 <?php if ($profileUser['role'] === 'mahasiswa'): ?>
+<section class="card" id="foto-acuan">
+    <div class="card-header">Foto Acuan Ujian</div>
+    <div class="card-body">
+        <?php if ($photoResetFeedback): ?>
+            <div class="alert alert-<?= sanitize($photoResetFeedback['type']) ?>" role="status"><?= sanitize($photoResetFeedback['message']) ?></div>
+        <?php endif; ?>
+        <?php if (!empty($profileUser['exam_photo_reset_token']) && empty($profileUser['foto'])): ?>
+            <p>Menunggu mahasiswa mengunggah foto acuan baru.</p>
+        <?php else: ?>
+            <form method="POST" action="<?= BASE_URL ?>/admin/profil-pengguna.php?id=<?= (int)$profileUser['id'] ?>" data-no-spa
+                  onsubmit="return confirm('Reset foto acuan mahasiswa ini? Mahasiswa perlu mengunggah dan memverifikasi foto baru untuk ujian berkamera.');">
+                <input type="hidden" name="csrf_token" value="<?= sanitize(csrfToken()) ?>">
+                <input type="hidden" name="action" value="reset_exam_photo">
+                <button type="submit" class="btn btn-danger">Reset Foto Acuan</button>
+            </form>
+        <?php endif; ?>
+    </div>
+</section>
 <?php include __DIR__ . '/../includes/admin-profile-academic-view.php'; ?>
 <?php elseif ($profileUser['role'] === 'dosen'): ?>
 <section class="card"><div class="card-header">Kelas Tutorial yang Diampu</div><div class="card-body">

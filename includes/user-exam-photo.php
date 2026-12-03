@@ -1,4 +1,50 @@
 <?php
+function getUserExamPhotoResetToken(PDO $pdo, int $userId): string
+{
+    try {
+        $stmt = $pdo->prepare('SELECT exam_photo_reset_token FROM users WHERE id = ?');
+        $stmt->execute([$userId]);
+        return (string)$stmt->fetchColumn();
+    } catch (PDOException $error) {
+        // Existing installations gain this column on the first admin reset.
+        if ($error->getCode() !== '42S22'
+            && !str_contains($error->getMessage(), 'no such column: exam_photo_reset_token')) {
+            throw $error;
+        }
+        return '';
+    }
+}
+
+function resetStudentExamPhoto(PDO $pdo, int $userId): void
+{
+    ensureUserPhotoColumn($pdo);
+    $columnExists = static function () use ($pdo): bool {
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            return in_array('exam_photo_reset_token', array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(PDO::FETCH_ASSOC), 'name'), true);
+        }
+        return (bool)$pdo->query("SHOW COLUMNS FROM users WHERE Field = 'exam_photo_reset_token'")->fetch();
+    };
+    if (!$columnExists()) {
+        try {
+            $pdo->exec('ALTER TABLE users ADD COLUMN exam_photo_reset_token VARCHAR(32) NULL');
+        } catch (PDOException $error) {
+            if (!$columnExists()) throw $error;
+        }
+    }
+    $stmt = $pdo->prepare("UPDATE users SET foto = NULL, exam_photo_reset_token = ? WHERE id = ? AND role = 'mahasiswa'");
+    $stmt->execute([bin2hex(random_bytes(16)), $userId]);
+    if ($stmt->rowCount() !== 1) throw new RuntimeException('Akun mahasiswa tidak ditemukan.');
+}
+
+function isUserExamPhotoVerificationCurrent(PDO $pdo, int $userId, string $sessionKey): bool
+{
+    $verifiedAt = (int)($_SESSION[$sessionKey] ?? 0);
+    if ($verifiedAt <= 0 || time() - $verifiedAt > 14400) return false;
+    $token = getUserExamPhotoResetToken($pdo, $userId);
+    return $token === '' || (($_SESSION[$sessionKey . '_photo_reset'] ?? null) === $token
+        && getUserExamReferencePhoto($pdo, $userId) !== '');
+}
+
 /** A single, freshly read reference for the profile, official CBT and tryout proctoring. */
 function getUserExamReferencePhoto(PDO $pdo, int $userId): string
 {
@@ -9,7 +55,7 @@ function getUserExamReferencePhoto(PDO $pdo, int $userId): string
         $stmt->execute([$userId]);
         $photo = trim((string)$stmt->fetchColumn());
     } catch (PDOException $error) {}
-    if ($photo === '') {
+    if ($photo === '' && getUserExamPhotoResetToken($pdo, $userId) === '') {
         // Existing students without a custom profile photo already use this as their avatar.
         try {
             $stmt = $pdo->prepare("SELECT foto FROM pretes_registrations WHERE user_id = ? AND foto IS NOT NULL AND TRIM(foto) <> '' ORDER BY id DESC LIMIT 1");
@@ -42,6 +88,7 @@ function saveVerifiedUserPhoto(PDO $pdo, int $userId, array $file, string $photo
     $final = null;
     try {
         if ($userId <= 0) throw new RuntimeException('Identitas pengguna tidak valid.');
+        $resetToken = getUserExamPhotoResetToken($pdo, $userId);
         if ($photoData !== '') {
             if (strlen($photoData) > 7100000 || !preg_match('~^data:image/jpeg;base64,([A-Za-z0-9+/=]+)$~', $photoData, $match)) {
                 throw new RuntimeException('Foto hasil pemrosesan tidak valid. Pilih ulang foto.');
@@ -92,9 +139,13 @@ function saveVerifiedUserPhoto(PDO $pdo, int $userId, array $file, string $photo
         $candidate = null;
         ensureUserPhotoColumn($pdo);
         $pdo->beginTransaction();
-        $stmt = $pdo->prepare('SELECT id FROM users WHERE id = ?');
+        $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $stmt = $pdo->prepare('SELECT id FROM users WHERE id = ?' . $lock);
         $stmt->execute([$userId]);
         if (!$stmt->fetchColumn()) throw new RuntimeException('Akun tidak ditemukan.');
+        if ($resetToken !== getUserExamPhotoResetToken($pdo, $userId)) {
+            throw new RuntimeException('Foto acuan baru saja direset. Silakan unggah ulang foto.');
+        }
         $path = 'uploads/profil/' . $name;
         $pdo->prepare('UPDATE users SET foto = ? WHERE id = ?')->execute([$path, $userId]);
         $pdo->commit();

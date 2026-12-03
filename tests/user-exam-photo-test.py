@@ -43,6 +43,7 @@ def fixture():
         with tempfile.TemporaryDirectory(prefix='profile-exam-photo-') as directory:
             root=Path(directory)
             files=['pages/profil.php','includes/user-helper.php','includes/user-exam-photo.php','includes/pretes-face-engine.php',
+                'admin/profil-pengguna.php','includes/user-table-avatar.php',
                 'assets/css/style.css','assets/js/profile-photo.js','assets/js/pretes-face-verifier.js']
             for file in files:
                 target=root/file; target.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(ROOT/file,target)
@@ -60,10 +61,11 @@ def fixture():
                     INSERT INTO pretes_registrations VALUES (1,1,'uploads/pretes_foto/legacy.jpg');''')
                 db.commit()
             (root/'includes/auth.php').write_text('''<?php
-session_start(); $_SESSION['user_id']=1; $_SESSION['role']='mahasiswa';
+session_start(); $_SESSION['user_id']=1; $_SESSION['role']=$_SERVER['HTTP_X_ROLE']??'mahasiswa';
 require_once __DIR__.'/user-helper.php';
 define('BASE_URL','http://'.$_SERVER['HTTP_HOST']);
 function requireLogin(){}
+function requireAdmin(){if($_SESSION['role']!=='admin'){http_response_code(403);exit('Forbidden');}}
 function verifyCsrf($s){return $s==='valid';}
 function csrfToken(){return 'valid';}
 function sanitize($s){return htmlspecialchars((string)$s,ENT_QUOTES,'UTF-8');}
@@ -72,8 +74,14 @@ function getCurrentUser(){return getDBConnection()->query('SELECT * FROM users W
 ''',encoding='utf-8')
             (root/'includes/header.php').write_text('<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/css/style.css"><style>body{display:block;padding:20px;background:#f1f5f9}</style><body>',encoding='utf-8')
             (root/'includes/footer.php').write_text('</body></html>',encoding='utf-8')
+            (root/'includes/admin-user-profile.php').write_text(
+                "<?php function adminProfileHistory($pdo, $user) { return ['pretes'=>[], 'errors'=>[]]; }",
+                encoding='utf-8',
+            )
+            for view in ('admin-profile-academic-view.php','admin-profile-extra-view.php'):
+                (root/'includes'/view).write_text('<?php', encoding='utf-8')
             (root/'profil.php').write_text("<?php require __DIR__.'/pages/profil.php';",encoding='utf-8')
-            (root/'reference.php').write_text("<?php require __DIR__.'/includes/auth.php'; require __DIR__.'/includes/user-exam-photo.php'; echo json_encode(['photo'=>getUserExamReferencePhoto(getDBConnection(),(int)($_GET['user']??1)),'session'=>$_SESSION]);",encoding='utf-8')
+            (root/'reference.php').write_text("<?php require __DIR__.'/includes/auth.php'; require __DIR__.'/includes/user-exam-photo.php'; $db=getDBConnection(); $id=(int)($_GET['user']??1); echo json_encode(['photo'=>getUserExamReferencePhoto($db,$id),'verified'=>isUserExamPhotoVerificationCurrent($db,$id,'pretes_cbt_verified_v2_1'),'session'=>$_SESSION]);",encoding='utf-8')
             (root/'seed-session.php').write_text("<?php require __DIR__.'/includes/auth.php'; $_SESSION['pretes_cbt_verified_v2_1']=time(); $_SESSION['pretes_cbt_verified_v2_-1001']=time(); $_SESSION['keep']='yes'; echo session_id();",encoding='utf-8')
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
@@ -92,9 +100,12 @@ function getCurrentUser(){return getDBConnection()->query('SELECT * FROM users W
         engine.shutdown(); engine.server_close(); thread.join(timeout=5)
 
 
-def request(base, route, data=None, cookie=None):
+def request(base, route, data=None, cookie=None, role=None):
+    headers = {'Cookie':cookie} if cookie else {}
+    if role:
+        headers['X-Role'] = role
     req=urllib.request.Request(base+route,data=urllib.parse.urlencode(data).encode() if data is not None else None,
-        headers={'Cookie':cookie} if cookie else {})
+        headers=headers)
     with urllib.request.urlopen(req) as response: return response.read().decode(),response.headers
 
 
@@ -149,7 +160,47 @@ if __name__=='__main__':
         assert 'Foto belum tersimpan' in request(base,'/profil.php',post,cookie)[0]
         assert json.loads(request(base,'/reference.php',cookie=cookie)[0])['photo']==saved
         assert len(list((root/'uploads/profil').glob('*.jpg')))==saved_count
+        with contextlib.closing(sqlite3.connect(root/'test.sqlite')) as db:
+            db.execute('DROP TRIGGER fail_photo')
+            db.execute("UPDATE users SET foto = 'uploads/profil/other.jpg' WHERE id = 2")
+            db.commit()
+        old_session=request(base,'/seed-session.php')[0].strip()
+        old_cookie='PHPSESSID='+old_session
+        admin_url='/admin/profil-pengguna.php?id=1'
+        reset={'action':'reset_exam_photo','csrf_token':'valid'}
+        assert 'Reset Foto Acuan' in request(base,admin_url,role='admin')[0]
+        for role, token in [('mahasiswa','valid'), ('admin','wrong')]:
+            try:
+                request(base,admin_url,dict(reset,csrf_token=token),role=role)
+            except urllib.error.HTTPError as error:
+                assert error.code==403
+            else:
+                raise AssertionError('Reset tanpa otorisasi/CSRF diterima')
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *args, **kwargs):
+                return None
+        reset_request=urllib.request.Request(base+admin_url,data=urllib.parse.urlencode(reset).encode(),headers={'X-Role':'admin'})
+        try:
+            urllib.request.build_opener(NoRedirect()).open(reset_request, timeout=5)
+        except urllib.error.HTTPError as error:
+            assert error.code==303 and error.headers['Location'].endswith('?id=1#foto-acuan')
+        else:
+            raise AssertionError('Reset yang berhasil harus mengarah kembali ke profil')
+        assert 'Menunggu mahasiswa mengunggah foto acuan baru' in request(base,admin_url,role='admin')[0]
+        legacy=json.loads(request(base,'/reference.php',cookie=old_cookie)[0])
+        assert legacy['photo']=='' and legacy['verified'] is False
+        assert (root/saved).exists(), 'File lama tidak dihapus'
+        with contextlib.closing(sqlite3.connect(root/'test.sqlite')) as db:
+            assert db.execute('SELECT foto FROM pretes_registrations WHERE id=1').fetchone()[0]=='uploads/pretes_foto/legacy.jpg'
+            assert db.execute('SELECT foto,exam_photo_reset_token FROM users WHERE id=2').fetchone()==('uploads/profil/other.jpg',None)
+        state['mode']='reject'
+        request(base,'/profil.php',post,cookie)
+        assert json.loads(request(base,'/reference.php',cookie=cookie)[0])['photo']==''
+        state['mode']='match'
+        request(base,'/profil.php',post,cookie)
+        legacy=json.loads(request(base,'/reference.php',cookie=old_cookie)[0])
+        assert legacy['photo'].startswith('uploads/profil/') and legacy['verified'] is False
         assert 'Fatal error' not in (root/'server.log').read_text()
         for file in ['pages/pretes-ujian.php','pages/tryout.php','api/pretes-proctoring-check.php']:
             assert 'getUserExamReferencePhoto($pdo,' in (ROOT/file).read_text(encoding='utf-8')
-        print('PASS: actual profile POST, shared reference selector, quality rejection/service outage preserve old photo, successful 3:4 JPEG save, official/tryout reference wiring, session invalidation, CSRF/input rejection, account isolation and DB rollback; face engine mocked via HTTP')
+        print('PASS: admin reset POST, CSRF/role checks, reference fallback blocked, old check-in rejected, verified re-upload, account isolation, upload validation and DB rollback; face engine mocked via HTTP')

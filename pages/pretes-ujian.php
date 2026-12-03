@@ -140,8 +140,7 @@ require_once __DIR__ . '/../includes/user-exam-photo.php';
 $refPhoto = getUserExamReferencePhoto($pdo, (int)$user['id']);
 
 // Sesi dari mesin lama harus diverifikasi ulang menggunakan model baru.
-$isVerified = ($regId > 0 && !empty($_SESSION['pretes_cbt_verified_v2_' . $regId])
-    && time() - (int)$_SESSION['pretes_cbt_verified_v2_' . $regId] <= 14400);
+$isVerified = ($regId > 0 && isUserExamPhotoVerificationCurrent($pdo, (int)$user['id'], 'pretes_cbt_verified_v2_' . $regId));
 
 require_once __DIR__ . '/../includes/pretes-cbt.php';
 require_once __DIR__ . '/../includes/program-separation/scope.php';

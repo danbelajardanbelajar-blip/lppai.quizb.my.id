@@ -107,6 +107,7 @@ if (!$myReg) {
 }
 
 require_once __DIR__ . '/../includes/user-exam-photo.php';
+$photoResetToken = getUserExamPhotoResetToken($pdo, (int)$user['id']);
 $refPhoto = getUserExamReferencePhoto($pdo, (int)$user['id']);
 $regId = $regIdInput < 0 ? $regIdInput : (int)$myReg['id'];
 
@@ -160,8 +161,7 @@ if ($action === 'initial_checkin') {
         echo json_encode(['success' => false, 'verified' => false, 'message' => 'Tantangan kedaluwarsa atau sudah dipakai. Silakan ulangi verifikasi.']);
         exit;
     }
-} elseif (empty($_SESSION['pretes_cbt_verified_v2_' . $regId])
-    || time() - (int)$_SESSION['pretes_cbt_verified_v2_' . $regId] > 14400) {
+} elseif (!isUserExamPhotoVerificationCurrent($pdo, (int)$user['id'], 'pretes_cbt_verified_v2_' . $regId)) {
     http_response_code(403);
     echo json_encode(['success' => false, 'verified' => false, 'message' => 'Lakukan verifikasi awal kembali sebelum pemeriksaan berkala.']);
     exit;
@@ -203,6 +203,7 @@ if ($action === 'initial_checkin') {
         $snapshotPath = saveProctoringSnapshot($livePhoto, $user['nim'] ?? 'peserta', 'checkin_match');
         $_SESSION['pretes_cbt_verified_' . $regId] = time();
         $_SESSION['pretes_cbt_verified_v2_' . $regId] = time();
+        $_SESSION[('pretes_cbt_verified_v2_' . $regId) . '_photo_reset'] = $photoResetToken;
     } else {
         $snapshotPath = saveProctoringSnapshot($livePhoto, $user['nim'] ?? 'peserta', 'checkin_fail');
     }

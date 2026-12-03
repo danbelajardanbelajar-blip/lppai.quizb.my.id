@@ -18,6 +18,7 @@ if (isset($_GET['face_api'])) {
 }
 
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/user-exam-photo.php';
 require_once __DIR__ . '/../includes/pretes-tryout.php';
 require_once __DIR__ . '/../includes/pretes-exam-access.php';
 require_once __DIR__ . '/../includes/pretes-helper.php';
@@ -72,8 +73,7 @@ if (isset($_GET['api'])) {
 
         // Validasi Skenario A (Check-in Verifikasi Wajah) saat memulai tryout
         if ($action === 'start' && $cameraRequired) {
-            $verifiedAt = (int)($_SESSION['pretes_cbt_verified_v2_' . $regId] ?? 0);
-            if (!$verifiedAt || time() - $verifiedAt > 14400) {
+            if (!isUserExamPhotoVerificationCurrent($pdo, $userId, 'pretes_cbt_verified_v2_' . $regId)) {
                 $reply(403, ['success' => false, 'message' => 'Lakukan verifikasi wajah kembali untuk mengakses tryout.']);
             }
         }
@@ -167,7 +167,6 @@ if ($session) {
         $myReg['hari_pilihan'] = 'Minggu';
         $myReg['jam'] = '04.25 WIB';
     }
-    require_once __DIR__ . '/../includes/user-exam-photo.php';
     $refPhoto = getUserExamReferencePhoto($pdo, $userId);
     $regId = pretesTryoutResolveRegId($pdo, $userId, $session, $isFresh);
 
@@ -202,8 +201,7 @@ if ($session) {
     // Jika kamera tidak wajib ATAU sedang melihat hasil attempt yang telah dikumpulkan,
     // tidak perlu check-in wajah
     $isVerified = !$isCameraRequired || $isViewingSubmitted || (
-        !empty($_SESSION['pretes_cbt_verified_v2_' . $regId])
-        && (time() - (int)$_SESSION['pretes_cbt_verified_v2_' . $regId] <= 14400)
+        isUserExamPhotoVerificationCurrent($pdo, $userId, 'pretes_cbt_verified_v2_' . $regId)
     );
 }
 

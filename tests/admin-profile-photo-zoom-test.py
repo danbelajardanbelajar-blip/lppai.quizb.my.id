@@ -103,6 +103,7 @@ function isLoggedIn() { return true; }
 function isAdmin() { return true; }
 function requireAdmin() {}
 function sanitize($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
+function csrfToken(){return 'fixture-token';}
 function getDBConnection() {
     return new PDO('sqlite:' . __DIR__ . '/../test.sqlite', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 }

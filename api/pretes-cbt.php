@@ -2,6 +2,7 @@
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/user-exam-photo.php';
 require_once __DIR__ . '/../includes/pretes-cbt.php';
 
 function cbtReply(int $status, array $data): void {
@@ -30,8 +31,7 @@ $activeSession = pretesCbtGetActiveSession($pdo);
 $cameraRequired = !$activeSession || ($activeSession['camera_mode'] ?? 'wajib') === 'wajib';
 
 if ($cameraRequired) {
-    $verifiedAt = (int)($_SESSION['pretes_cbt_verified_v2_' . $regId] ?? 0);
-    if (!$verifiedAt || time() - $verifiedAt > 14400) cbtReply(403, ['success' => false, 'message' => 'Lakukan verifikasi wajah kembali untuk mengakses CBT.']);
+    if (!isUserExamPhotoVerificationCurrent($pdo, $userId, 'pretes_cbt_verified_v2_' . $regId)) cbtReply(403, ['success' => false, 'message' => 'Lakukan verifikasi wajah kembali untuk mengakses CBT.']);
 }
 
 $action = $input['action'] ?? '';

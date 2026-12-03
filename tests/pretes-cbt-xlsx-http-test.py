@@ -24,7 +24,7 @@ def fixture():
         assert root.resolve().parent == Path(tempfile.gettempdir()).resolve() and root.name.startswith('lppai-cbt-excel-')
         files = ['admin/pretes-bank-soal.php', 'api/pretes-cbt.php', 'pages/pretes-ujian.php',
                  'includes/pretes-cbt.php', 'includes/pretes-cbt-interruption.php', 'includes/pretes-cbt-xlsx.php', 'includes/pretes-cbt-admin-view.php',
-                 'includes/pretes-cbt-view.php', 'data/pretes-cbt-bank.php', 'downloads/template-bank-soal-cbt.xlsx',
+                 'includes/pretes-cbt-view.php', 'includes/user-exam-photo.php', 'data/pretes-cbt-bank.php', 'downloads/template-bank-soal-cbt.xlsx',
                  'assets/css/style.css', 'assets/css/pretes-cbt-admin.css', 'assets/css/pretes-cbt-exam.css',
                  'assets/js/pretes-cbt-admin.js', 'assets/js/pretes-cbt.js']
         for name in files:

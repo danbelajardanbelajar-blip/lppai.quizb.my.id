@@ -141,8 +141,7 @@ $effectiveSessionId = $existingAttempt && !empty($existingAttempt['session_id'])
 $activeSession = tutorialRplCbtGetActiveSession($pdo, $effectiveSessionId);
 $isCameraRequired = ($activeSession['camera_mode'] ?? 'tidak_aktif') === 'wajib';
 
-$isVerified = ($regId > 0 && !empty($_SESSION['tutorial_rpl_cbt_verified_v2_' . $regId])
-    && time() - (int)$_SESSION['tutorial_rpl_cbt_verified_v2_' . $regId] <= 14400);
+$isVerified = ($regId > 0 && isUserExamPhotoVerificationCurrent($pdo, $userId, 'tutorial_rpl_cbt_verified_v2_' . $regId));
 
 if (!$isCameraRequired) {
     $isVerified = true;

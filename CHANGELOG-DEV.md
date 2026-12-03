@@ -1,3 +1,28 @@
+## 2026-12-03 22:53:49 +0700 — Reset foto acuan ujian dari Profil Pengguna admin
+
+**ID:** ADMIN-RESET-FOTO-ACUAN-UJIAN · **Parent Git:** a05126c3a5543f85427cd681fdf83bf10865d403.
+
+**Perubahan dan alasan:** Tombol reset pada profil mahasiswa melepaskan foto profil aktif sebagai acuan dan mencegah pasfoto Pretes lama menjadi acuan cadangan sampai foto baru lolos validasi. Pasfoto pendaftaran, berkas foto lama, dan data akademik dipertahankan. Penanda per akun membatalkan verifikasi wajah lama meski sesi mahasiswa masih terbuka.
+
+**Lokasi snapshot:** Semua waktu WIB adalah waktu simpan terakhir file. Riwayat waktu simpan per baris tidak tersedia.
+
+- `admin/profil-pengguna.php` — WIB 2026-12-03 22:50:32; baris 6–8, 29–53, 159–176; POST khusus admin dengan CSRF, konfirmasi, dan status unggah ulang.
+- `includes/user-exam-photo.php` — WIB 2026-12-03 22:48:10; baris 2–47, 58, 91, 142–143, 146–148; migrasi penanda reset, pemilihan acuan, validasi check-in, dan perlindungan unggah bersamaan.
+- `api/pretes-cbt.php` — WIB 2026-12-03 22:49:11; baris 5, 34; validasi penanda check-in pada akses Pretes berkamera.
+- `api/pretes-proctoring-check.php` — WIB 2026-12-03 22:49:11; baris 110, 164, 206; ikat hasil check-in dan pemeriksaan berkala ke penanda reset.
+- `api/tutorial-rpl-cbt.php` — WIB 2026-12-03 22:49:11; baris 5, 55; validasi penanda check-in pada CBT Tutorial Reguler dan RPL.
+- `api/tutorial-rpl-proctoring-check.php` — WIB 2026-12-03 22:49:11; baris 80, 136, 168; ikat hasil verifikasi CBT Tutorial ke penanda reset.
+- `pages/pretes-ujian.php` — WIB 2026-12-03 22:49:11; baris 143; status verifikasi Pretes memakai hasil yang masih berlaku.
+- `pages/tutorial-rpl-cbt.php` — WIB 2026-12-03 22:49:11; baris 144; status verifikasi CBT Tutorial memakai hasil yang masih berlaku.
+- `pages/tryout.php` — WIB 2026-12-03 22:49:11; baris 21, 76, 204; pemeriksaan reset saat membuka dan memulai Tryout berkamera.
+- `tests/user-exam-photo-test.py` — WIB 2026-12-03 22:53:02; baris 46, 64, 68, 77–82, 84, 103–106, 108, 163–202, 206; pengujian POST reset admin, cakupan pengguna, acuan cadangan, dan unggah ulang.
+- `tests/pretes-cbt-api-test.py` — WIB 2026-12-03 22:53:02; baris 2, 6, 19, 21–24, 35, 93–96; regresi API, fixture pengguna/jadwal, dan penolakan check-in lama.
+- `tests/pretes-cbt-xlsx-http-test.py` — WIB 2026-12-03 22:50:33; baris 27; fixture menyertakan layanan foto yang kini dipanggil API.
+- `tests/admin-user-profile-test.py` — WIB 2026-12-03 22:50:33; baris 74; fixture menyediakan token CSRF untuk formulir profil admin.
+- `tests/admin-profile-photo-zoom-test.py` — WIB 2026-12-03 22:50:33; baris 106; fixture menyediakan token CSRF untuk formulir profil admin.
+
+**Verifikasi:** Sintaks sembilan file PHP dan lima fixture Python, serta `git diff --check`, lulus. Pengujian HTTP reset foto dan unggah ulang, API CBT Pretes, serta skenario proctoring A/B lulus dengan fixture lokal. Tes HTTP memakai SQLite dan layanan verifikasi wajah tiruan; browser desktop dan basis data hosting tidak dipakai.
+
 ## 2026-12-03 21:35:45 +0700 — Pendaftaran foto acuan wajah langsung di halaman CBT Tutorial
 
 **ID:** TUTORIAL-CBT-INLINE-REF-PHOTO · **Parent Git:** 3e496553b8acec994f0adb570c2b0b1ba45e5357.

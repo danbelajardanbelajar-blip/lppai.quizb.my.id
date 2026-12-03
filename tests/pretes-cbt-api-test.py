@@ -1,7 +1,9 @@
 """Exercise the actual PHP HTTP endpoint with an isolated auth/database fixture."""
+import contextlib
 import json
 import shutil
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -14,8 +16,12 @@ with tempfile.TemporaryDirectory(prefix='lppai-cbt-api-') as temp:
     root = Path(temp)
     for folder in ['api', 'includes', 'data']:
         (root / folder).mkdir()
-    for name in ['api/pretes-cbt.php', 'includes/pretes-cbt.php', 'includes/pretes-cbt-interruption.php', 'data/pretes-cbt-bank.php']:
+    for name in ['api/pretes-cbt.php', 'includes/pretes-cbt.php', 'includes/pretes-cbt-interruption.php', 'includes/user-exam-photo.php', 'data/pretes-cbt-bank.php']:
         shutil.copy(repo / name, root / name)
+    (root / 'includes/pretes-exam-access.php').write_text(
+        "<?php function pretesExamAccess($pdo, $user) { return ['allowed'=>true, 'registration'=>['id'=>42]]; }",
+        encoding='utf-8',
+    )
     (root / 'includes/auth.php').write_text('''<?php
 $_SESSION = [];
 if (($_SERVER['HTTP_X_TEST_VERIFIED'] ?? '') === '1') $_SESSION['pretes_cbt_verified_v2_42'] = time();
@@ -26,6 +32,7 @@ function getCurrentUser() { return ['id' => 7, 'username' => 'student', 'nim' =>
 function getDBConnection() {
     $pdo = new PDO('sqlite:' . __DIR__ . '/state.sqlite', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $pdo->exec('CREATE TABLE IF NOT EXISTS pretes_registrations (id INTEGER PRIMARY KEY, user_id INTEGER)');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, foto TEXT)');
     $pdo->exec('INSERT OR IGNORE INTO pretes_registrations VALUES (42, 7), (43, 8)');
     return $pdo;
 }
@@ -83,6 +90,10 @@ function getDBConnection() {
         assert final['attempt']['submitted'] and final['attempt']['score'] in (0, 4)
         assert final['attempt']['questions'] == []
         assert request({**base, 'action': 'submit'})[1]['attempt']['score'] == final['attempt']['score']
+        with contextlib.closing(sqlite3.connect(root / 'includes/state.sqlite')) as db, db:
+            db.execute('ALTER TABLE users ADD COLUMN exam_photo_reset_token TEXT')
+            db.execute("INSERT INTO users(id, exam_photo_reset_token) VALUES (7, 'reset-fixture')")
+        assert request({**base, 'action': 'state'})[0] == 403, 'Check-in sebelum reset harus ditolak'
         print('PASS: real PHP HTTP API login, CSRF, face gate, ownership, random package, save validation, grading, and repeated submission.')
     finally:
         process.terminate()
