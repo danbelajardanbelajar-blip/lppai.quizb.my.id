@@ -497,7 +497,10 @@ include __DIR__ . '/../includes/header.php';
                             </tr>
                         </thead>
                         <tbody>
-                            <?php $no=1; foreach($students as $s): ?>
+                            <?php $no=1; foreach($students as $s):
+                                $sDetailArr = json_decode((string)($s['nilai_detail'] ?? '{}'), true);
+                                $sNotesMap = is_array($sDetailArr['_notes'] ?? null) ? $sDetailArr['_notes'] : [];
+                            ?>
                             <tr data-reg-id="<?= $s['reg_id'] ?>">
                                 <td align="center" class="dosen-cell-no" data-label="No"><?= $no++ ?></td>
                                 <td class="dosen-cell-title" data-label="Mahasiswa">
@@ -515,6 +518,15 @@ include __DIR__ . '/../includes/header.php';
                                     }
                                     $displayScore = $score === null ? '-' : number_format($score, 1);
                                     $scoreId = 'nilai-' . (int)$s['reg_id'] . '-' . $category;
+                                    $catNotes = [];
+                                    foreach ($materi_list[$category] as $mKey => $mTitle) {
+                                        $nVal = isset($sNotesMap[$mKey]) ? trim((string)$sNotesMap[$mKey]) : '';
+                                        if ($nVal !== '') {
+                                            $catNotes[] = count($materi_list[$category]) > 1
+                                                ? 'Catatan (' . $mTitle . '): ' . $nVal
+                                                : 'Catatan: ' . $nVal;
+                                        }
+                                    }
                                 ?>
                                 <td align="center" class="dosen-cell-score"
                                     data-order="<?= $score === null ? '' : $displayScore ?>" data-search="<?= $displayScore ?>">
@@ -525,6 +537,7 @@ include __DIR__ . '/../includes/header.php';
                                         <span class="dosen-score-label" aria-hidden="true"><?= sanitize($label) ?></span>
                                         <span id="<?= $scoreId ?>" data-score-col="<?= $category ?>"><?= $displayScore ?></span>
                                     </button>
+                                    <div class="dosen-cell-notes" data-note-col="<?= $category ?>"<?= empty($catNotes) ? ' hidden' : '' ?> style="margin-top:4px; text-align:left; font-size:11px; line-height:1.35; color:#78350f; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:4px 6px; max-width:170px; white-space:pre-wrap; word-break:break-word;"><?php foreach ($catNotes as $cn): ?><div><?= sanitize($cn) ?></div><?php endforeach; ?></div>
                                 </td>
                                 <?php endforeach; ?>
                                 <td align="center" class="dosen-cell-average" data-label="Rata-Rata">
@@ -583,7 +596,10 @@ include __DIR__ . '/../includes/header.php';
                                             <button type="button" class="btn btn-sm btn-outline btn-nilai-catatan" data-note-toggle="<?= $key ?>" aria-expanded="false" aria-controls="note_wrap_<?= $key ?>" onclick="toggleNilaiNote('<?= $key ?>', this)" style="padding:4px 8px; background:#f8fafc; color:#475569; border-color:#cbd5e1;" title="Tambah atau ubah catatan poin penilaian">📝 Catatan</button>
                                             <span class="nilai-save-status" role="status" data-grade-key="<?= $key ?>"></span>
                                         </div>
-                                        <div id="note_preview_<?= $key ?>" class="nilai-note-preview" hidden style="margin-top:6px; padding:6px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:4px; font-size:12.5px; color:#78350f; line-height:1.4; white-space:pre-wrap; word-break:break-word;"></div>
+                                        <div id="note_preview_<?= $key ?>" class="nilai-note-preview" hidden style="margin-top:6px; padding:6px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:4px; font-size:12.5px; color:#78350f; line-height:1.4; display:none; align-items:flex-start; justify-content:space-between; gap:8px;">
+                                            <span id="note_preview_text_<?= $key ?>" class="nilai-note-preview-text" style="flex:1; min-width:0; white-space:pre-wrap; word-break:break-word;"></span>
+                                            <button type="button" class="btn-nilai-note-clear" onclick="clearNilaiNote('<?= $key ?>')" aria-label="Hapus catatan <?= sanitize($materi) ?>" title="Hapus catatan" style="flex-shrink:0; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; border-radius:4px; width:22px; height:22px; line-height:1; font-size:14px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0;">&times;</button>
+                                        </div>
                                         <div id="note_wrap_<?= $key ?>" class="nilai-note-wrap" hidden style="margin-top:6px;">
                                             <textarea name="notes[<?= $key ?>]" id="note_<?= $key ?>" class="nilai-note-input" data-note-key="<?= $key ?>" rows="2" maxlength="500" placeholder="Tulis catatan untuk <?= sanitize($materi) ?>..." style="width:100%; padding:6px 8px; border:1px solid #cbd5e1; border-radius:4px; font-size:12.5px; resize:vertical;"></textarea>
                                         </div>
@@ -627,6 +643,7 @@ include __DIR__ . '/../includes/header.php';
         var btn = document.querySelector('.btn-nilai-catatan[data-note-toggle="' + key + '"]');
         var noteEl = document.getElementById('note_' + key);
         var previewEl = document.getElementById('note_preview_' + key);
+        var previewTextEl = document.getElementById('note_preview_text_' + key);
         if (!btn || !noteEl) return;
         var cleanText = noteEl.value.trim();
         var hasNote = cleanText !== '';
@@ -637,13 +654,24 @@ include __DIR__ . '/../includes/header.php';
         btn.style.borderColor = hasNote ? '#fcd34d' : '#cbd5e1';
         if (previewEl) {
             if (hasNote) {
-                previewEl.textContent = 'Catatan: ' + cleanText;
+                if (previewTextEl) previewTextEl.textContent = 'Catatan: ' + cleanText;
                 previewEl.hidden = false;
+                previewEl.style.display = 'flex';
             } else {
-                previewEl.textContent = '';
+                if (previewTextEl) previewTextEl.textContent = '';
                 previewEl.hidden = true;
+                previewEl.style.display = 'none';
             }
         }
+    }
+
+    function clearNilaiNote(key) {
+        var noteEl = document.getElementById('note_' + key);
+        if (!noteEl) return;
+        noteEl.value = '';
+        updateNilaiNoteButtonState(key);
+        trackNilaiChange(noteEl);
+        autoSaveNilaiNow();
     }
 
     function toggleNilaiNote(key, button) {
@@ -774,6 +802,32 @@ include __DIR__ . '/../includes/header.php';
         }, 550);
     }
 
+    var nilaiMateriMap = <?= json_encode($materi_list, JSON_UNESCAPED_UNICODE) ?>;
+
+    function updateRowCategoryNotes(row, detail) {
+        if (!row) return;
+        var notesObj = (detail && detail._notes && typeof detail._notes === 'object') ? detail._notes : {};
+        Object.keys(nilaiMateriMap).forEach(function(cat) {
+            var noteBox = row.querySelector('.dosen-cell-notes[data-note-col="' + cat + '"]');
+            if (!noteBox) return;
+            noteBox.innerHTML = '';
+            var items = nilaiMateriMap[cat] || {};
+            var itemKeys = Object.keys(items);
+            var hasAny = false;
+            itemKeys.forEach(function(k) {
+                var val = typeof notesObj[k] === 'string' ? notesObj[k].trim() : '';
+                if (!val) return;
+                hasAny = true;
+                var line = document.createElement('div');
+                line.textContent = itemKeys.length > 1
+                    ? 'Catatan (' + items[k] + '): ' + val
+                    : 'Catatan: ' + val;
+                noteBox.appendChild(line);
+            });
+            noteBox.hidden = !hasAny;
+        });
+    }
+
     function autoSaveNilaiNow() {
         var form = document.getElementById('formNilaiRinci');
         if (!form || !nilaiDirty) return nilaiActiveSavePromise || Promise.resolve(true);
@@ -834,6 +888,9 @@ include __DIR__ . '/../includes/header.php';
                     var btn = row.querySelector('.btn-input-nilai');
                     if (btn && data.detail !== undefined) {
                         btn.setAttribute('data-nilai-detail', JSON.stringify(data.detail));
+                    }
+                    if (data.detail !== undefined) {
+                        updateRowCategoryNotes(row, data.detail);
                     }
                     var table = row.closest('table');
                     if (window.jQuery && jQuery.fn.DataTable && jQuery.fn.DataTable.isDataTable(table)) {

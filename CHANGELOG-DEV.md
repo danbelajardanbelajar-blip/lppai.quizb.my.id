@@ -1,3 +1,18 @@
+## 2026-12-03 14.42.15 +0700 — Tampilkan catatan di tabel nilai dosen & tombol silang hapus catatan
+
+**ID:** DOSEN-NILAI-CATATAN-TABLE-AND-CLEAR · **Parent Git:** 3f2a3700bf8a0ca62253966c8ae5964e2395a90b.
+
+**Perubahan/alasan:** (1) Menambahkan tombol silang (`×`, `.btn-nilai-note-clear`) di sebelah kanan teks pratinjau `"Catatan: ..."` pada `dosen/detail-kelas.php` yang memanggil `clearNilaiNote(key)` untuk mengosongkan catatan dan langsung menyimpannya via auto-save; (2) menampilkan catatan per kategori langsung di sel tabel nilai (`.dosen-cell-notes`) pada render awal PHP maupun diperbarui secara langsung setelah auto-save via `updateRowCategoryNotes()` tanpa reload halaman. Memperbarui `tests/dosen-nilai-catatan-test.php` untuk memeriksa tombol silang dan tampilan catatan di tabel.
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- dosen/detail-kelas.php | baris 500–544 (render `.dosen-cell-notes` di sel tabel per kategori), 599–602 (tombol silang `.btn-nilai-note-clear` di kanan pratinjau), 642–677 (`updateNilaiNoteButtonState()` & `clearNilaiNote()`), 805–831 (`updateRowCategoryNotes()`), 862–865 (panggil `updateRowCategoryNotes()` saat auto-save berhasil) | simpan terakhir WIB 2026-12-03 14.41.50
+- tests/dosen-nilai-catatan-test.php | baris 25–26 (asersi `.btn-nilai-note-clear`, `clearNilaiNote()`, `.dosen-cell-notes`, `updateRowCategoryNotes()`) | simpan terakhir WIB 2026-12-03 14.41.11
+
+**Verifikasi:** `git diff --check -- dosen/detail-kelas.php tests/dosen-nilai-catatan-test.php` lulus tanpa error whitespace/konflik. Verifikasi `php -l` dan eksekusi unit test PHP dijalankan di VPS setelah pull.
+
+**Batas:** Pengujian klik tombol silang dan auto-save catatan ke database produksi tidak dijalankan secara otomatis pada data mahasiswa produksi.
+
 ## 2026-12-03 14.37.30 +0700 — Perbaikan menyeluruh audit UI/UX, aksesibilitas, & keamanan rekap-nilai.php
 
 **ID:** REKAP-NILAI-AUDIT-FIXES · **Parent Git:** ec7c308fb08c405a35fa2e962208af1e016720e2.

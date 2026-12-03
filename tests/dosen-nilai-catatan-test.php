@@ -22,6 +22,8 @@ $check(str_contains($src, "\$detail['_notes'] = \$notes;"), 'Backend save_nilai_
 $check(str_contains($src, "detail._notes"), 'JS openNilaiModal harus memuat detail._notes.');
 $check(str_contains($src, 'nilai-note-preview'), 'Elemen pratinjau catatan (.nilai-note-preview) harus ada di baris penilaian.');
 $check(str_contains($src, "'Catatan: ' +"), 'Pratinjau catatan harus diawali teks "Catatan: ".');
+$check(str_contains($src, 'btn-nilai-note-clear') && str_contains($src, 'clearNilaiNote('), 'Tombol silang hapus catatan (.btn-nilai-note-clear) dan clearNilaiNote() harus ada.');
+$check(str_contains($src, 'dosen-cell-notes') && str_contains($src, 'updateRowCategoryNotes('), 'Tabel nilai harus menampilkan catatan per kategori (.dosen-cell-notes) dan memperbaruinya via updateRowCategoryNotes().');
 
 // Verifikasi calcMateriAvg mengabaikan _notes
 $calcMatch = preg_match('/function calcMateriAvg\(array \$detail, array \$keys\): \?float \{.*?\n\}/s', $src, $m);
