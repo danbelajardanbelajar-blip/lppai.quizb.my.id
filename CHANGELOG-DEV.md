@@ -1,3 +1,22 @@
+## 2026-12-03 16:50:10 +0700 — Pembatasan visibilitas menu & halaman Pendaftaran Tutorial serta Pengambilan Sertifikat
+
+**ID:** TUTORIAL-PENDAFTARAN-AND-SERTIFIKAT-VISIBILITY · **Parent Git:** 660e6bcac3c3ee1db350c9cdad3522f1b07a45f6.
+
+**Perubahan/alasan:** Menyembunyikan menu **Pendaftaran Tutorial** (`/tutorial-pendaftaran.php`) dan **Scan Pengambilan Sertifikat** (`/ambil-sertifikat.php`) di sidebar mahasiswa (`includes/sidebar.php`) serta menambahkan guard akses di masing-masing halaman (`pages/tutorial-pendaftaran.php` dan `pages/ambil-sertifikat.php`):
+- **Pendaftaran Tutorial** hanya tampil & dapat diakses ketika masa pendaftaran aktif (`master_gelombang.status = 'aktif'` yang belum di-plotting melalui `tutorialRegistrationPeriodOpen()`) dan mahasiswa belum terdaftar tutorial aktif (`!studentHasActiveTutorialRegistration()`).
+- **Scan Pengambilan Sertifikat** hanya tampil & dapat diakses setelah pengumuman kelulusan ditetapkan (`studentCanAccessCertificateScan()`: status `lulus` pada Tutorial Reguler, Pretes, atau Tutorial RPL).
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- includes/tutorial-membership.php | baris 115–160 (`tutorialRegistrationPeriodOpen()` & `studentCanAccessCertificateScan()`) | simpan terakhir WIB 2026-12-03 16:49:29
+- includes/sidebar.php | baris 500–506 & 568–592 (`$showTutorialPendaftaranMenu` & `$showTutorialCertificateMenu`) | simpan terakhir WIB 2026-12-03 16:49:33
+- pages/tutorial-pendaftaran.php | baris 17–55 (guard masa pendaftaran tidak aktif / sudah terdaftar aktif) | simpan terakhir WIB 2026-12-03 16:49:46
+- pages/ambil-sertifikat.php | baris 17–56 (guard akses sebelum pengumuman kelulusan) | simpan terakhir WIB 2026-12-03 16:49:48
+
+**Verifikasi:** `git diff --check` lulus; `php -l` dijalankan di VPS setelah pull.
+
+**Batas:** Verifikasi visual langsung di browser sebagai mahasiswa sebelum/sesudah pendaftaran dan sebelum/sesudah kelulusan belum dijalankan.
+
 ## 2026-12-03 16:44:00 +0700 — Perbaikan sisa label RPL di Review CBT & Peringatan Pengawas AI
 
 **ID:** TUTORIAL-REGULER-CBT-LABEL-CLEANUP · **Parent Git:** 53ac05d2d5d4edb94d607eb69031928ff663e43d.

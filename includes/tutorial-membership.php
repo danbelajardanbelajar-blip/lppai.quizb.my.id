@@ -111,3 +111,51 @@ if (!function_exists('studentHasTutorialRegistration')) {
     }
 }
 
+if (!function_exists('tutorialRegistrationPeriodOpen')) {
+    /**
+     * Mengembalikan true jika ada gelombang pendaftaran tutorial aktif yang belum di-plotting.
+     */
+    function tutorialRegistrationPeriodOpen(PDO $pdo): bool {
+        try {
+            $activeGel = $pdo->query("SELECT * FROM master_gelombang WHERE status = 'aktif' ORDER BY created_at DESC, id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+            if (!$activeGel) {
+                return false;
+            }
+            require_once __DIR__ . '/tutorial-registration.php';
+            return !tutorialRegistrationHasPlotting($pdo, $activeGel);
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+}
+
+if (!function_exists('studentCanAccessCertificateScan')) {
+    /**
+     * Halaman pengambilan sertifikat hanya tersedia setelah mahasiswa dinyatakan lulus
+     * (pengumuman kelulusan Tutorial Reguler, RPL, atau Pretes).
+     */
+    function studentCanAccessCertificateScan(PDO $pdo, ?array $user): bool {
+        if (!$user || ($user['role'] ?? '') !== 'mahasiswa' || (int)($user['id'] ?? 0) < 1) {
+            return false;
+        }
+        $userId = (int)$user['id'];
+        try {
+            $stTut = $pdo->prepare("SELECT 1 FROM tutorial_registrations WHERE user_id = ? AND LOWER(TRIM(COALESCE(status, ''))) = 'lulus' LIMIT 1");
+            $stTut->execute([$userId]);
+            if ($stTut->fetchColumn()) {
+                return true;
+            }
+        } catch (Throwable $e) {
+            // Abaikan jika tabel belum tersedia
+        }
+
+        if (function_exists('isUserLulusPretes') && isUserLulusPretes($pdo, $userId)) {
+            return true;
+        }
+        if (function_exists('tutorialRplIsUserLulus') && tutorialRplIsUserLulus($pdo, $userId)) {
+            return true;
+        }
+        return false;
+    }
+}
+

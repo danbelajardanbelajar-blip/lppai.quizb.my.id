@@ -15,9 +15,41 @@ if (isAdmin()) {
 $user = getCurrentUser();
 $pdo = getDBConnection();
 require_once __DIR__ . '/../includes/tutorial-registration.php';
+require_once __DIR__ . '/../includes/tutorial-membership.php';
 $active_gel = $pdo->query("SELECT * FROM master_gelombang WHERE status = 'aktif' ORDER BY created_at DESC, id DESC LIMIT 1")->fetch();
 if ($active_gel && tutorialRegistrationHasPlotting($pdo, $active_gel)) {
     require __DIR__ . '/../includes/tutorial-registration-closed.php';
+    exit;
+}
+
+if (!$active_gel || studentHasActiveTutorialRegistration($pdo, $user)) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        http_response_code(403);
+    }
+    header('Cache-Control: private, no-store');
+    $alreadyRegistered = studentHasActiveTutorialRegistration($pdo, $user);
+    include __DIR__ . '/../includes/header.php';
+    ?>
+    <h2 class="page-title"><?= PAGE_TITLE ?></h2>
+    <section class="card" id="tutorial-registration-unavailable" style="border-top:4px solid <?= $alreadyRegistered ? '#16a34a' : '#d97706' ?>;">
+        <div class="card-body" style="text-align:center;padding:32px 24px;">
+            <div style="font-size:36px;margin-bottom:12px;" aria-hidden="true"><?= $alreadyRegistered ? '✅' : '🔒' ?></div>
+            <h3 style="color:<?= $alreadyRegistered ? '#166534' : '#92400e' ?>;margin:0 0 12px;">
+                <?= $alreadyRegistered ? 'Anda Sudah Terdaftar Tutorial' : 'Masa Pendaftaran Tutorial Belum Aktif' ?>
+            </h3>
+            <p style="margin:0 0 24px;line-height:1.7;color:#475569;">
+                <?= $alreadyRegistered
+                    ? 'Anda sudah tercatat sebagai peserta tutorial aktif pada periode ini sehingga tidak perlu melakukan pendaftaran ulang.'
+                    : 'Halaman pendaftaran tutorial hanya tersedia saat masa pendaftaran gelombang aktif dibuka oleh admin LPPAI.' ?>
+            </p>
+            <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:12px;">
+                <a href="<?= BASE_URL ?>/tutorial-info.php" class="btn btn-primary" style="width:auto;">Lihat Info Tutorial</a>
+                <a href="<?= BASE_URL ?>/dashboard.php" class="btn btn-secondary" style="width:auto;">Kembali ke Dashboard</a>
+            </div>
+        </div>
+    </section>
+    <?php
+    include __DIR__ . '/../includes/footer.php';
     exit;
 }
 

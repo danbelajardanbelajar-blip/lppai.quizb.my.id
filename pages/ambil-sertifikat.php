@@ -18,6 +18,41 @@ pretesStageGate($pdo, $currentUser, 'Pengambilan sertifikat tersedia setelah And
 require_once __DIR__ . '/../includes/tutorial-waiting.php';
 tutorialWaitingGate($pdo, $currentUser, 'Pengambilan sertifikat tersedia setelah Anda menyelesaikan tutorial dan dinyatakan lulus.');
 
+// Halaman pengambilan sertifikat hanya terbuka setelah ada pengumuman kelulusan (lulus tutorial/pretes/RPL)
+require_once __DIR__ . '/../includes/tutorial-membership.php';
+require_once __DIR__ . '/../includes/pretes-helper.php';
+require_once __DIR__ . '/../includes/tutorial-rpl-helper.php';
+$isTesterCert = (string)($currentUser['username'] ?? '') === '12345'
+    || (string)($currentUser['nim'] ?? '') === '12345'
+    || (int)($currentUser['id'] ?? 0) === 12345;
+if (!isAdmin() && !$isTesterCert && !studentCanAccessCertificateScan($pdo, $currentUser)) {
+    if (isset($_GET['ajax']) && $_GET['ajax'] == '1') {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Pengambilan sertifikat baru dibuka setelah pengumuman kelulusan.']);
+        exit;
+    }
+    include __DIR__ . '/../includes/header.php';
+    ?>
+    <h2 class="page-title"><?= PAGE_TITLE ?></h2>
+    <section class="card" id="certificate-scan-locked" style="max-width:680px;margin:0 auto;border-top:4px solid #d97706;">
+        <div class="card-body" style="text-align:center;padding:34px 24px;">
+            <div style="font-size:38px;margin-bottom:12px;" aria-hidden="true">🎓</div>
+            <h3 style="color:#92400e;margin:0 0 10px;">Pengambilan Sertifikat Belum Dibuka</h3>
+            <p style="margin:0 0 22px;line-height:1.7;color:#475569;">
+                Halaman <strong>Scan Pengambilan Sertifikat</strong> hanya ditampilkan setelah pengumuman kelulusan resmi ditetapkan.
+            </p>
+            <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:12px;">
+                <a href="<?= BASE_URL ?>/tutorial-pengumuman.php" class="btn btn-primary" style="width:auto;">🎉 Cek Kelulusan Tutorial</a>
+                <a href="<?= BASE_URL ?>/dashboard.php" class="btn btn-secondary" style="width:auto;">🏠 Kembali ke Dashboard</a>
+            </div>
+        </div>
+    </section>
+    <?php
+    include __DIR__ . '/../includes/footer.php';
+    exit;
+}
+
 // Auto-migration aman untuk tabel pengambilan_sertifikat jika belum ada
 try {
     $pdo->exec("

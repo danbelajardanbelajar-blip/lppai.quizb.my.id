@@ -497,6 +497,12 @@ if (!function_exists('isNavGroupActive')) {
                 ? isUserLulusPretes($db, (int)($currentUser['id'] ?? 0))
                 : false;
             $showTutorialMenus = !$isRplStudent && !$isMahasiswaPretesAktif && ($hasTutorialReg || ($hasPretesReg && !$isLulusPretes));
+            $showTutorialPendaftaranMenu = $showTutorialMenus && !$hasActiveTutorialReg && $db
+                && function_exists('tutorialRegistrationPeriodOpen')
+                && tutorialRegistrationPeriodOpen($db);
+            $showTutorialCertificateMenu = $showTutorialMenus && $db
+                && function_exists('studentCanAccessCertificateScan')
+                && studentCanAccessCertificateScan($db, $currentUser ?? null);
             // Sudah lulus pretes: tidak perlu mendaftar pretes lagi
             if ($isLulusPretes) $showDaftarPretesMenu = false;
             // Menu sertifikat bagi yang lulus pretes (bila menu tutorial yang memuatnya tidak tampil).
@@ -559,10 +565,12 @@ if (!function_exists('isNavGroupActive')) {
             <?php endif; ?>
             <?php if ($showTutorialMenus): ?>
             <div class="menu-label">Tutorial</div>
+            <?php if ($showTutorialPendaftaranMenu): ?>
             <a href="<?= BASE_URL ?>/tutorial-pendaftaran.php" class="page-nav <?= menuActive('tutorial-pendaftaran.php') ?>">
                 <span class="icon">📝</span>
                 <span class="nav-text">Pendaftaran Tutorial</span>
             </a>
+            <?php endif; ?>
             <a href="<?= BASE_URL ?>/tutorial-info.php" class="page-nav <?= menuActive('tutorial-info.php') ?>">
                 <span class="icon">📘</span>
                 <span class="nav-text">Info Tutorial</span>
@@ -575,10 +583,12 @@ if (!function_exists('isNavGroupActive')) {
                 <span class="icon">🎉</span>
                 <span class="nav-text">Kelulusan Tutorial</span>
             </a>
+            <?php if ($showTutorialCertificateMenu): ?>
             <a href="<?= BASE_URL ?>/ambil-sertifikat.php" class="page-nav <?= menuActive('ambil-sertifikat.php') ?>">
                 <span class="icon">📷</span>
                 <span class="nav-text">Scan Pengambilan Sertifikat</span>
             </a>
+            <?php endif; ?>
             <?php endif; ?>
 
             <?php if ($hasAnyAbsensiItem && !$isMahasiswaPretesAktif): ?>
