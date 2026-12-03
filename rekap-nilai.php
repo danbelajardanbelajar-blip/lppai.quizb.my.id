@@ -81,45 +81,93 @@ if ($current_gel) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'edit_nilai') {
+    header('Content-Type: application/json; charset=UTF-8');
     if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
-        die("Invalid CSRF token.");
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Sesi tidak valid. Silakan muat ulang halaman.']);
+        exit;
     }
-    
-    $reg_id = $_POST['reg_id'] ?? '';
-    $thaharah = $_POST['nilai_thaharah'] !== '' ? (float)$_POST['nilai_thaharah'] : null;
-    $shalat = $_POST['nilai_shalat'] !== '' ? (float)$_POST['nilai_shalat'] : null;
-    $srt_pdk = $_POST['nilai_surat_pendek'] !== '' ? (float)$_POST['nilai_surat_pendek'] : null;
-    $amaliyah = $_POST['nilai_amaliyah'] !== '' ? (float)$_POST['nilai_amaliyah'] : null;
-    $jenazah = $_POST['nilai_jenazah'] !== '' ? (float)$_POST['nilai_jenazah'] : null;
-    $ut = $_POST['nilai_ujian_tulis'] !== '' ? (float)$_POST['nilai_ujian_tulis'] : null;
-    
-    if ($reg_id && ($isAdmin || $isDosen)) {
-        $can_edit = true;
-        if ($isDosen) {
-            $check_stmt = $pdo->prepare("
-                SELECT tc.dosen_pengampu 
-                FROM tutorial_registrations tr
-                JOIN tutorial_classes tc ON tr.tutorial_class_id = tc.id
-                WHERE tr.id = ?
-            ");
-            $check_stmt->execute([$reg_id]);
-            $res = $check_stmt->fetch();
-            if (!$res || $res['dosen_pengampu'] !== $user['nama_lengkap']) {
-                $can_edit = false;
-            }
-        }
-        
-        if ($can_edit) {
-            $upd = $pdo->prepare("
-                UPDATE tutorial_registrations 
-                SET nilai_thaharah = ?, nilai_shalat = ?, nilai_surat_pendek = ?, 
-                    nilai_amaliyah = ?, nilai_jenazah = ?, nilai_ujian_tulis = ?
-                WHERE id = ?
-            ");
-            $upd->execute([$thaharah, $shalat, $srt_pdk, $amaliyah, $jenazah, $ut, $reg_id]);
-        }
+
+    if (!$isAdmin && !$isDosen) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Anda tidak memiliki akses untuk mengubah nilai.']);
+        exit;
     }
-    exit('success');
+
+    $reg_id = filter_var($_POST['reg_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if (!$reg_id) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'ID pendaftaran mahasiswa tidak valid.']);
+        exit;
+    }
+
+    $scoreFields = ['nilai_thaharah', 'nilai_shalat', 'nilai_surat_pendek', 'nilai_amaliyah', 'nilai_jenazah', 'nilai_ujian_tulis'];
+    $scores = [];
+    foreach ($scoreFields as $field) {
+        $raw = isset($_POST[$field]) ? trim((string)$_POST[$field]) : '';
+        if ($raw === '') {
+            $scores[$field] = null;
+            continue;
+        }
+        if (!is_numeric($raw)) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Nilai harus berupa angka yang valid (0–100).']);
+            exit;
+        }
+        $num = (float)$raw;
+        if ($num < 0 || $num > 100) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Rentang nilai harus antara 0 hingga 100.']);
+            exit;
+        }
+        $scores[$field] = round($num, 2);
+    }
+
+    $check_stmt = $pdo->prepare("
+        SELECT tr.id, tc.dosen_pengampu
+        FROM tutorial_registrations tr
+        JOIN tutorial_classes tc ON tr.tutorial_class_id = tc.id
+        WHERE tr.id = ?
+    ");
+    $check_stmt->execute([$reg_id]);
+    $res = $check_stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$res) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'message' => 'Data pendaftaran mahasiswa tidak ditemukan.']);
+        exit;
+    }
+    if ($isDosen && strcasecmp(trim((string)$res['dosen_pengampu']), trim((string)($user['nama_lengkap'] ?? ''))) !== 0) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Anda tidak berwenang mengubah nilai mahasiswa di kelas lain.']);
+        exit;
+    }
+
+    $upd = $pdo->prepare("
+        UPDATE tutorial_registrations
+        SET nilai_thaharah = ?, nilai_shalat = ?, nilai_surat_pendek = ?,
+            nilai_amaliyah = ?, nilai_jenazah = ?, nilai_ujian_tulis = ?
+        WHERE id = ?
+    ");
+    $upd->execute([
+        $scores['nilai_thaharah'],
+        $scores['nilai_shalat'],
+        $scores['nilai_surat_pendek'],
+        $scores['nilai_amaliyah'],
+        $scores['nilai_jenazah'],
+        $scores['nilai_ujian_tulis'],
+        $reg_id
+    ]);
+
+    $filled = array_values(array_filter($scores, static fn($v) => $v !== null));
+    $avg = count($filled) > 0 ? round(array_sum($filled) / count($filled), 2) : null;
+    echo json_encode([
+        'success' => true,
+        'message' => 'Nilai mahasiswa berhasil diperbarui.',
+        'reg_id' => (int)$reg_id,
+        'scores' => $scores,
+        'average' => $avg,
+    ]);
+    exit;
 }
 
 if ($isAdmin || $isDosen) {
@@ -713,7 +761,9 @@ include __DIR__ . '/includes/header.php';
 }
 .rn-select {
     width: 100%;
-    padding: 10px 14px;
+    height: 44px;
+    min-height: 44px;
+    padding: 8px 14px;
     border: 1.5px solid #cbd5e1;
     border-radius: 10px;
     font-size: 13.5px;
@@ -721,6 +771,7 @@ include __DIR__ . '/includes/header.php';
     background-color: #f8fafc;
     transition: all 0.2s;
     font-weight: 500;
+    text-overflow: ellipsis;
 }
 .rn-select:focus {
     outline: none;
@@ -738,6 +789,7 @@ include __DIR__ . '/includes/header.php';
     align-items: center;
     justify-content: center;
     gap: 8px;
+    min-height: 44px;
     padding: 10px 18px;
     border-radius: 10px;
     font-size: 13.5px;
@@ -818,6 +870,10 @@ include __DIR__ . '/includes/header.php';
 /* Custom Data Table Styling */
 .rn-table-responsive {
     width: 100%;
+    overflow-x: visible;
+}
+.rn-table-scroll {
+    width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
 }
@@ -825,23 +881,23 @@ include __DIR__ . '/includes/header.php';
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: 13.5px;
+    font-size: 12.5px;
 }
 .rn-table thead th {
     background: #f8fafc;
     color: #475569;
     font-weight: 800;
-    font-size: 11.5px;
+    font-size: 11px;
     text-transform: uppercase;
-    letter-spacing: .05em;
-    padding: 12px 14px;
+    letter-spacing: .04em;
+    padding: 10px 8px;
     border-bottom: 1.5px solid #e2e8f0;
     white-space: nowrap;
     text-align: left;
 }
 .rn-table thead th.text-center { text-align: center; }
 .rn-table tbody td {
-    padding: 12px 14px;
+    padding: 10px 8px;
     border-bottom: 1px solid #f1f5f9;
     vertical-align: middle;
     color: #334155;
@@ -1298,13 +1354,43 @@ include __DIR__ . '/includes/header.php';
 .rn-modal-close {
     background: transparent;
     border: none;
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
     font-size: 24px;
     line-height: 1;
     color: #94a3b8;
     cursor: pointer;
-    transition: color 0.15s;
+    transition: color 0.15s, background-color 0.15s;
 }
-.rn-modal-close:hover { color: #0f172a; }
+.rn-modal-close:hover { color: #0f172a; background: #e2e8f0; }
+.rn-modal-feedback {
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 14px;
+    background: #fef2f2;
+    color: #991b1b;
+    border: 1px solid #fecaca;
+}
+.rn-toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 100000;
+    background: #064e3b;
+    color: #ffffff;
+    padding: 12px 20px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    font-weight: 700;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+}
 .rn-modal-body {
     padding: 24px;
 }
@@ -1397,6 +1483,9 @@ include __DIR__ . '/includes/header.php';
 }
 
 @media (max-width: 768px) {
+    .rn-wrap {
+        padding-bottom: 84px;
+    }
     .rn-hero {
         padding: 20px;
         flex-direction: column;
@@ -1469,6 +1558,15 @@ include __DIR__ . '/includes/header.php';
     .rn-modal-fields-grid {
         grid-template-columns: 1fr;
     }
+    .rn-chip {
+        min-height: 38px;
+        min-width: 44px;
+        padding: 8px 10px;
+        font-size: 13px;
+    }
+    .rn-btn-edit {
+        min-height: 44px;
+    }
 }
 
 @media (max-width: 480px) {
@@ -1517,10 +1615,11 @@ include __DIR__ . '/includes/header.php';
         </div>
         <div class="rn-hero-side">
             <?php if ($current_gel): ?>
+                <?php $isPeriodAktif = (($current_gel['status'] ?? '') === 'aktif'); ?>
                 <div class="rn-period-badge">
-                    <span class="rn-period-dot"></span>
+                    <span class="rn-period-dot" style="<?= $isPeriodAktif ? '' : 'background:#f59e0b; box-shadow:none;' ?>"></span>
                     <div class="rn-period-info">
-                        <div class="rn-period-lbl">Periode Aktif:</div>
+                        <div class="rn-period-lbl" style="<?= $isPeriodAktif ? '' : 'color:#b45309;' ?>"><?= $isPeriodAktif ? 'Periode Aktif:' : 'Periode Terpilih (Arsip):' ?></div>
                         <div class="rn-period-val">
                             <?= sanitize($current_gel['tahun_ajaran']) ?> &bull; <?= sanitize($current_gel['semester']) ?> &bull; <?= sanitize($gelLabels[$current_gel['gelombang']] ?? $current_gel['gelombang']) ?>
                         </div>
@@ -1577,11 +1676,11 @@ include __DIR__ . '/includes/header.php';
             <form method="GET" class="rn-filter-form">
                 <!-- Filter Periode Tutorial -->
                 <div class="rn-filter-group">
-                    <label>
+                    <label for="filter_periode">
                         <span>📅</span>
                         <span>Periode / Gelombang Tutorial</span>
                     </label>
-                    <select name="periode" class="rn-select" onchange="this.form.submit()">
+                    <select name="periode" id="filter_periode" class="rn-select" onchange="this.form.submit()">
                         <option value="active" <?= $selected_gel_id === 'active' ? 'selected' : '' ?>>
                             🌟 Periode Aktif <?= $active_gel ? '(' . sanitize($active_gel['tahun_ajaran']) . ' - ' . sanitize($active_gel['semester']) . ' - ' . sanitize($gelLabels[$active_gel['gelombang']] ?? $active_gel['gelombang']) . ')' : '' ?>
                         </option>
@@ -1600,11 +1699,11 @@ include __DIR__ . '/includes/header.php';
 
                 <!-- Filter Kelas -->
                 <div class="rn-filter-group">
-                    <label>
+                    <label for="filter_class_name">
                         <span>👥</span>
                         <span>Filter Rombongan Belajar (Kelas)</span>
                     </label>
-                    <select name="class_name" class="rn-select" onchange="this.form.submit()">
+                    <select name="class_name" id="filter_class_name" class="rn-select" onchange="this.form.submit()">
                         <option value="">-- Tampilkan Semua Kelas --</option>
                         <?php foreach($unique_classes as $c): ?>
                             <option value="<?= sanitize($c['nama_kelas']) ?>" <?= $filter_class == $c['nama_kelas'] ? 'selected' : '' ?>>
@@ -1634,9 +1733,10 @@ include __DIR__ . '/includes/header.php';
                 </div>
                 <div>
                     <?php if ($current_gel): ?>
-                        <span class="rn-badge-active-period">
-                            <span class="dot"></span>
-                            <span>Periode Aktif: <?= sanitize($current_gel['tahun_ajaran']) ?> (<?= sanitize($current_gel['semester']) ?> - <?= sanitize($gelLabels[$current_gel['gelombang']] ?? $current_gel['gelombang']) ?>)</span>
+                        <?php $isPeriodAktif = (($current_gel['status'] ?? '') === 'aktif'); ?>
+                        <span class="rn-badge-active-period" style="<?= $isPeriodAktif ? '' : 'background:#fffbeb; color:#b45309; border-color:#fde68a;' ?>">
+                            <span class="dot" style="<?= $isPeriodAktif ? '' : 'background:#f59e0b;' ?>"></span>
+                            <span><?= $isPeriodAktif ? 'Periode Aktif:' : 'Periode Terpilih (Arsip):' ?> <?= sanitize($current_gel['tahun_ajaran']) ?> (<?= sanitize($current_gel['semester']) ?> - <?= sanitize($gelLabels[$current_gel['gelombang']] ?? $current_gel['gelombang']) ?>)</span>
                         </span>
                     <?php else: ?>
                         <span class="badge" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; font-size:12px;">Semua Periode (Historis)</span>
@@ -1654,6 +1754,7 @@ include __DIR__ . '/includes/header.php';
 
                 <!-- A. Desktop Data Table View -->
                 <div class="rn-table-responsive rn-desktop-table">
+                    <div class="rn-table-scroll">
                     <table class="rn-table datatable">
                         <thead>
                             <tr>
@@ -1684,7 +1785,7 @@ include __DIR__ . '/includes/header.php';
                                 $sAvg = $sCount > 0 ? round($sSum / $sCount, 2) : null;
                                 $sMeta = getTutorialScoreMeta($sAvg);
                             ?>
-                            <tr>
+                            <tr data-rn-reg-id="<?= (int)$s['id'] ?>">
                                 <td class="text-center" style="font-weight:700; color:#94a3b8;"><?= $no++ ?></td>
                                 <td>
                                     <div style="font-weight:700; color:#0f172a;"><?= sanitize($s['nama_kelas']) ?></div>
@@ -1707,21 +1808,30 @@ include __DIR__ . '/includes/header.php';
                                     $cMeta = getTutorialScoreMeta($val);
                                 ?>
                                     <td class="text-center">
-                                        <span class="rn-score-badge tier-<?= $cMeta['tier'] ?>">
+                                        <span class="rn-score-badge tier-<?= $cMeta['tier'] ?>" data-rn-col="<?= $k ?>">
                                             <?= $val !== null && $val !== '' ? number_format((float)$val, 1) : '-' ?>
                                         </span>
                                     </td>
                                 <?php endforeach; ?>
                                 <td class="text-center">
-                                    <span class="rn-final-badge tier-<?= $sMeta['tier'] ?>">
-                                        <span><?= $sAvg !== null ? number_format($sAvg, 2) : '-' ?></span>
-                                        <?php if ($sMeta['grade'] !== '-'): ?>
-                                            <span style="font-size:11px; opacity:0.85;">(<?= $sMeta['grade'] ?>)</span>
-                                        <?php endif; ?>
+                                    <span class="rn-final-badge tier-<?= $sMeta['tier'] ?>" data-rn-col="avg">
+                                        <span data-rn-avg-val><?= $sAvg !== null ? number_format($sAvg, 2) : '-' ?></span>
+                                        <span data-rn-avg-grade style="font-size:11px; opacity:0.85;"><?= $sMeta['grade'] !== '-' ? '(' . $sMeta['grade'] . ')' : '' ?></span>
                                     </span>
                                 </td>
                                 <td class="text-center">
-                                    <button type="button" class="rn-btn-edit" onclick="openEditNilaiModal(<?= (int)$s['id'] ?>, '<?= sanitize(addslashes($s['nama_lengkap'])) ?>', '<?= sanitize($s['nim']) ?>', '<?= sanitize($s['nama_kelas']) ?>', '<?= $s['nilai_thaharah'] ?? '' ?>', '<?= $s['nilai_shalat'] ?? '' ?>', '<?= $s['nilai_surat_pendek'] ?? '' ?>', '<?= $s['nilai_amaliyah'] ?? '' ?>', '<?= $s['nilai_jenazah'] ?? '' ?>', '<?= $s['nilai_ujian_tulis'] ?? '' ?>')">
+                                    <button type="button" class="rn-btn-edit"
+                                        data-reg-id="<?= (int)$s['id'] ?>"
+                                        data-nama="<?= sanitize($s['nama_lengkap']) ?>"
+                                        data-nim="<?= sanitize($s['nim']) ?>"
+                                        data-kelas="<?= sanitize($s['nama_kelas']) ?>"
+                                        data-nilai-thaharah="<?= sanitize((string)($s['nilai_thaharah'] ?? '')) ?>"
+                                        data-nilai-shalat="<?= sanitize((string)($s['nilai_shalat'] ?? '')) ?>"
+                                        data-nilai-surat_pendek="<?= sanitize((string)($s['nilai_surat_pendek'] ?? '')) ?>"
+                                        data-nilai-amaliyah="<?= sanitize((string)($s['nilai_amaliyah'] ?? '')) ?>"
+                                        data-nilai-jenazah="<?= sanitize((string)($s['nilai_jenazah'] ?? '')) ?>"
+                                        data-nilai-ujian_tulis="<?= sanitize((string)($s['nilai_ujian_tulis'] ?? '')) ?>"
+                                        onclick="openEditNilaiModalFromBtn(this)">
                                         <span>✏️</span>
                                         <span>Edit</span>
                                     </button>
@@ -1730,6 +1840,7 @@ include __DIR__ . '/includes/header.php';
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                    </div>
                 </div>
 
                 <!-- B. Mobile Cards View (<= 768px) -->
@@ -1745,7 +1856,7 @@ include __DIR__ . '/includes/header.php';
                         $sAvg = $sCount > 0 ? round($sSum / $sCount, 2) : null;
                         $sMeta = getTutorialScoreMeta($sAvg);
                     ?>
-                    <div class="rn-m-card">
+                    <div class="rn-m-card" data-rn-reg-id="<?= (int)$s['id'] ?>">
                         <div class="rn-m-head">
                             <div class="rn-m-student">
                                 <div class="rn-m-name"><?= sanitize($s['nama_lengkap']) ?></div>
@@ -1757,11 +1868,9 @@ include __DIR__ . '/includes/header.php';
                                     <?= renderJenisProgramBadge($s['jenis_program'] ?? 'Reguler', true) ?>
                                 </div>
                             </div>
-                            <span class="rn-final-badge tier-<?= $sMeta['tier'] ?>">
-                                <span><?= $sAvg !== null ? number_format($sAvg, 2) : '-' ?></span>
-                                <?php if ($sMeta['grade'] !== '-'): ?>
-                                    <span style="font-size:11px; opacity:0.85;">(<?= $sMeta['grade'] ?>)</span>
-                                <?php endif; ?>
+                            <span class="rn-final-badge tier-<?= $sMeta['tier'] ?>" data-rn-col="avg">
+                                <span data-rn-avg-val><?= $sAvg !== null ? number_format($sAvg, 2) : '-' ?></span>
+                                <span data-rn-avg-grade style="font-size:11px; opacity:0.85;"><?= $sMeta['grade'] !== '-' ? '(' . $sMeta['grade'] . ')' : '' ?></span>
                             </span>
                         </div>
 
@@ -1773,7 +1882,7 @@ include __DIR__ . '/includes/header.php';
                             ?>
                             <div class="rn-m-item">
                                 <div class="rn-m-lbl"><?= $m['icon'] ?> <?= $m['short'] ?></div>
-                                <span class="rn-score-badge tier-<?= $cMeta['tier'] ?>" style="min-width:auto; padding:2px 6px; font-size:12px;">
+                                <span class="rn-score-badge tier-<?= $cMeta['tier'] ?>" data-rn-col="<?= $k ?>" style="min-width:auto; padding:2px 6px; font-size:12px;">
                                     <?= $val !== null && $val !== '' ? number_format((float)$val, 1) : '-' ?>
                                 </span>
                             </div>
@@ -1781,7 +1890,18 @@ include __DIR__ . '/includes/header.php';
                         </div>
 
                         <!-- Action Button -->
-                        <button type="button" class="rn-btn-edit" style="width:100%; justify-content:center; padding:9px 12px; font-size:13px;" onclick="openEditNilaiModal(<?= (int)$s['id'] ?>, '<?= sanitize(addslashes($s['nama_lengkap'])) ?>', '<?= sanitize($s['nim']) ?>', '<?= sanitize($s['nama_kelas']) ?>', '<?= $s['nilai_thaharah'] ?? '' ?>', '<?= $s['nilai_shalat'] ?? '' ?>', '<?= $s['nilai_surat_pendek'] ?? '' ?>', '<?= $s['nilai_amaliyah'] ?? '' ?>', '<?= $s['nilai_jenazah'] ?? '' ?>', '<?= $s['nilai_ujian_tulis'] ?? '' ?>')">
+                        <button type="button" class="rn-btn-edit" style="width:100%; justify-content:center; padding:9px 12px; font-size:13px;"
+                            data-reg-id="<?= (int)$s['id'] ?>"
+                            data-nama="<?= sanitize($s['nama_lengkap']) ?>"
+                            data-nim="<?= sanitize($s['nim']) ?>"
+                            data-kelas="<?= sanitize($s['nama_kelas']) ?>"
+                            data-nilai-thaharah="<?= sanitize((string)($s['nilai_thaharah'] ?? '')) ?>"
+                            data-nilai-shalat="<?= sanitize((string)($s['nilai_shalat'] ?? '')) ?>"
+                            data-nilai-surat_pendek="<?= sanitize((string)($s['nilai_surat_pendek'] ?? '')) ?>"
+                            data-nilai-amaliyah="<?= sanitize((string)($s['nilai_amaliyah'] ?? '')) ?>"
+                            data-nilai-jenazah="<?= sanitize((string)($s['nilai_jenazah'] ?? '')) ?>"
+                            data-nilai-ujian_tulis="<?= sanitize((string)($s['nilai_ujian_tulis'] ?? '')) ?>"
+                            onclick="openEditNilaiModalFromBtn(this)">
                             <span>✏️</span>
                             <span>Edit Nilai Mahasiswa</span>
                         </button>
@@ -1980,7 +2100,7 @@ include __DIR__ . '/includes/header.php';
                         </p>
                     </div>
                     <div>
-                        <a href="https://wa.me/6281515726827?text=<?= rawurlencode("Assalamu'alaikum Bu Umami, saya mahasiswa (" . ($user['nama_lengkap'] ?? '') . " - " . ($user['nim'] ?? '') . ") ingin menanyakan rincian nilai tutorial kelas " . ($mc['nama_kelas'] ?? '') . ".") ?>" target="_blank" rel="noopener noreferrer" class="rn-btn" style="background:#22c55e; color:#ffffff; padding:10px 18px; border-radius:10px; font-size:13px; box-shadow:0 3px 10px rgba(34,197,94,0.3);">
+                        <a href="https://wa.me/6281515726827?text=<?= rawurlencode("Assalamu'alaikum Admin/TU LPPAI, saya mahasiswa (" . ($user['nama_lengkap'] ?? '') . " - " . ($user['nim'] ?? '') . ") ingin menanyakan rincian nilai tutorial kelas " . ($mc['nama_kelas'] ?? '') . ".") ?>" target="_blank" rel="noopener noreferrer" class="rn-btn" style="background:#22c55e; color:#ffffff; padding:10px 18px; border-radius:10px; font-size:13px; box-shadow:0 3px 10px rgba(34,197,94,0.3);">
                             <span>💬</span>
                             <span>Bantuan WhatsApp TU LPPAI</span>
                         </a>
@@ -1997,22 +2117,24 @@ include __DIR__ . '/includes/header.php';
 
 <?php if ($isAdmin || $isDosen): ?>
 <!-- 7. MODAL EDIT NILAI (Admin & Dosen) -->
-<div id="editNilaiModal" class="rn-modal-overlay">
+<div id="editNilaiModal" class="rn-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
     <div class="rn-modal-box">
         <div class="rn-modal-head">
             <div>
-                <h3 class="rn-modal-title">✏️ Input &amp; Edit Nilai Mahasiswa</h3>
+                <h3 id="editModalTitle" class="rn-modal-title">✏️ Input &amp; Edit Nilai Mahasiswa</h3>
                 <div class="rn-modal-sub">
                     Mahasiswa: <strong id="edit_nilai_nama" style="color:#0f172a;"></strong> (<span id="edit_nilai_nim"></span>) &bull; Kelas: <span id="edit_nilai_kelas" style="font-weight:700; color:#059669;"></span>
                 </div>
             </div>
             <button type="button" class="rn-modal-close" onclick="closeEditNilaiModal()" aria-label="Tutup Modal">&times;</button>
         </div>
-        
+
         <form method="POST" id="formEditNilai" class="rn-modal-body">
             <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
             <input type="hidden" name="action" value="edit_nilai">
             <input type="hidden" name="reg_id" id="edit_nilai_reg_id" value="">
+
+            <div id="editNilaiFeedback" class="rn-modal-feedback" role="alert" hidden></div>
 
             <!-- Live Average Preview Banner -->
             <div class="rn-modal-live-preview">
@@ -2023,7 +2145,7 @@ include __DIR__ . '/includes/header.php';
                     -
                 </div>
             </div>
-            
+
             <div class="rn-modal-fields-grid">
                 <?php
                 $fields = [
@@ -2061,100 +2183,254 @@ include __DIR__ . '/includes/header.php';
         </form>
     </div>
 </div>
+<div id="rnToast" class="rn-toast" role="status" aria-live="polite" hidden></div>
 
 <script>
-window.openEditNilaiModal = function(regId, nama, nim, kelas, thaharah, shalat, srtPdk, amaliyah, jenazah, ut) {
-    document.getElementById('edit_nilai_reg_id').value = regId;
-    document.getElementById('edit_nilai_nama').textContent = nama;
-    document.getElementById('edit_nilai_nim').textContent = nim;
-    document.getElementById('edit_nilai_kelas').textContent = kelas;
-    
-    document.getElementById('edit_thaharah').value = thaharah;
-    document.getElementById('edit_shalat').value = shalat;
-    document.getElementById('edit_srt_pdk').value = srtPdk;
-    document.getElementById('edit_amaliyah').value = amaliyah;
-    document.getElementById('edit_jenazah').value = jenazah;
-    document.getElementById('edit_ut').value = ut;
-    
-    calculateLiveModalAvg();
-    document.getElementById('editNilaiModal').style.display = 'flex';
-};
+(function() {
+    let editModalTrigger = null;
 
-window.closeEditNilaiModal = function() {
-    document.getElementById('editNilaiModal').style.display = 'none';
-};
-
-window.setScoreField = function(fieldId, val) {
-    const el = document.getElementById(fieldId);
-    if (el) {
-        el.value = val;
-        calculateLiveModalAvg();
-    }
-};
-
-window.calculateLiveModalAvg = function() {
-    const ids = ['edit_thaharah', 'edit_shalat', 'edit_srt_pdk', 'edit_amaliyah', 'edit_jenazah', 'edit_ut'];
-    let sum = 0;
-    let count = 0;
-    ids.forEach(function(id) {
-        const el = document.getElementById(id);
-        if (el && el.value !== '' && !isNaN(parseFloat(el.value))) {
-            sum += parseFloat(el.value);
-            count++;
+    function ensureModalMountedOnBody() {
+        const modal = document.getElementById('editNilaiModal');
+        if (modal && modal.parentNode !== document.body) {
+            document.body.appendChild(modal);
         }
-    });
-    const previewEl = document.getElementById('edit_live_avg');
-    if (!previewEl) return;
-    if (count > 0) {
-        const avg = sum / count;
-        let grade = 'E';
-        if (avg >= 85) grade = 'A (Sangat Memuaskan)';
-        else if (avg >= 70) grade = 'B (Baik - Lulus Minimal 70)';
-        else if (avg >= 60) grade = 'C (Cukup - Di Bawah Batas 70)';
-        else if (avg >= 50) grade = 'D (Kurang)';
-        else grade = 'E (Sangat Kurang)';
-        previewEl.innerHTML = avg.toFixed(2) + ' <span style="font-size:12px; font-weight:700;">&bull; Predikat ' + grade + ' (' + count + '/6 Komponen)</span>';
+        return modal;
+    }
+
+    function ensureDesktopTableScrollWrap() {
+        document.querySelectorAll('.rn-table-responsive .dataTables_wrapper').forEach(function(wrapper) {
+            const table = wrapper.querySelector('table.rn-table');
+            if (!table || (table.parentElement && table.parentElement.classList.contains('rn-table-scroll'))) {
+                return;
+            }
+            const scroller = document.createElement('div');
+            scroller.className = 'rn-table-scroll';
+            table.parentNode.insertBefore(scroller, table);
+            scroller.appendChild(table);
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function() {
+            ensureModalMountedOnBody();
+            setTimeout(ensureDesktopTableScrollWrap, 50);
+        });
     } else {
-        previewEl.textContent = 'Belum ada nilai yang diinput';
+        ensureModalMountedOnBody();
+        setTimeout(ensureDesktopTableScrollWrap, 50);
     }
-};
 
-// Close modal on backdrop click
-document.getElementById('editNilaiModal').addEventListener('click', function(e) {
-    if (e.target === this) {
-        closeEditNilaiModal();
-    }
-});
-
-// Submit Form Handler
-if (document.getElementById('formEditNilai')) {
-    document.getElementById('formEditNilai').addEventListener('submit', function(e) {
-        e.preventDefault();
-        const submitBtn = document.getElementById('btnSubmitNilai');
-        if (submitBtn) {
-            submitBtn.disabled = true;
-            submitBtn.innerHTML = '<span>⏳</span><span>Menyimpan...</span>';
+    function scoreMetaClient(score) {
+        if (score === null || score === '' || isNaN(Number(score))) {
+            return { grade: '-', tier: 'none' };
         }
-        const formData = new FormData(this);
-        fetch('', { method: 'POST', body: formData })
-        .then(res => {
-            if (!res.ok) throw new Error('Server error');
-            return res.text();
-        })
-        .then(resText => {
-            closeEditNilaiModal();
-            alert('Nilai mahasiswa berhasil diperbarui.');
-            window.location.reload();
-        })
-        .catch(err => {
-            alert('Terjadi kesalahan saat menyimpan nilai. Silakan coba lagi.');
-            if (submitBtn) {
-                submitBtn.disabled = false;
-                submitBtn.innerHTML = '<span>💾</span><span>Simpan Perubahan Nilai</span>';
+        const val = Number(score);
+        if (val >= 85) return { grade: 'A', tier: 'excellent' };
+        if (val >= 70) return { grade: 'B', tier: 'good' };
+        if (val >= 60) return { grade: 'C', tier: 'fair' };
+        if (val >= 50) return { grade: 'D', tier: 'poor' };
+        return { grade: 'E', tier: 'fail' };
+    }
+
+    function showRnToast(msg) {
+        const toast = document.getElementById('rnToast');
+        if (!toast) return;
+        if (toast.parentNode !== document.body) document.body.appendChild(toast);
+        toast.textContent = msg;
+        toast.hidden = false;
+        clearTimeout(toast._timer);
+        toast._timer = setTimeout(function() { toast.hidden = true; }, 3500);
+    }
+
+    function showModalError(msg) {
+        const fb = document.getElementById('editNilaiFeedback');
+        if (!fb) return;
+        fb.textContent = msg;
+        fb.hidden = false;
+    }
+
+    function clearModalError() {
+        const fb = document.getElementById('editNilaiFeedback');
+        if (!fb) return;
+        fb.textContent = '';
+        fb.hidden = true;
+    }
+
+    window.openEditNilaiModalFromBtn = function(btn) {
+        if (!btn) return;
+        editModalTrigger = btn;
+        const d = btn.dataset;
+        window.openEditNilaiModal(
+            d.regId || '',
+            d.nama || '',
+            d.nim || '',
+            d.kelas || '',
+            d.nilaiThaharah || '',
+            d.nilaiShalat || '',
+            d.nilaiSurat_pendek || '',
+            d.nilaiAmaliyah || '',
+            d.nilaiJenazah || '',
+            d.nilaiUjian_tulis || ''
+        );
+    };
+
+    window.openEditNilaiModal = function(regId, nama, nim, kelas, thaharah, shalat, srtPdk, amaliyah, jenazah, ut) {
+        const modal = ensureModalMountedOnBody();
+        if (!modal) return;
+        if (!editModalTrigger && document.activeElement instanceof HTMLElement) {
+            editModalTrigger = document.activeElement;
+        }
+        clearModalError();
+        document.getElementById('edit_nilai_reg_id').value = regId;
+        document.getElementById('edit_nilai_nama').textContent = nama;
+        document.getElementById('edit_nilai_nim').textContent = nim;
+        document.getElementById('edit_nilai_kelas').textContent = kelas;
+
+        document.getElementById('edit_thaharah').value = thaharah;
+        document.getElementById('edit_shalat').value = shalat;
+        document.getElementById('edit_srt_pdk').value = srtPdk;
+        document.getElementById('edit_amaliyah').value = amaliyah;
+        document.getElementById('edit_jenazah').value = jenazah;
+        document.getElementById('edit_ut').value = ut;
+
+        window.calculateLiveModalAvg();
+        modal.style.display = 'flex';
+        const firstInput = document.getElementById('edit_thaharah');
+        if (firstInput) firstInput.focus();
+    };
+
+    window.closeEditNilaiModal = function() {
+        const modal = document.getElementById('editNilaiModal');
+        if (modal) modal.style.display = 'none';
+        if (editModalTrigger && typeof editModalTrigger.focus === 'function') {
+            editModalTrigger.focus();
+        }
+        editModalTrigger = null;
+    };
+
+    window.setScoreField = function(fieldId, val) {
+        const el = document.getElementById(fieldId);
+        if (el) {
+            el.value = val;
+            window.calculateLiveModalAvg();
+        }
+    };
+
+    window.calculateLiveModalAvg = function() {
+        const ids = ['edit_thaharah', 'edit_shalat', 'edit_srt_pdk', 'edit_amaliyah', 'edit_jenazah', 'edit_ut'];
+        let sum = 0;
+        let count = 0;
+        ids.forEach(function(id) {
+            const el = document.getElementById(id);
+            if (el && el.value !== '' && !isNaN(parseFloat(el.value))) {
+                sum += parseFloat(el.value);
+                count++;
             }
         });
+        const previewEl = document.getElementById('edit_live_avg');
+        if (!previewEl) return;
+        if (count > 0) {
+            const avg = sum / count;
+            let grade = 'E';
+            if (avg >= 85) grade = 'A (Sangat Memuaskan)';
+            else if (avg >= 70) grade = 'B (Baik - Lulus Minimal 70)';
+            else if (avg >= 60) grade = 'C (Cukup - Di Bawah Batas 70)';
+            else if (avg >= 50) grade = 'D (Kurang)';
+            else grade = 'E (Sangat Kurang)';
+            previewEl.innerHTML = avg.toFixed(2) + ' <span style="font-size:12px; font-weight:700;">&bull; Predikat ' + grade + ' (' + count + '/6 Komponen)</span>';
+        } else {
+            previewEl.textContent = 'Belum ada nilai yang diinput';
+        }
+    };
+
+    const modalEl = document.getElementById('editNilaiModal');
+    if (modalEl) {
+        modalEl.addEventListener('click', function(e) {
+            if (e.target === this) {
+                window.closeEditNilaiModal();
+            }
+        });
+    }
+
+    document.addEventListener('keydown', function(e) {
+        const modal = document.getElementById('editNilaiModal');
+        if (e.key === 'Escape' && modal && modal.style.display === 'flex') {
+            e.preventDefault();
+            window.closeEditNilaiModal();
+        }
     });
-}
+
+    function updateDomAfterSave(regId, scores, avg) {
+        const containers = document.querySelectorAll('[data-rn-reg-id="' + regId + '"]');
+        containers.forEach(function(box) {
+            Object.keys(scores).forEach(function(col) {
+                const badge = box.querySelector('[data-rn-col="' + col + '"]');
+                if (!badge) return;
+                const val = scores[col];
+                const meta = scoreMetaClient(val);
+                badge.className = 'rn-score-badge tier-' + meta.tier;
+                badge.textContent = (val !== null && val !== '') ? Number(val).toFixed(1) : '-';
+            });
+            const avgBadge = box.querySelector('[data-rn-col="avg"]');
+            if (avgBadge) {
+                const avgMeta = scoreMetaClient(avg);
+                avgBadge.className = 'rn-final-badge tier-' + avgMeta.tier;
+                const valEl = avgBadge.querySelector('[data-rn-avg-val]');
+                const gradeEl = avgBadge.querySelector('[data-rn-avg-grade]');
+                if (valEl) valEl.textContent = (avg !== null && avg !== '') ? Number(avg).toFixed(2) : '-';
+                if (gradeEl) gradeEl.textContent = avgMeta.grade !== '-' ? '(' + avgMeta.grade + ')' : '';
+            }
+            const btn = box.querySelector('.rn-btn-edit');
+            if (btn) {
+                btn.dataset.nilaiThaharah = scores.nilai_thaharah ?? '';
+                btn.dataset.nilaiShalat = scores.nilai_shalat ?? '';
+                btn.dataset.nilaiSurat_pendek = scores.nilai_surat_pendek ?? '';
+                btn.dataset.nilaiAmaliyah = scores.nilai_amaliyah ?? '';
+                btn.dataset.nilaiJenazah = scores.nilai_jenazah ?? '';
+                btn.dataset.nilaiUjian_tulis = scores.nilai_ujian_tulis ?? '';
+            }
+            if (box.tagName === 'TR' && window.jQuery && jQuery.fn.DataTable) {
+                const table = box.closest('table');
+                if (table && jQuery.fn.DataTable.isDataTable(table)) {
+                    jQuery(table).DataTable().row(box).invalidate('dom');
+                }
+            }
+        });
+    }
+
+    const formEdit = document.getElementById('formEditNilai');
+    if (formEdit) {
+        formEdit.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            clearModalError();
+            const submitBtn = document.getElementById('btnSubmitNilai');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span>⏳</span><span>Menyimpan...</span>';
+            }
+            const studentName = document.getElementById('edit_nilai_nama').textContent || 'Mahasiswa';
+            const formData = new FormData(this);
+            try {
+                const res = await fetch('', { method: 'POST', body: formData, credentials: 'same-origin' });
+                const data = await res.json().catch(function() { return null; });
+                if (!res.ok || !data || !data.success) {
+                    showModalError((data && data.message) ? data.message : 'Gagal menyimpan nilai. Periksa input dan coba lagi.');
+                    return;
+                }
+                updateDomAfterSave(data.reg_id, data.scores || {}, data.average);
+                window.closeEditNilaiModal();
+                showRnToast('✓ Nilai ' + studentName + ' berhasil diperbarui.');
+            } catch (err) {
+                showModalError('Gagal terhubung ke server. Periksa koneksi Anda lalu coba lagi.');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<span>💾</span><span>Simpan Perubahan Nilai</span>';
+                }
+            }
+        });
+    }
+})();
 </script>
 <?php endif; ?>
 

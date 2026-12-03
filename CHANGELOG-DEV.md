@@ -1,3 +1,18 @@
+## 2026-12-03 14.37.30 +0700 — Perbaikan menyeluruh audit UI/UX, aksesibilitas, & keamanan rekap-nilai.php
+
+**ID:** REKAP-NILAI-AUDIT-FIXES · **Parent Git:** ec7c308fb08c405a35fa2e962208af1e016720e2.
+
+**Perubahan/alasan:** Menerapkan seluruh perbaikan dari hasil audit `rekap-nilai.php`: (1) handler `POST action=edit_nilai` kini memvalidasi `reg_id`, otorisasi dosen (`strcasecmp(trim(...))`), CSRF, serta rentang nilai `0–100` dengan respons JSON dan kode status HTTP semantik (`403`, `400`, `404`, `200`) sehingga tidak lagi membalas `'success'` palsu; (2) `#editNilaiModal` dipindahkan ke `document.body` agar `position: fixed` selalu berada di tengah viewport pada mobile (`375×812`), dilengkapi `role="dialog"`, `aria-modal="true"`, `aria-labelledby="editModalTitle"`, manajemen fokus, penutupan via `Escape`, dan pesan error inline `#editNilaiFeedback`; (3) tabel desktop `.rn-table` dibungkus `.rn-table-scroll` terpisah di dalam `.dataTables_wrapper` agar kotak pencarian dan paginasi DataTables tidak ikut tergeser saat scroll horizontal; (4) label filter dihubungkan via `for`/`id`, ukuran target sentuh mobile dinaikkan (`.rn-select`, `.rn-btn`, `.rn-btn-edit`, `.rn-modal-close` ≥44 px, `.rn-chip` ≥38×44 px), ditambah `padding-bottom: 84px` untuk ruang FAB chat; (5) pembaruan nilai di tabel & kartu mobile dilakukan langsung di DOM dengan toast `#rnToast` tanpa `window.location.reload()`; (6) redaksi periode arsip dibedakan (`Periode Terpilih (Arsip):`) dan sapaan WA mahasiswa dibuat netral.
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- rekap-nilai.php | baris 83–171 (`POST action=edit_nilai` validasi & JSON semantik), 762–800 (`.rn-select` & `.rn-btn`), 870–903 (`.rn-table-scroll` & padding tabel), 1354–1396 (`.rn-modal-close`, `.rn-modal-feedback`, `.rn-toast`), 1485–1569 (clearance FAB & target sentuh mobile), 1616–1736 (label periode & `for`/`id` filter), 1755–1894 (`data-rn-reg-id`, `data-rn-col`, `openEditNilaiModalFromBtn`), 2103 (sapaan WA netral), 2118–2368 (modal ARIA & JS DOM update tanpa reload) | simpan terakhir WIB 2026-12-03 14.37.06
+- tests/rekap-nilai-audit-fixes-test.php | unit test verifikasi seluruh perbaikan audit `rekap-nilai.php` | simpan terakhir WIB 2026-12-03 14.35.12
+
+**Verifikasi:** `git diff --check -- rekap-nilai.php tests/rekap-nilai-audit-fixes-test.php` lulus tanpa error whitespace/konflik. Verifikasi `php -l`, unit test PHP, dan pemeriksaan ulang di browser (`1280×800` & `375×812`) dijalankan pada VPS setelah pull.
+
+**Batas:** Pengujian write/save nilai pada data produksi tetap tidak dijalankan otomatis pada akun dosen produksi tanpa instruksi.
+
 ## 2026-12-03 14.00.25 +0700 — Tampilkan isi catatan diawali "Catatan: " di baris poin penilaian
 
 **ID:** DOSEN-NILAI-CATATAN-PREVIEW · **Parent Git:** e96c3b7c3555be21d0ac10aaa4527d6a307396de.
