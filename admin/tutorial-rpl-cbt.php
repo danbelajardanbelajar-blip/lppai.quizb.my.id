@@ -3,7 +3,15 @@
  * LPPAI Corner - Admin: Pengaturan Sesi & Paket Soal Ujian Tulis Tutorial RPL (CBT)
  * Arsitektur modern berparitas dengan CBT Pretes: 4 Tab (Paket Soal, Sesi Ujian, Impor Excel, Hasil Ujian).
  */
-define('PAGE_TITLE', 'Paket Soal & Sesi CBT Tutorial RPL');
+$tutorialCbtProgram = defined('TUTORIAL_CBT_PROGRAM') ? TUTORIAL_CBT_PROGRAM : null;
+$isRegulerCbt = ($tutorialCbtProgram === 'reguler');
+$cbtProgramLabel = $isRegulerCbt ? 'Tutorial Reguler' : 'Tutorial RPL';
+$cbtClassTable = $isRegulerCbt ? 'tutorial_classes' : 'tutorial_rpl_classes';
+$cbtClassNameCol = $isRegulerCbt ? 'c.nama_kelas' : 'c.nama_kelompok';
+$cbtClassDosenCol = $isRegulerCbt ? 'c.dosen_pengampu' : 'c.dosen_nama';
+$cbtReviewPage = $isRegulerCbt ? 'tutorial-cbt-review.php' : 'tutorial-rpl-cbt-review.php';
+
+define('PAGE_TITLE', 'Paket Soal & Sesi CBT ' . $cbtProgramLabel);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/tutorial-rpl-helper.php';
 require_once __DIR__ . '/../includes/pretes-cbt-xlsx.php';
@@ -13,6 +21,7 @@ requireAdmin();
 $pdo = getDBConnection();
 ensureTutorialRplTables($pdo);
 ensureTutorialRplCbtTables($pdo);
+ensureTutorialRplCbtProgramScopeColumns($pdo);
 
 // ── Penanganan Unduhan Berkas Excel ──────────────────────────────────────────
 if (isset($_GET['download'])) {
@@ -52,17 +61,17 @@ if (isset($_GET['download'])) {
         $cbtFilters = tutorialRplCbtResultFilters($filterSrc);
         $now = time();
         $passingGrade = 70.0;
-        [$whereSql, $params] = tutorialRplCbtResultWhere($cbtFilters, $now, $passingGrade);
+        [$whereSql, $params] = tutorialRplCbtResultWhere($cbtFilters, $now, $passingGrade, true, $tutorialCbtProgram);
 
         $stmt = $pdo->prepare("
             SELECT a.*,
                    u.nama_lengkap, u.nim, u.program_studi,
-                   c.nama_kelompok, c.dosen_nama,
+                   $cbtClassNameCol AS nama_kelompok, $cbtClassDosenCol AS dosen_nama,
                    s.title AS session_title, s.code AS session_code,
                    p.name AS package_name, p.code AS package_code
             FROM tutorial_rpl_cbt_attempts a
             JOIN users u ON a.user_id = u.id
-            LEFT JOIN tutorial_rpl_classes c ON a.class_id = c.id
+            LEFT JOIN $cbtClassTable c ON a.class_id = c.id
             LEFT JOIN tutorial_rpl_cbt_sessions s ON a.session_id = s.id
             LEFT JOIN tutorial_rpl_cbt_packages p ON a.package_id = p.id
             $whereSql
@@ -371,9 +380,9 @@ if (isset($_GET['ajax'])) {
             $now = time();
             $passingGrade = 70.0;
 
-            [$whereSql, $params] = tutorialRplCbtResultWhere($cbtFilters, $now, $passingGrade);
+            [$whereSql, $params] = tutorialRplCbtResultWhere($cbtFilters, $now, $passingGrade, true, $tutorialCbtProgram);
 
-            $countStmt = $pdo->prepare("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id LEFT JOIN tutorial_rpl_classes c ON c.id = a.class_id $whereSql");
+            $countStmt = $pdo->prepare("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id LEFT JOIN $cbtClassTable c ON c.id = a.class_id $whereSql");
             foreach ($params as $k => $v) {
                 $countStmt->bindValue($k, $v);
             }
@@ -389,12 +398,12 @@ if (isset($_GET['ajax'])) {
             $stmt = $pdo->prepare("
                 SELECT a.*,
                        u.nama_lengkap, u.nim, u.program_studi,
-                       c.nama_kelompok, c.dosen_nama,
+                       $cbtClassNameCol AS nama_kelompok, $cbtClassDosenCol AS dosen_nama,
                        s.title AS session_title, s.code AS session_code,
                        p.name AS package_name, p.code AS package_code
                 FROM tutorial_rpl_cbt_attempts a
                 JOIN users u ON a.user_id = u.id
-                LEFT JOIN tutorial_rpl_classes c ON a.class_id = c.id
+                LEFT JOIN $cbtClassTable c ON a.class_id = c.id
                 LEFT JOIN tutorial_rpl_cbt_sessions s ON a.session_id = s.id
                 LEFT JOIN tutorial_rpl_cbt_packages p ON a.package_id = p.id
                 $whereSql
@@ -570,7 +579,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'description' => $desc,
                     'duration_minutes' => $duration,
                     'question_count' => $questionCount,
-                    'is_active' => $isActive
+                    'is_active' => $isActive,
+                    'program_scope' => $tutorialCbtProgram,
                 ]);
                 $message = ($pkgId > 0) ? 'Paket soal berhasil diperbarui.' : 'Paket soal baru berhasil dibuat.';
                 $msgType = 'success';
@@ -599,7 +609,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $activeTab = 'packages';
     } elseif ($action === 'save_session' || $action === 'update_session') {
         try {
-            $sesId = tutorialRplCbtSaveSession($pdo, $_POST);
+            $sesInput = $_POST;
+            if ($tutorialCbtProgram !== null) {
+                $sesInput['program_scope'] = $tutorialCbtProgram;
+            }
+            $sesId = tutorialRplCbtSaveSession($pdo, $sesInput);
             $message = 'Sesi ujian berhasil disimpan.';
             $msgType = 'success';
         } catch (Exception $e) {
@@ -775,7 +789,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $activeTab = 'results';
     } elseif ($action === 'delete_all_attempts') {
         $scope = trim((string)($_POST['delete_scope'] ?? 'all'));
-        $deletedCount = tutorialRplCbtDeleteAllAttempts($pdo, $scope);
+        $deletedCount = tutorialRplCbtDeleteAllAttempts($pdo, $scope, $tutorialCbtProgram);
         $message = "Berhasil menghapus {$deletedCount} data sesi ujian peserta.";
         $msgType = 'success';
         $activeTab = 'results';
@@ -802,10 +816,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$packages = tutorialRplCbtGetPackages($pdo);
-$sessions = tutorialRplCbtGetSessions($pdo);
-$session = tutorialRplCbtGetSession($pdo, 1);
-$sessionKristen = tutorialRplCbtGetSession($pdo, 2);
+$packages = tutorialRplCbtGetPackages($pdo, $tutorialCbtProgram);
+$sessions = tutorialRplCbtGetSessions($pdo, $tutorialCbtProgram);
+$session = !empty($sessions) ? $sessions[0] : tutorialRplCbtGetSession($pdo, 1);
+$sessionKristen = $isRegulerCbt ? ($sessions[1] ?? $session) : tutorialRplCbtGetSession($pdo, 2);
 
 $selectedPackageId = (isset($_GET['package_id']) && $_GET['package_id'] !== '') ? (int)$_GET['package_id'] : null;
 $questions = tutorialRplCbtGetQuestions($pdo, null, $selectedPackageId);
@@ -851,10 +865,11 @@ $passCount = 0;
 $avgScore = 0.0;
 $passPercent = 0.0;
 
+$attemptProgramCond = $isRegulerCbt ? "LOWER(TRIM(COALESCE(u.jenis_program, ''))) = 'reguler'" : '1=1';
 try {
-    $totalAllAttempts = (int)($pdo->query('SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts')->fetchColumn() ?: 0);
+    $totalAllAttempts = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id WHERE $attemptProgramCond")->fetchColumn() ?: 0);
     $totalAttempts = $totalAllAttempts;
-    $allSubmitted = $pdo->query("SELECT COUNT(*) as cnt, SUM(CASE WHEN score >= $passingGrade THEN 1 ELSE 0 END) as passed, AVG(score) as avg_sc FROM tutorial_rpl_cbt_attempts WHERE submitted_at IS NOT NULL")->fetch(PDO::FETCH_ASSOC);
+    $allSubmitted = $pdo->query("SELECT COUNT(*) as cnt, SUM(CASE WHEN a.score >= $passingGrade THEN 1 ELSE 0 END) as passed, AVG(a.score) as avg_sc FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id WHERE a.submitted_at IS NOT NULL AND $attemptProgramCond")->fetch(PDO::FETCH_ASSOC);
     $passCount = (int)($allSubmitted['passed'] ?? 0);
     $avgScore = ($allSubmitted && $allSubmitted['avg_sc'] !== null) ? round((float)$allSubmitted['avg_sc'], 1) : 0.0;
     $passPercent = (!empty($allSubmitted['cnt'])) ? round(($passCount / (int)$allSubmitted['cnt']) * 100, 1) : 0.0;
@@ -874,15 +889,15 @@ $perPage = $cbtFilters['per_page'];
 // Query data detail Hasil Ujian HANYA dijalankan saat tab results aktif untuk performa & stabilitas maksimal
 if ($activeTab === 'results') {
     try {
-        $totalPkg1Attempts = (int)($pdo->query('SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts WHERE package_id = 1')->fetchColumn() ?: 0);
-        $totalPkg2Attempts = (int)($pdo->query('SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts WHERE package_id = 2')->fetchColumn() ?: 0);
-        $ongoingCount = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts WHERE submitted_at IS NULL AND deadline_at > $now")->fetchColumn() ?: 0);
-        $finishedCount = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts WHERE submitted_at IS NOT NULL OR deadline_at <= $now")->fetchColumn() ?: 0);
+        $totalPkg1Attempts = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id WHERE a.package_id = 1 AND $attemptProgramCond")->fetchColumn() ?: 0);
+        $totalPkg2Attempts = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id WHERE a.package_id = 2 AND $attemptProgramCond")->fetchColumn() ?: 0);
+        $ongoingCount = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id WHERE a.submitted_at IS NULL AND a.deadline_at > $now AND $attemptProgramCond")->fetchColumn() ?: 0);
+        $finishedCount = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id WHERE (a.submitted_at IS NOT NULL OR a.deadline_at <= $now) AND $attemptProgramCond")->fetchColumn() ?: 0);
 
-        [$whereClause, $params] = tutorialRplCbtResultWhere($cbtFilters, $now, $passingGrade);
-        $passCounts = tutorialRplCbtResultPassCounts($pdo, $cbtFilters, $now, $passingGrade);
+        [$whereClause, $params] = tutorialRplCbtResultWhere($cbtFilters, $now, $passingGrade, true, $tutorialCbtProgram);
+        $passCounts = tutorialRplCbtResultPassCounts($pdo, $cbtFilters, $now, $passingGrade, $tutorialCbtProgram);
 
-        $countStmt = $pdo->prepare("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id LEFT JOIN tutorial_rpl_classes c ON c.id = a.class_id $whereClause");
+        $countStmt = $pdo->prepare("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id LEFT JOIN $cbtClassTable c ON c.id = a.class_id $whereClause");
         foreach ($params as $k => $v) {
             $countStmt->bindValue($k, $v);
         }
@@ -898,12 +913,12 @@ if ($activeTab === 'results') {
         $stmt = $pdo->prepare("
             SELECT a.*,
                    u.nama_lengkap, u.nim, u.program_studi,
-                   c.nama_kelompok, c.dosen_nama,
+                   $cbtClassNameCol AS nama_kelompok, $cbtClassDosenCol AS dosen_nama,
                    s.title AS session_title, s.code AS session_code,
                    p.name AS package_name, p.code AS package_code
             FROM tutorial_rpl_cbt_attempts a
             JOIN users u ON a.user_id = u.id
-            LEFT JOIN tutorial_rpl_classes c ON a.class_id = c.id
+            LEFT JOIN $cbtClassTable c ON a.class_id = c.id
             LEFT JOIN tutorial_rpl_cbt_sessions s ON a.session_id = s.id
             LEFT JOIN tutorial_rpl_cbt_packages p ON a.package_id = p.id
             $whereClause
@@ -937,7 +952,8 @@ if ($activeTab === 'results') {
             }
         }
 
-        $groupOptions = $pdo->query("SELECT DISTINCT nama_kelompok FROM tutorial_rpl_classes ORDER BY nama_kelompok ASC")->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        $groupColRaw = $isRegulerCbt ? 'nama_kelas' : 'nama_kelompok';
+        $groupOptions = $pdo->query("SELECT DISTINCT $groupColRaw FROM $cbtClassTable ORDER BY $groupColRaw ASC")->fetchAll(PDO::FETCH_COLUMN) ?: [];
     } catch (Throwable $e) {
         $attempts = [];
         $totalFiltered = 0;
@@ -1133,7 +1149,7 @@ include __DIR__ . '/../includes/header.php';
     <section class="bank-panel">
         <div class="bank-panel-head">
             <div>
-                <h3>Pengatur Sesi Ujian CBT Tutorial RPL</h3>
+                <h3>Pengatur Sesi Ujian CBT <?= htmlspecialchars($cbtProgramLabel) ?></h3>
                 <p>Atur paket soal yang ditampilkan, kadar kuota masing-masing kategori, kewajiban kamera, waktu, penilaian, jadwal mulai/selesai, dan token ujian.</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1713,7 +1729,7 @@ include __DIR__ . '/../includes/header.php';
                             </td>
                             <td style="text-align:center">
                                 <div style="display:inline-flex;align-items:center;gap:6px;justify-content:center;flex-wrap:wrap">
-                                    <a class="bank-button" style="background:#2563eb;color:#ffffff;border-color:#1d4ed8;padding:4px 9px;font-size:11.5px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;line-height:1.2;font-weight:600;text-decoration:none" href="<?= sanitize(BASE_URL . '/admin/tutorial-rpl-cbt-review.php?' . http_build_query(array_merge(tutorialRplCbtReviewContext($_GET),['attempt_id'=>$attId]))) ?>" title="Review lembar jawaban mahasiswa (soal benar, salah, dan ragu)">👁️ Review</a>
+                                    <a class="bank-button" style="background:#2563eb;color:#ffffff;border-color:#1d4ed8;padding:4px 9px;font-size:11.5px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;line-height:1.2;font-weight:600;text-decoration:none" href="<?= sanitize(BASE_URL . '/admin/' . $cbtReviewPage . '?' . http_build_query(array_merge(tutorialRplCbtReviewContext($_GET),['attempt_id'=>$attId]))) ?>" title="Review lembar jawaban mahasiswa (soal benar, salah, dan ragu)">👁️ Review</a>
                                     <form method="post" action="<?= buildTutorialRplResultUrl() ?>" style="margin:0;display:inline-block;" onsubmit="return confirm('Reset attempt ujian mahasiswa <?= htmlspecialchars(addslashes($attempt['nama_lengkap']), ENT_QUOTES, 'UTF-8') ?> (NIM: <?= htmlspecialchars($attempt['nim'] ?? '-', ENT_QUOTES, 'UTF-8') ?>)?\n\nMahasiswa akan diizinkan memulai ujian kembali dari awal.')">
                                         <input type="hidden" name="action" value="reset_attempt">
                                         <input type="hidden" name="attempt_id" value="<?= $attId ?>">
@@ -2905,7 +2921,7 @@ function tutorialRplReviewUrl(attemptId) {
     ['result_filter','status_filter','pass_filter','q','group_filter','page','per_page'].forEach(key => {
         if (query.has(key)) context.set(key, query.get(key));
     });
-    return window.CBT_BASE_URL + '/admin/tutorial-rpl-cbt-review.php?' + context.toString();
+    return window.CBT_BASE_URL + '/admin/' + <?= json_encode($cbtReviewPage) ?> + '?' + context.toString();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

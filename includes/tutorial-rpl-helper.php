@@ -1288,14 +1288,52 @@ if (!function_exists('tutorialRplCbtSeedPackagesAndQuestions')) {
 /**
  * Mengambil daftar paket soal CBT Tutorial RPL.
  */
+if (!function_exists('ensureTutorialRplCbtProgramScopeColumns')) {
+    function ensureTutorialRplCbtProgramScopeColumns(PDO $pdo): void {
+        static $ready = [];
+        $oid = spl_object_id($pdo);
+        if (isset($ready[$oid])) return;
+        try {
+            $driver = strtolower((string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+        } catch (Throwable $e) {
+            return;
+        }
+        foreach (['tutorial_rpl_cbt_packages', 'tutorial_rpl_cbt_sessions'] as $table) {
+            try {
+                if ($driver === 'sqlite') {
+                    $cols = $pdo->query("PRAGMA table_info({$table})")->fetchAll(PDO::FETCH_ASSOC);
+                    if (empty($cols)) continue;
+                    $names = array_map(static fn($c) => strtolower((string)($c['name'] ?? '')), $cols);
+                    if (!in_array('program_scope', $names, true)) {
+                        $pdo->exec("ALTER TABLE {$table} ADD COLUMN program_scope TEXT DEFAULT NULL");
+                    }
+                } else {
+                    if (!$pdo->query("SHOW TABLES LIKE '{$table}'")->fetch()) continue;
+                    if (!$pdo->query("SHOW COLUMNS FROM {$table} LIKE 'program_scope'")->fetch()) {
+                        $pdo->exec("ALTER TABLE {$table} ADD COLUMN program_scope VARCHAR(16) NULL");
+                    }
+                }
+            } catch (Throwable $e) {
+                error_log("ensureTutorialRplCbtProgramScopeColumns ({$table}): " . $e->getMessage());
+            }
+        }
+        $ready[$oid] = true;
+    }
+}
+
 if (!function_exists('tutorialRplCbtGetPackages')) {
-    function tutorialRplCbtGetPackages(PDO $pdo): array {
+    function tutorialRplCbtGetPackages(PDO $pdo, ?string $program = null): array {
         ensureTutorialRplCbtTables($pdo);
+        ensureTutorialRplCbtProgramScopeColumns($pdo);
+        $where = $program === 'reguler'
+            ? "WHERE LOWER(TRIM(COALESCE(p.program_scope, ''))) = 'reguler'"
+            : "WHERE (p.program_scope IS NULL OR TRIM(p.program_scope) = '' OR LOWER(TRIM(p.program_scope)) = 'rpl')";
         return $pdo->query("
             SELECT p.*,
                    (SELECT COUNT(*) FROM tutorial_rpl_cbt_questions q WHERE q.package_id = p.id) AS total_questions,
                    (SELECT COUNT(*) FROM tutorial_rpl_cbt_questions q WHERE q.package_id = p.id AND q.is_active = 1) AS question_count_actual
             FROM tutorial_rpl_cbt_packages p
+            $where
             ORDER BY p.id ASC
         ")->fetchAll(PDO::FETCH_ASSOC);
     }
@@ -1315,11 +1353,12 @@ if (!function_exists('tutorialRplCbtGetPackage')) {
 }
 
 /**
- * Menyimpan / memperbarui paket soal CBT Tutorial RPL.
+ * Menyimpan / memperbarui paket soal CBT Tutorial RPL / Reguler.
  */
 if (!function_exists('tutorialRplCbtSavePackage')) {
     function tutorialRplCbtSavePackage(PDO $pdo, array $data): int {
         ensureTutorialRplCbtTables($pdo);
+        ensureTutorialRplCbtProgramScopeColumns($pdo);
         $id = (int)($data['id'] ?? ($data['package_id'] ?? 0));
         $code = trim((string)($data['code'] ?? ''));
         $name = trim((string)($data['name'] ?? ''));
@@ -1327,6 +1366,7 @@ if (!function_exists('tutorialRplCbtSavePackage')) {
         $duration = max(5, min(300, (int)($data['duration_minutes'] ?? 90)));
         $questionCount = max(1, (int)($data['question_count'] ?? 25));
         $isActive = !empty($data['is_active']) ? 1 : 0;
+        $programScope = isset($data['program_scope']) && $data['program_scope'] !== '' ? (string)$data['program_scope'] : null;
 
         if ($code === '') {
             $code = 'PKT-TUTOR-' . date('YmdHis');
@@ -1346,11 +1386,19 @@ if (!function_exists('tutorialRplCbtSavePackage')) {
             $stmt->execute([$code, $name, $desc, $duration, $questionCount, $isActive, $id]);
             return $id;
         } else {
-            $stmt = $pdo->prepare("
-                INSERT INTO tutorial_rpl_cbt_packages (code, name, description, duration_minutes, question_count, is_active)
-                VALUES (?, ?, ?, ?, ?, ?)
-            ");
-            $stmt->execute([$code, $name, $desc, $duration, $questionCount, $isActive]);
+            if ($programScope !== null) {
+                $stmt = $pdo->prepare("
+                    INSERT INTO tutorial_rpl_cbt_packages (code, name, description, duration_minutes, question_count, is_active, program_scope)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                ");
+                $stmt->execute([$code, $name, $desc, $duration, $questionCount, $isActive, $programScope]);
+            } else {
+                $stmt = $pdo->prepare("
+                    INSERT INTO tutorial_rpl_cbt_packages (code, name, description, duration_minutes, question_count, is_active)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                ");
+                $stmt->execute([$code, $name, $desc, $duration, $questionCount, $isActive]);
+            }
             return (int)$pdo->lastInsertId();
         }
     }
@@ -1408,14 +1456,18 @@ if (!function_exists('tutorialRplCbtDeletePackage')) {
  * Mengambil daftar sesi ujian CBT Tutorial RPL lengkap dengan relasi paket dan kuota kategori.
  */
 if (!function_exists('tutorialRplCbtGetSessions')) {
-    function tutorialRplCbtGetSessions(PDO $pdo): array {
+    function tutorialRplCbtGetSessions(PDO $pdo, ?string $program = null): array {
         ensureTutorialRplCbtTables($pdo);
+        ensureTutorialRplCbtProgramScopeColumns($pdo);
+        $where = $program === 'reguler'
+            ? "WHERE LOWER(TRIM(COALESCE(program_scope, ''))) = 'reguler'"
+            : "WHERE (program_scope IS NULL OR TRIM(program_scope) = '' OR LOWER(TRIM(program_scope)) = 'rpl')";
         try {
-            $sessions = $pdo->query("SELECT * FROM tutorial_rpl_cbt_sessions ORDER BY is_active DESC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
+            $sessions = $pdo->query("SELECT * FROM tutorial_rpl_cbt_sessions $where ORDER BY is_active DESC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
         } catch (Throwable $e) {
             $sessions = [];
         }
-        $packages = tutorialRplCbtGetPackages($pdo);
+        $packages = tutorialRplCbtGetPackages($pdo, $program);
         $pkgMap = [];
         foreach ($packages as $pkg) {
             $pkgMap[(int)$pkg['id']] = $pkg;
@@ -1675,9 +1727,14 @@ if (!function_exists('tutorialRplCbtSaveSession')) {
         } else {
             $isActive = isset($input['is_active']) && (int)$input['is_active'] === 1 ? 1 : 0;
         }
+        $programScope = isset($input['program_scope']) && $input['program_scope'] !== '' ? (string)$input['program_scope'] : null;
+        ensureTutorialRplCbtProgramScopeColumns($pdo);
+        $scopeCond = $programScope === 'reguler'
+            ? "LOWER(TRIM(COALESCE(program_scope, ''))) = 'reguler'"
+            : "(program_scope IS NULL OR TRIM(program_scope) = '' OR LOWER(TRIM(program_scope)) = 'rpl')";
         $mode = (($input['mode'] ?? 'resmi') === 'tryout') ? 'tryout' : 'resmi';
         if ($mode === 'resmi' && $isActive === 0) {
-            $stmtOther = $pdo->prepare("SELECT COUNT(*) FROM tutorial_rpl_cbt_sessions WHERE id != ? AND is_active = 1 AND (mode IS NULL OR mode = '' OR mode = 'resmi')");
+            $stmtOther = $pdo->prepare("SELECT COUNT(*) FROM tutorial_rpl_cbt_sessions WHERE id != ? AND is_active = 1 AND (mode IS NULL OR mode = '' OR mode = 'resmi') AND $scopeCond");
             $stmtOther->execute([$sessionId]);
             $otherCount = (int)$stmtOther->fetchColumn();
             if ($otherCount === 0) {
@@ -1709,7 +1766,7 @@ if (!function_exists('tutorialRplCbtSaveSession')) {
                 $sql .= ", exam_open = ?";
                 $params[] = $examOpen;
             }
-            $sql .= " WHERE id = ?";
+            $sql .= " WHERE id = ? AND $scopeCond";
             $params[] = $sessionId;
 
             $stmt = $pdo->prepare($sql);
@@ -1720,14 +1777,25 @@ if (!function_exists('tutorialRplCbtSaveSession')) {
             if ($code === '') {
                 $code = 'SESI-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
             }
-            $stmt = $pdo->prepare("INSERT INTO tutorial_rpl_cbt_sessions
-                (code, title, description, package_ids_json, category_quotas_json, camera_mode, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, mode, max_attempts, exam_open)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([
-                $code, $title, $description !== '' ? $description : null, $packageIdsJson, $categoryQuotasJson,
-                $cameraMode, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
-                $token, $tokenRequired, $shuffleOnViolation, $isActive, $mode, $maxAttempts, $examOpen ?? 1
-            ]);
+            if ($programScope !== null) {
+                $stmt = $pdo->prepare("INSERT INTO tutorial_rpl_cbt_sessions
+                    (code, title, description, package_ids_json, category_quotas_json, camera_mode, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, mode, max_attempts, exam_open, program_scope)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $stmt->execute([
+                    $code, $title, $description !== '' ? $description : null, $packageIdsJson, $categoryQuotasJson,
+                    $cameraMode, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
+                    $token, $tokenRequired, $shuffleOnViolation, $isActive, $mode, $maxAttempts, $examOpen ?? 1, $programScope
+                ]);
+            } else {
+                $stmt = $pdo->prepare("INSERT INTO tutorial_rpl_cbt_sessions
+                    (code, title, description, package_ids_json, category_quotas_json, camera_mode, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, mode, max_attempts, exam_open)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $stmt->execute([
+                    $code, $title, $description !== '' ? $description : null, $packageIdsJson, $categoryQuotasJson,
+                    $cameraMode, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
+                    $token, $tokenRequired, $shuffleOnViolation, $isActive, $mode, $maxAttempts, $examOpen ?? 1
+                ]);
+            }
             return (int)$pdo->lastInsertId();
         }
     }
@@ -2074,20 +2142,24 @@ if (!function_exists('tutorialRplCbtDeleteAttempt')) {
  * Menghapus seluruh / kelompok attempt ujian CBT Tutorial RPL sesuai filter scope.
  */
 if (!function_exists('tutorialRplCbtDeleteAllAttempts')) {
-    function tutorialRplCbtDeleteAllAttempts(PDO $pdo, ?string $scope = 'all'): int {
+    function tutorialRplCbtDeleteAllAttempts(PDO $pdo, ?string $scope = 'all', ?string $program = null): int {
         ensureTutorialRplCbtTables($pdo);
-        $where = '';
+        $conds = [];
         if ($scope === '1' || $scope === 'muslim') {
-            $where = 'WHERE package_id = 1';
+            $conds[] = 'a.package_id = 1';
         } elseif ($scope === '2' || $scope === 'kristen') {
-            $where = 'WHERE package_id = 2';
+            $conds[] = 'a.package_id = 2';
         } elseif ($scope === 'finished') {
-            $where = 'WHERE submitted_at IS NOT NULL';
+            $conds[] = 'a.submitted_at IS NOT NULL';
         } elseif ($scope === 'live') {
-            $where = 'WHERE submitted_at IS NULL AND deadline_at > ' . time();
+            $conds[] = 'a.submitted_at IS NULL AND a.deadline_at > ' . time();
         }
+        if ($program === 'reguler') {
+            $conds[] = "LOWER(TRIM(COALESCE(u.jenis_program, ''))) = 'reguler'";
+        }
+        $where = !empty($conds) ? 'WHERE ' . implode(' AND ', $conds) : '';
 
-        $attempts = $pdo->query("SELECT id, user_id, class_id FROM tutorial_rpl_cbt_attempts $where")->fetchAll(PDO::FETCH_ASSOC);
+        $attempts = $pdo->query("SELECT a.id, a.user_id, a.class_id FROM tutorial_rpl_cbt_attempts a JOIN users u ON a.user_id = u.id $where")->fetchAll(PDO::FETCH_ASSOC);
         if (empty($attempts)) return 0;
 
         $count = 0;
@@ -2140,9 +2212,13 @@ if (!function_exists('tutorialRplCbtResultFilters')) {
  * Bangun WHERE untuk daftar hasil CBT Tutorial RPL.
  */
 if (!function_exists('tutorialRplCbtResultWhere')) {
-    function tutorialRplCbtResultWhere(array $f, int $now, float $passingGrade, bool $withPass = true): array {
+    function tutorialRplCbtResultWhere(array $f, int $now, float $passingGrade, bool $withPass = true, ?string $program = null): array {
         $conds = [];
         $params = [];
+
+        if ($program === 'reguler') {
+            $conds[] = "LOWER(TRIM(COALESCE(u.jenis_program, ''))) = 'reguler'";
+        }
 
         if ($f['status_filter'] === 'live') {
             $conds[] = '(a.submitted_at IS NULL AND a.deadline_at > :now_ts)';
@@ -2158,8 +2234,9 @@ if (!function_exists('tutorialRplCbtResultWhere')) {
             $conds[] = 'a.package_id = 2';
         }
 
+        $groupCol = $program === 'reguler' ? 'c.nama_kelas' : 'c.nama_kelompok';
         if (!empty($f['group'])) {
-            $conds[] = 'c.nama_kelompok = :group_name';
+            $conds[] = "$groupCol = :group_name";
             $params[':group_name'] = $f['group'];
         }
 
@@ -2173,7 +2250,7 @@ if (!function_exists('tutorialRplCbtResultWhere')) {
 
         if (!empty($f['q'])) {
             $kw = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $f['q']) . '%';
-            $conds[] = "(u.nama_lengkap LIKE :kw_nama ESCAPE '!' OR u.nim LIKE :kw_nim ESCAPE '!' OR u.program_studi LIKE :kw_prodi ESCAPE '!' OR c.nama_kelompok LIKE :kw_grp ESCAPE '!')";
+            $conds[] = "(u.nama_lengkap LIKE :kw_nama ESCAPE '!' OR u.nim LIKE :kw_nim ESCAPE '!' OR u.program_studi LIKE :kw_prodi ESCAPE '!' OR $groupCol LIKE :kw_grp ESCAPE '!')";
             $params[':kw_nama'] = $kw;
             $params[':kw_nim'] = $kw;
             $params[':kw_prodi'] = $kw;
@@ -2189,13 +2266,14 @@ if (!function_exists('tutorialRplCbtResultWhere')) {
  * Hitung jumlah lulus dan tidak lulus untuk filter chips.
  */
 if (!function_exists('tutorialRplCbtResultPassCounts')) {
-    function tutorialRplCbtResultPassCounts(PDO $pdo, array $filters, int $now, float $passingGrade): array {
+    function tutorialRplCbtResultPassCounts(PDO $pdo, array $filters, int $now, float $passingGrade, ?string $program = null): array {
         ensureTutorialRplCbtTables($pdo);
 
-        [$whereBase, $paramsBase] = tutorialRplCbtResultWhere($filters, $now, $passingGrade, false);
+        [$whereBase, $paramsBase] = tutorialRplCbtResultWhere($filters, $now, $passingGrade, false, $program);
 
         $paramsBase[':pass_min1'] = $passingGrade;
         $paramsBase[':pass_min2'] = $passingGrade;
+        $classTable = $program === 'reguler' ? 'tutorial_classes' : 'tutorial_rpl_classes';
 
         $sqlBase = "
             SELECT
@@ -2203,7 +2281,7 @@ if (!function_exists('tutorialRplCbtResultPassCounts')) {
                 SUM(CASE WHEN a.submitted_at IS NOT NULL AND (a.score IS NULL OR a.score < :pass_min2) THEN 1 ELSE 0 END) AS tidak_lulus_count
             FROM tutorial_rpl_cbt_attempts a
             JOIN users u ON a.user_id = u.id
-            LEFT JOIN tutorial_rpl_classes c ON a.class_id = c.id
+            LEFT JOIN $classTable c ON a.class_id = c.id
             $whereBase
         ";
 

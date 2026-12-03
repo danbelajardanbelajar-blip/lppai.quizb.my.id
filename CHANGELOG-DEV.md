@@ -1,3 +1,23 @@
+## 2026-12-03 14.51.40 +0700 — Duplikasi halaman CBT Tutorial RPL ke menu Tutorial Reguler
+
+**ID:** TUTORIAL-REGULER-CBT-DUPLICATION · **Parent Git:** 4ab607aa29358a5d3d4f75af0f5142902d089f5f.
+
+**Perubahan/alasan:** Menduplikasi 100% fitur `admin/tutorial-rpl-cbt.php` (beserta review lembar jawaban) ke menu **Tutorial Reguler** melalui route baru `admin/tutorial-cbt.php` dan `admin/tutorial-cbt-review.php` (`TUTORIAL_CBT_PROGRAM = 'reguler'`), dengan isolasi data melalui kolom `program_scope` pada `tutorial_rpl_cbt_packages` dan `tutorial_rpl_cbt_sessions` serta filter `users.jenis_program` dan join ke `tutorial_classes` untuk hasil ujian/statistik Reguler. Menambahkan item menu **Ujian Tulis Tutorial (CBT)** ke grup **Tutorial Reguler** (`nav-badge` 4 → 5) pada `includes/sidebar.php` dan unit test `tests/tutorial-reguler-cbt-duplication-test.php`.
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- includes/tutorial-rpl-helper.php | `ensureTutorialRplCbtProgramScopeColumns()`, scope `program_scope` di `tutorialRplCbtGetPackages()`, `tutorialRplCbtSavePackage()`, `tutorialRplCbtGetSessions()`, `tutorialRplCbtSaveSession()`, `tutorialRplCbtDeleteAllAttempts()`, `tutorialRplCbtResultWhere()`, `tutorialRplCbtResultPassCounts()` | simpan terakhir WIB 2026-12-03 14.49.45
+- admin/tutorial-rpl-cbt.php | dukungan `TUTORIAL_CBT_PROGRAM = 'reguler'`, isolasi query hasil/statistik/PDF/AJAX/review | simpan terakhir WIB 2026-12-03 14.51.11
+- admin/tutorial-rpl-cbt-review.php | dukungan `TUTORIAL_CBT_PROGRAM = 'reguler'` dan `$backUrl` dinamis | simpan terakhir WIB 2026-12-03 14.48.34
+- includes/sidebar.php | tambah `tutorial-cbt.php` & `tutorial-cbt-review.php` ke grup Tutorial Reguler (`nav-badge` 5) | simpan terakhir WIB 2026-12-03 14.48.36
+- admin/tutorial-cbt.php | route wrapper CBT Tutorial Reguler (baris 1–3) | simpan terakhir WIB 2026-12-03 14.48.03
+- admin/tutorial-cbt-review.php | route wrapper Review CBT Tutorial Reguler (baris 1–3) | simpan terakhir WIB 2026-12-03 14.48.05
+- tests/tutorial-reguler-cbt-duplication-test.php | unit test wrapper, sidebar, & isolasi `program_scope` | simpan terakhir WIB 2026-12-03 14.48.07
+
+**Verifikasi:** `git diff --check` pada seluruh file lulus tanpa error whitespace/konflik. Verifikasi `php -l` dan unit test PHP dijalankan di VPS setelah pull.
+
+**Batas:** Pengujian `program_scope` pada SQLite in-memory di VPS CLI bergantung pada ekstensi `pdo_sqlite`.
+
 ## 2026-12-03 14.42.15 +0700 — Tampilkan catatan di tabel nilai dosen & tombol silang hapus catatan
 
 **ID:** DOSEN-NILAI-CATATAN-TABLE-AND-CLEAR · **Parent Git:** 3f2a3700bf8a0ca62253966c8ae5964e2395a90b.

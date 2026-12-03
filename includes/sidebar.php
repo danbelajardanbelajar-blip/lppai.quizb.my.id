@@ -165,6 +165,8 @@ if (!function_exists('isNavGroupActive')) {
                 'tutorial-pengaturan-generate.php',
                 'tutorial-hasil-plotting.php',
                 'tutorial-rekap-absensi.php',
+                'tutorial-cbt.php',
+                'tutorial-cbt-review.php',
                 'rekap-nilai.php'
             ];
             $isTutorialGroupActive = isNavGroupActive($tutorialPages);
@@ -179,7 +181,7 @@ if (!function_exists('isNavGroupActive')) {
                 <button type="button" class="nav-group-toggle <?= $isTutorialGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isTutorialGroupActive ? 'true' : 'false' ?>">
                     <span class="icon">🏫</span>
                     <span class="nav-text">Tutorial Reguler</span>
-                    <span class="nav-badge">4</span>
+                    <span class="nav-badge">5</span>
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
@@ -208,6 +210,9 @@ if (!function_exists('isNavGroupActive')) {
                     </div>
                     <a href="<?= BASE_URL ?>/admin/tutorial-rekap-absensi.php" class="page-nav <?= menuActive('tutorial-rekap-absensi.php') ?>">
                         <span class="icon">📊</span> Rekap Kehadiran
+                    </a>
+                    <a href="<?= BASE_URL ?>/admin/tutorial-cbt.php" class="page-nav <?= menuActive('tutorial-cbt.php') ?>">
+                        <span class="icon">🧩</span> Ujian Tulis Tutorial (CBT)
                     </a>
                     <a href="<?= BASE_URL ?>/rekap-nilai.php" class="page-nav <?= menuActive('rekap-nilai.php') ?>">
                         <span class="icon">🎓</span> Rekapitulasi Nilai
