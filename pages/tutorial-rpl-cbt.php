@@ -112,6 +112,21 @@ if (!$membership && $isTesterPrivileged) {
 }
 
 require_once __DIR__ . '/../includes/user-exam-photo.php';
+ensureUserPhotoColumn($pdo);
+$refPhotoUploadError = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'upload_photo') {
+    if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
+        $refPhotoUploadError = 'Token keamanan tidak valid. Muat ulang halaman lalu coba lagi.';
+    } else {
+        $photoData = is_string($_POST['foto_data'] ?? null) ? $_POST['foto_data'] : '';
+        $res = saveVerifiedUserPhoto($pdo, $userId, $_FILES['foto_profil'] ?? [], $photoData);
+        if (!empty($res['success'])) {
+            header('Location: ' . BASE_URL . '/' . $cbtRouteSlug);
+            exit;
+        }
+        $refPhotoUploadError = $res['error'] ?? 'Foto acuan belum memenuhi persyaratan. Silakan coba lagi.';
+    }
+}
 $refPhoto = getUserExamReferencePhoto($pdo, $userId);
 
 $isKristen = function_exists('isPretesUserKristen') ? isPretesUserKristen($pdo, $userId) : false;
@@ -341,16 +356,79 @@ include __DIR__ . '/../includes/header.php';
     </div>
 
 <?php elseif ($isCameraRequired && empty($refPhoto)): ?>
-    <div class="card" style="border:2px solid #eab308; border-radius:16px; padding:32px 20px; text-align:center; margin-top:20px;">
-        <span style="font-size:48px; display:block; margin-bottom:12px;">📸</span>
-        <h3 style="margin:0 0 8px; font-weight:800; color:#854d0e;">Foto Profil Acuan Belum Tersedia</h3>
-        <p style="color:#64748b; font-size:14px; max-width:500px; margin:0 auto 20px; line-height:1.5;">
-            Sistem pengawasan AI memerlukan pasfoto resmi acuan Anda untuk memverifikasi keaslian peserta saat ujian berlangsung.
-        </p>
-        <a href="<?= BASE_URL ?>/profil.php" class="btn btn-primary" style="padding:10px 24px; font-weight:700; border-radius:10px;">
-            Perbarui Foto Profil ➔
-        </a>
+    <div class="card" id="cbtRefPhotoCard" style="border:2px solid #eab308; border-radius:16px; padding:28px 20px; margin:20px auto 0; max-width:560px; box-shadow:0 4px 18px rgba(15,23,42,0.06);">
+        <div style="text-align:center;">
+            <div id="profileAvatarPreview" style="width:120px; height:160px; margin:0 auto 14px; border-radius:16px; overflow:hidden; background:#f8fafc; border:2px dashed #eab308; display:flex; align-items:center; justify-content:center; font-size:40px;">
+                📸
+            </div>
+            <h3 style="margin:0 0 8px; font-weight:800; color:#854d0e;">Daftarkan Foto Acuan Wajah Terlebih Dahulu</h3>
+            <p style="color:#475569; font-size:13.5px; max-width:480px; margin:0 auto 16px; line-height:1.55;">
+                Anda belum memiliki pasfoto acuan ujian. Silakan unggah pasfoto atau ambil foto langsung dari kamera di bawah ini—setelah disimpan, ujian <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> akan langsung terbuka.
+            </p>
+        </div>
+
+        <?php if ($refPhotoUploadError !== ''): ?>
+            <div style="margin-bottom:14px; padding:10px 12px; border-radius:10px; background:#fef2f2; border:1px solid #fecaca; color:#b91c1c; font-size:13px; font-weight:600;">
+                ⚠️ <?= sanitize($refPhotoUploadError) ?>
+            </div>
+        <?php endif; ?>
+
+        <form method="POST" enctype="multipart/form-data" id="formUploadPhoto" style="text-align:left;">
+            <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
+            <input type="hidden" name="action" value="upload_photo">
+            <input type="hidden" name="foto_data" id="profilePhotoData" value="">
+
+            <div id="profilePhotoMethodBar" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
+                <button type="button" id="profilePhotoChooseFile" class="btn btn-secondary" style="font-size:12.5px; padding:9px 10px; border-radius:10px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:6px; border:1.5px solid var(--primary); background:#ecfdf5; color:#065f46;">
+                    <span>📁</span> Pilih File
+                </button>
+                <button type="button" id="profilePhotoCamera" class="btn btn-secondary" style="font-size:12.5px; padding:9px 10px; border-radius:10px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:6px;">
+                    <span>📷</span> Kamera
+                </button>
+            </div>
+
+            <div id="profilePhotoFileWrap" style="margin-bottom:12px;">
+                <label for="foto_profil" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:6px;">
+                    Pilih Foto (JPG, PNG, WEBP, maks 5MB):
+                </label>
+                <input type="file" name="foto_profil" id="foto_profil" accept="image/jpeg,image/png,image/webp" required
+                    style="width:100%; padding:8px 10px; font-size:12px; border:1.5px dashed #cbd5e1; border-radius:10px; background:#f8fafc; cursor:pointer;">
+            </div>
+
+            <div id="profilePhotoCameraBox" hidden style="margin-bottom:12px;">
+                <div style="position:relative; width:100%; max-width:240px; aspect-ratio:3/4; margin:0 auto 10px; border-radius:14px; overflow:hidden; background:#0f172a; border:2px solid #0f766e; box-shadow:0 4px 14px rgba(15,23,42,0.18);">
+                    <video id="profilePhotoVideo" autoplay playsinline muted hidden style="width:100%; height:100%; object-fit:cover; transform:scaleX(-1); display:block;"></video>
+                    <div aria-hidden="true" style="position:absolute; inset:14% 18%; border:2px dashed rgba(255,255,255,0.75); border-radius:50% / 44%; pointer-events:none; box-shadow:0 0 0 999px rgba(15,23,42,0.28);"></div>
+                </div>
+                <div style="display:flex; gap:8px; justify-content:center;">
+                    <button type="button" class="btn btn-primary" id="profilePhotoCapture" hidden style="flex:1; padding:9px 14px; font-size:13px; font-weight:700; border-radius:10px;">
+                        📸 Ambil Foto
+                    </button>
+                    <button type="button" class="btn btn-secondary" id="profilePhotoStop" hidden style="padding:9px 14px; font-size:13px; font-weight:600; border-radius:10px;">
+                        ✕ Tutup
+                    </button>
+                </div>
+            </div>
+
+            <p id="profilePhotoStatus" role="status" aria-live="polite" style="font-size:12.5px; line-height:1.55; margin:0 0 12px; padding:8px 10px; border-radius:8px; background:#f8fafc; color:#475569; border:1px solid #e2e8f0;">
+                Pilih file foto atau buka kamera untuk mengambil pasfoto 3:4.
+            </p>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="profilePhotoRetake" hidden class="btn btn-secondary" style="padding:9px 12px; font-size:12.5px; font-weight:700; border-radius:10px;">
+                    🔄 Foto Ulang
+                </button>
+                <button type="submit" id="profilePhotoSubmit" disabled class="btn btn-primary" style="flex:1; min-width:160px; font-size:13px; font-weight:700; padding:10px 14px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; gap:6px;">
+                    <span>💾</span> Simpan Foto &amp; Lanjutkan Ujian
+                </button>
+            </div>
+        </form>
+        <div style="margin-top:12px; text-align:center; font-size:12px; color:#64748b;">
+            Atau kelola foto di <a href="<?= BASE_URL ?>/profil.php" style="font-weight:700; color:#0f766e;">halaman Profil</a>.
+        </div>
     </div>
+    <script src="<?= BASE_URL ?>/assets/js/pretes-face-verifier.js?v=<?= filemtime(__DIR__ . '/../assets/js/pretes-face-verifier.js') ?>"></script>
+    <script src="<?= BASE_URL ?>/assets/js/profile-photo.js?v=<?= filemtime(__DIR__ . '/../assets/js/profile-photo.js') ?>"></script>
 
 <?php else: ?>
 

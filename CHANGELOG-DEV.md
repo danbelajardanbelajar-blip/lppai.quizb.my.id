@@ -1,3 +1,17 @@
+## 2026-12-03 21:35:45 +0700 — Pendaftaran foto acuan wajah langsung di halaman CBT Tutorial
+
+**ID:** TUTORIAL-CBT-INLINE-REF-PHOTO · **Parent Git:** 3e496553b8acec994f0adb570c2b0b1ba45e5357.
+
+**Perubahan/alasan:** Menambahkan handler `POST` (`action = upload_photo` dengan `verifyCsrf()` dan `saveVerifiedUserPhoto()`) serta form unggah file & kamera langsung (`#cbtRefPhotoCard`, memakai `pretes-face-verifier.js` & `profile-photo.js`) pada `pages/tutorial-rpl-cbt.php` saat `$isCameraRequired && empty($refPhoto)`. Dengan demikian, peserta Tutorial Reguler (`/tutorial-cbt.php`) maupun RPL (`/tutorial-rpl-cbt.php`) yang belum memiliki foto acuan dapat langsung mengunggah atau memotret wajah acuan di halaman ujian dan otomatis melanjutkan ke check-in ujian tanpa harus ke halaman Profil terlebih dahulu.
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- pages/tutorial-rpl-cbt.php | baris 114–130 (handler `POST` `upload_photo` + redirect PRG ke `$cbtRouteSlug`), baris 358–425 (kartu form unggah/kamera foto acuan + `pretes-face-verifier.js` & `profile-photo.js`) | simpan terakhir WIB 2026-12-03 21:35:27
+
+**Verifikasi:** `git diff --check` lulus; `php -l` dijalankan di VPS setelah pull.
+
+**Batas:** Pengujian alur unggah/kamera langsung di browser produksi saat `camera_mode = wajib` dan `refPhoto` kosong belum dijalankan.
+
 ## 2026-12-03 21:06:00 +0700 — Pembaruan redaksi pemberitahuan CBT Tutorial Reguler di beranda mahasiswa
 
 **ID:** TUTORIAL-REGULER-DASHBOARD-CBT-COPY · **Parent Git:** eb8e5e5ddb36a6e64f4c65095f084304cf14af99.
