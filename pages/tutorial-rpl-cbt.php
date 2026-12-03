@@ -117,7 +117,7 @@ $refPhoto = getUserExamReferencePhoto($pdo, $userId);
 $isKristen = function_exists('isPretesUserKristen') ? isPretesUserKristen($pdo, $userId) : false;
 $selectedSessionId = isset($_GET['session_id']) && (int)$_GET['session_id'] > 0
     ? (int)$_GET['session_id']
-    : ($isKristen ? 2 : 1);
+    : ($isRegulerCbt ? null : ($isKristen ? 2 : 1));
 
 $existingAttempt = ($classId > 0) ? tutorialRplCbtGetStudentAttempt($pdo, $userId, $classId) : null;
 $effectiveSessionId = $existingAttempt && !empty($existingAttempt['session_id'])

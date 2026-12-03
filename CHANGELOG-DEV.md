@@ -1,3 +1,18 @@
+## 2026-12-03 16:40:30 +0700 — Isolasi program_scope pada tutorialRplCbtGetSession() & default sesi Reguler
+
+**ID:** TUTORIAL-REGULER-CBT-SESSION-SCOPE-FIX · **Parent Git:** 3648768290127e6b2cc65e19ca11b059f8e4f90f.
+
+**Perubahan/alasan:** Menambahkan filter `program_scope` pada `tutorialRplCbtGetSession(PDO $pdo, ?int $id = null, ?string $program = null)` di `includes/tutorial-rpl-helper.php` serta mengatur default `$selectedSessionId = null` untuk mode `reguler` di `pages/tutorial-rpl-cbt.php` agar portal CBT Tutorial Reguler tidak mengambil sesi default ID 1/2 milik Tutorial RPL.
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- includes/tutorial-rpl-helper.php | baris 1516–1570 (`tutorialRplCbtGetSession` dengan parameter `$program` dan `$progCond`) | simpan terakhir WIB 2026-12-03 16:40:12
+- pages/tutorial-rpl-cbt.php | baris 117–120 (`$selectedSessionId = null` untuk `$isRegulerCbt`) | simpan terakhir WIB 2026-12-03 16:40:14
+
+**Verifikasi:** `git diff --check` lulus; `php -l` dan asersi non-PDO `tests/tutorial-reguler-cbt-duplication-test.php` dijalankan di VPS setelah pull.
+
+**Batas:** Bagian SQLite in-memory pada `tests/tutorial-reguler-cbt-duplication-test.php` tidak dapat dijalankan di CLI PHP VPS karena ketiadaan ekstensi `pdo_sqlite`.
+
 ## 2026-12-03 16:33:30 +0700 — Portal ujian CBT Tutorial Reguler mahasiswa & tautan di beranda
 
 **ID:** TUTORIAL-REGULER-STUDENT-CBT-DASHBOARD · **Parent Git:** abdf809644bbc567c51beccfe72446528a66fa53.

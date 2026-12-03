@@ -1514,10 +1514,20 @@ if (!function_exists('tutorialRplCbtGetSessions')) {
  * Mengambil data sesi CBT Tutorial RPL yang aktif atau berdasarkan ID.
  */
 if (!function_exists('tutorialRplCbtGetSession')) {
-    function tutorialRplCbtGetSession(PDO $pdo, ?int $id = null): array {
+    function tutorialRplCbtGetSession(PDO $pdo, ?int $id = null, ?string $program = null): array {
         ensureTutorialRplCbtTables($pdo);
+        $programNorm = $program !== null ? tutorialRplCbtNormalizeProgram($program) : null;
+        $progCond = '';
+        if ($programNorm === 'reguler') {
+            ensureTutorialRplCbtProgramScopeColumns($pdo);
+            $progCond = " AND LOWER(TRIM(COALESCE(program_scope, ''))) = 'reguler'";
+        } elseif ($programNorm === 'rpl') {
+            ensureTutorialRplCbtProgramScopeColumns($pdo);
+            $progCond = " AND (program_scope IS NULL OR TRIM(program_scope) = '' OR LOWER(TRIM(program_scope)) = 'rpl')";
+        }
+
         if ($id !== null && $id > 0) {
-            $stmt = $pdo->prepare("SELECT * FROM tutorial_rpl_cbt_sessions WHERE id = ?");
+            $stmt = $pdo->prepare("SELECT * FROM tutorial_rpl_cbt_sessions WHERE id = ?{$progCond}");
             $stmt->execute([$id]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             if ($row) {
@@ -1526,12 +1536,13 @@ if (!function_exists('tutorialRplCbtGetSession')) {
                 return $row;
             }
         }
-        $ses = $pdo->query("SELECT * FROM tutorial_rpl_cbt_sessions WHERE is_active = 1 ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        $ses = $pdo->query("SELECT * FROM tutorial_rpl_cbt_sessions WHERE is_active = 1{$progCond} ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
         if (!$ses) {
+            $progLabel = ($programNorm === 'reguler') ? 'Tutorial Reguler' : 'Tutorial RPL';
             return [
                 'id' => 0,
                 'code' => '',
-                'title' => 'Belum ada sesi ujian CBT Tutorial RPL',
+                'title' => "Belum ada sesi ujian CBT {$progLabel}",
                 'description' => null,
                 'package_ids_json' => '[]',
                 'package_ids' => [],
