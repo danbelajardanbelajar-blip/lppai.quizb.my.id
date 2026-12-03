@@ -1,3 +1,17 @@
+## 2026-12-03 21:06:00 +0700 — Pembaruan redaksi pemberitahuan CBT Tutorial Reguler di beranda mahasiswa
+
+**ID:** TUTORIAL-REGULER-DASHBOARD-CBT-COPY · **Parent Git:** eb8e5e5ddb36a6e64f4c65095f084304cf14af99.
+
+**Perubahan/alasan:** Mengubah kalimat pemberitahuan pada kartu `#dashboard-tutorial-reguler-cbt` di `pages/dashboard.php` saat ujian CBT Tutorial Reguler sudah dibuka dari *"Ujian tulis CBT Tutorial Reguler sudah dibuka. Silakan kerjakan ujian sesuai jadwal yang ditentukan."* menjadi *"Ujian tulis CBT Tutorial Reguler sudah dibuka. Silakan kerjakan ujian jika link mulai ujian sudah tersedia."*.
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- pages/dashboard.php | baris 467–468 (teks status pembukaan CBT Tutorial Reguler) | simpan terakhir WIB 2026-12-03 21:05:41
+
+**Verifikasi:** `git diff --check` lulus; `php -l` dijalankan di VPS setelah pull.
+
+**Batas:** Verifikasi tampilan langsung di browser produksi belum dilakukan.
+
 ## 2026-12-03 19:49:10 +0700 — Perbaikan alur UX tombol unggah & kamera foto profil
 
 **ID:** PROFILE-PHOTO-UX-IMPROVEMENT · **Parent Git:** f248d36677e878b7bb82c9f842381e87b431ee9c.

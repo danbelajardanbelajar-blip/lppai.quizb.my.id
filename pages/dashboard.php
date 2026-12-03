@@ -465,7 +465,7 @@ if (($user['role'] ?? '') === 'mahasiswa' && !$isRplUser && (!empty($tutorialReg
                 </a>
             <?php elseif ($regCbtOpen): ?>
                 <p style="margin:0 0 10px;color:#334155;font-size:13.5px;line-height:1.55;">
-                    Ujian tulis CBT Tutorial Reguler sudah dibuka. Silakan kerjakan ujian sesuai jadwal yang ditentukan.
+                    Ujian tulis CBT Tutorial Reguler sudah dibuka. Silakan kerjakan ujian jika link mulai ujian sudah tersedia.
                     <br><small style="color:#64748b;">Catatan: Kelulusan Tutorial Reguler membutuhkan Nilai CBT &ge; <?= (int)$regCbtPassGrade ?> dan seluruh 5 komponen nilai praktik &ge; 70.</small>
                 </p>
                 <a href="<?= BASE_URL ?>/tutorial-cbt.php" class="btn btn-primary" style="padding:9px 18px;font-weight:800;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
