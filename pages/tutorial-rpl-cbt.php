@@ -481,7 +481,7 @@ include __DIR__ . '/../includes/header.php';
 
         <div id="proctorViolationAlert" style="display:none; background:#fef2f2; border:2px solid #ef4444; color:#991b1b; padding:16px 20px; border-radius:14px; margin-bottom:20px; box-shadow:0 4px 14px rgba(239,68,68,0.15);">
             <div style="font-size:15px; font-weight:800; display:flex; align-items:center; gap:8px; margin-bottom:4px;">
-                <span>⚠️</span> <span>PERINGATAN PENGAWAS AI TUTORIAL RPL:</span>
+                <span>⚠️</span> <span>PERINGATAN PENGAWAS AI <?= htmlspecialchars(strtoupper($cbtProgramLabel), ENT_QUOTES, 'UTF-8') ?>:</span>
             </div>
             <div id="proctorViolationMsg" style="font-size:13.5px; line-height:1.5;"></div>
             <div style="margin-top:8px; font-size:12px; color:#b91c1c; font-weight:600;">

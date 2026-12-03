@@ -24,6 +24,6 @@ try {
     $reviewError = 'Data review belum dapat dimuat. Silakan coba kembali atau hubungi pengelola server.';
 }
 $reviewJenisKind = 'resmi';
-$reviewJenisLabel = 'Tutorial RPL' . (!empty($attempt['package_name']) ? ' · ' . $attempt['package_name'] : '');
+$reviewJenisLabel = ($isRegulerCbt ? 'Tutorial Reguler' : 'Tutorial RPL') . (!empty($attempt['package_name']) ? ' · ' . $attempt['package_name'] : '');
 $reviewPassingGrade = (float)($attempt['passing_grade'] ?? 70);
 include __DIR__ . '/../includes/cbt-attempt-review-view.php';

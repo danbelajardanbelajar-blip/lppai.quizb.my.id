@@ -1,3 +1,18 @@
+## 2026-12-03 16:44:00 +0700 — Perbaikan sisa label RPL di Review CBT & Peringatan Pengawas AI
+
+**ID:** TUTORIAL-REGULER-CBT-LABEL-CLEANUP · **Parent Git:** 53ac05d2d5d4edb94d607eb69031928ff663e43d.
+
+**Perubahan/alasan:** Mengganti dua sisa label statis `Tutorial RPL` yang masih tampil pada mode `reguler`: (1) `$reviewJenisLabel` pada `admin/tutorial-rpl-cbt-review.php` agar menampilkan `Tutorial Reguler` saat `TUTORIAL_CBT_PROGRAM === 'reguler'`, dan (2) judul peringatan pengawas AI pada `pages/tutorial-rpl-cbt.php` agar memakai `$cbtProgramLabel` (`PERINGATAN PENGAWAS AI TUTORIAL REGULER:`).
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- admin/tutorial-rpl-cbt-review.php | baris 27 (`$reviewJenisLabel` dinamis berdasarkan `$isRegulerCbt`) | simpan terakhir WIB 2026-12-03 16:43:44
+- pages/tutorial-rpl-cbt.php | baris 484 (`PERINGATAN PENGAWAS AI <?= ... $cbtProgramLabel ... ?>:`) | simpan terakhir WIB 2026-12-03 16:43:46
+
+**Verifikasi:** `git diff --check` lulus; `php -l` dijalankan di VPS setelah pull.
+
+**Batas:** Audit berbasis pencarian teks pada file CBT Reguler; verifikasi visual langsung di browser produksi belum dilakukan.
+
 ## 2026-12-03 16:40:30 +0700 — Isolasi program_scope pada tutorialRplCbtGetSession() & default sesi Reguler
 
 **ID:** TUTORIAL-REGULER-CBT-SESSION-SCOPE-FIX · **Parent Git:** 3648768290127e6b2cc65e19ca11b059f8e4f90f.
