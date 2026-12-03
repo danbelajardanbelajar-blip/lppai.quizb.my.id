@@ -126,8 +126,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 }
             }
 
-            $hasPositiveEdit = false;
             $knownGrades = array_merge(...array_values($materi_list));
+            $rawNotes = $_POST['notes'] ?? [];
+            $notes = [];
+            if (is_array($rawNotes)) {
+                foreach ($rawNotes as $k => $v) {
+                    if (!is_string($k) || !isset($knownGrades[$k]) || !is_string($v)) continue;
+                    $cleanNote = trim($v);
+                    if ($cleanNote !== '') {
+                        $notes[$k] = function_exists('mb_substr') ? mb_substr($cleanNote, 0, 500, 'UTF-8') : substr($cleanNote, 0, 500);
+                    }
+                }
+            }
+            if (!empty($notes)) {
+                $detail['_notes'] = $notes;
+            }
+
+            $hasPositiveEdit = false;
             foreach ((array)($_POST['edited_grade_keys'] ?? []) as $key) {
                 if (is_string($key) && isset($knownGrades[$key], $detail[$key]) && (float)$detail[$key] > 0) {
                     $hasPositiveEdit = true;
@@ -559,13 +574,17 @@ include __DIR__ . '/../includes/header.php';
                                         <input type="number" step="0.01" min="0" max="100" name="detail[<?= $key ?>]" id="input_<?= $key ?>" inputmode="decimal" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:4px;" placeholder="0-100">
                                     </td>
                                     <td class="nilai-rinci-quick" style="padding:10px 5px;">
-                                        <div class="nilai-quick-group" style="display:flex; gap:5px; flex-wrap:wrap;">
+                                        <div class="nilai-quick-group" style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">
                                             <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 60, this)">60</button>
                                             <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 70, this)">70</button>
                                             <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 80, this)">80</button>
                                             <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px;" onclick="setVal('<?= $key ?>', 90, this)">90</button>
                                             <button type="button" class="btn btn-sm btn-outline" style="padding:4px 8px; background:#dcfce7; color:#166534; border-color:#86efac;" onclick="setVal('<?= $key ?>', 100, this)">100</button>
+                                            <button type="button" class="btn btn-sm btn-outline btn-nilai-catatan" data-note-toggle="<?= $key ?>" aria-expanded="false" aria-controls="note_wrap_<?= $key ?>" onclick="toggleNilaiNote('<?= $key ?>', this)" style="padding:4px 8px; background:#f8fafc; color:#475569; border-color:#cbd5e1;" title="Tambah atau ubah catatan poin penilaian">📝 Catatan</button>
                                             <span class="nilai-save-status" role="status" data-grade-key="<?= $key ?>"></span>
+                                        </div>
+                                        <div id="note_wrap_<?= $key ?>" class="nilai-note-wrap" hidden style="margin-top:6px;">
+                                            <textarea name="notes[<?= $key ?>]" id="note_<?= $key ?>" class="nilai-note-input" data-note-key="<?= $key ?>" rows="2" maxlength="500" placeholder="Tulis catatan untuk <?= sanitize($materi) ?>..." style="width:100%; padding:6px 8px; border:1px solid #cbd5e1; border-radius:4px; font-size:12.5px; resize:vertical;"></textarea>
                                         </div>
                                     </td>
                                 </tr>
@@ -595,10 +614,36 @@ include __DIR__ . '/../includes/header.php';
     function trackNilaiChange(control) {
         var status = control.closest('tr').querySelector('.nilai-save-status');
         status.dataset.version = String(++nilaiFeedbackVersion);
-        if (control.nextElementSibling !== status) control.after(status);
+        if (!control.classList.contains('nilai-note-input') && control.nextElementSibling !== status) {
+            control.after(status);
+        }
         nilaiUnsavedStatuses.add(status);
         nilaiDirty = true;
         return status;
+    }
+
+    function updateNilaiNoteButtonState(key) {
+        var btn = document.querySelector('.btn-nilai-catatan[data-note-toggle="' + key + '"]');
+        var noteEl = document.getElementById('note_' + key);
+        if (!btn || !noteEl) return;
+        var hasNote = noteEl.value.trim() !== '';
+        btn.dataset.hasNote = hasNote ? '1' : '0';
+        btn.textContent = hasNote ? '📝 Catatan ✓' : '📝 Catatan';
+        btn.style.background = hasNote ? '#fef3c7' : '#f8fafc';
+        btn.style.color = hasNote ? '#92400e' : '#475569';
+        btn.style.borderColor = hasNote ? '#fcd34d' : '#cbd5e1';
+    }
+
+    function toggleNilaiNote(key, button) {
+        var wrap = document.getElementById('note_wrap_' + key);
+        if (!wrap) return;
+        var willShow = wrap.hidden;
+        wrap.hidden = !willShow;
+        if (button) button.setAttribute('aria-expanded', willShow ? 'true' : 'false');
+        if (willShow) {
+            var noteEl = document.getElementById('note_' + key);
+            if (noteEl) noteEl.focus();
+        }
     }
 
     function setNilaiStatus(status, text, state, attendance) {
@@ -647,18 +692,34 @@ include __DIR__ . '/../includes/header.php';
         document.getElementById('modal_nilai_title').textContent = selectedPanel
             ? 'Input Nilai ' + selectedPanel.dataset.nilaiLabel : 'Input Nilai Rinci';
 
-        // Clear all inputs first
+        // Clear all inputs and notes first
         var inputs = document.querySelectorAll('#formNilaiRinci input[type="number"]');
         inputs.forEach(function(inp) { inp.value = ''; });
+        document.querySelectorAll('#formNilaiRinci .nilai-note-input').forEach(function(inp) {
+            inp.value = '';
+            updateNilaiNoteButtonState(inp.dataset.noteKey);
+        });
+        document.querySelectorAll('#formNilaiRinci .nilai-note-wrap').forEach(function(wrap) { wrap.hidden = true; });
+        document.querySelectorAll('#formNilaiRinci .btn-nilai-catatan').forEach(function(btn) { btn.setAttribute('aria-expanded', 'false'); });
 
         // Parse and fill existing data
         if (detailJson && detailJson.trim() !== '') {
             try {
                 var detail = JSON.parse(detailJson);
                 for (var key in detail) {
+                    if (key === '_notes') continue;
                     var el = document.getElementById('input_' + key);
                     if (el) {
                         el.value = detail[key];
+                    }
+                }
+                if (detail._notes && typeof detail._notes === 'object') {
+                    for (var noteKey in detail._notes) {
+                        var noteEl = document.getElementById('note_' + noteKey);
+                        if (noteEl) {
+                            noteEl.value = detail._notes[noteKey];
+                            updateNilaiNoteButtonState(noteKey);
+                        }
                     }
                 }
             } catch (e) {
@@ -800,6 +861,15 @@ include __DIR__ . '/../includes/header.php';
             inp.addEventListener('input', scheduleAutoSaveNilai);
             inp.addEventListener('change', autoSaveNilaiNow);
             inp.addEventListener('blur', autoSaveNilaiNow);
+        });
+        var noteInputs = form.querySelectorAll('.nilai-note-input');
+        noteInputs.forEach(function(noteInp) {
+            noteInp.addEventListener('input', function(e) {
+                updateNilaiNoteButtonState(noteInp.dataset.noteKey);
+                scheduleAutoSaveNilai(e);
+            });
+            noteInp.addEventListener('change', autoSaveNilaiNow);
+            noteInp.addEventListener('blur', autoSaveNilaiNow);
         });
     })();
     </script>

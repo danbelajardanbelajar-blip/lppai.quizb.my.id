@@ -1,3 +1,18 @@
+## 2026-12-03 13.42.40 +0700 — Tambah tombol Catatan per poin penilaian di detail kelas dosen
+
+**ID:** DOSEN-NILAI-CATATAN-PER-ITEM · **Parent Git:** b196794c6662277d77b038bbc50cc6b7b1eb9b53.
+
+**Perubahan/alasan:** Menambahkan tombol **📝 Catatan** di sebelah kanan tombol angka `100` pada modal Input Nilai Rinci di `dosen/detail-kelas.php`. Dosen dapat membuka/menutup area catatan (maksimal 500 karakter) per poin penilaian, dengan indikator aktif (`📝 Catatan ✓` berwarna kuning) bila poin sudah memiliki catatan. Catatan disimpan dan dimuat otomatis bersama `nilai_detail` di bawah kunci `_notes` melalui `save_nilai_detail` tanpa memengaruhi perhitungan rata-rata kategori (`calcMateriAvg()`) maupun memicu pencatatan absensi otomatis.
+
+**Lokasi snapshot:** Waktu berikut adalah penyimpanan terakhir yang tersedia, bukan riwayat setiap ketikan:
+
+- dosen/detail-kelas.php | baris 117–151 (`save_nilai_detail` sanitasi & simpan `_notes`), 576–589 (tombol `📝 Catatan` & textarea `.nilai-note-input`), 614–643 (`trackNilaiChange`, `updateNilaiNoteButtonState`, `toggleNilaiNote`), 695–724 (`openNilaiModal` muat/reset catatan), 859–873 (`initNilaiAutoSave` listener catatan) | simpan terakhir WIB 2026-12-03 13.42.14
+- tests/dosen-nilai-catatan-test.php | unit test struktur tombol/input catatan & `calcMateriAvg()` dengan `_notes` | simpan terakhir WIB 2026-12-03 13.41.45
+
+**Verifikasi:** `git diff --check -- dosen/detail-kelas.php tests/dosen-nilai-catatan-test.php` lulus tanpa error whitespace/konflik. Binary `php` tidak tersedia di lingkungan lokal Windows sehingga `php -l` dan eksekusi test PHP belum dijalankan secara lokal.
+
+**Batas:** Catatan tersimpan di `tutorial_registrations.nilai_detail['_notes']` untuk tampilan modal dosen; belum ditambahkan ke tampilan mahasiswa atau ekspor rekap admin.
+
 ## 2026-12-01 21:26:20 +0700 — Modal edit presensi di rekap admin
 
 **ID:** ADMIN-TUTORIAL-REKAP-MODAL-EDIT-PRESENSI · **Parent Git:** 60a870105ce11e7d048da3373e8cf5b90b67ced8.
