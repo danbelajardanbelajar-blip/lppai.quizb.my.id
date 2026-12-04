@@ -1,3 +1,18 @@
+## 2026-12-04 09:07:52 +0700 — Perbaikan menu Tutorial untuk lulusan Pretes Reguler
+
+**ID:** SIDEBAR-TUTORIAL-ABAIKAN-HASIL-PRETES · **Parent Git:** 485477854517eb3542d2449261c1eaaeb8fd1fe4.
+
+**Perubahan dan alasan:** Sidebar melewati baris bertipe `pretest` saat mencari pendaftaran Tutorial terbaru. Hasil sinkronisasi kelulusan Pretes tidak lagi memunculkan menu Tutorial, sedangkan riwayat pendaftaran Tutorial tetap berlaku. Lulusan Pretes Reguler mendapat tautan Presensi Al Khidmah pada menu Absensi serta tautan Hasil Pretes dan Scan Pengambilan Sertifikat pada menu Pretes.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/tutorial-membership.php` — 2026-12-04 09:06:03 WIB, baris 82–112, deteksi riwayat Tutorial dengan melewati hasil sinkronisasi Pretes.
+- `includes/sidebar.php` — 2026-12-04 09:06:03 WIB, baris 519–522 dan 612–615, akses Presensi Al Khidmah untuk lulusan Pretes Reguler.
+- `tests/mahasiswa-unregistered-hide-menu-test.php` — 2026-12-04 09:06:03 WIB, baris 53–62, 88–94, dan 187–194, regresi catatan pretest dan akses menu.
+- `tests/pretes-aktif-hide-tutorial-menu-test.php` — 2026-12-04 09:07:02 WIB, baris 6–7 dan 44–69, fixture aturan periode pendaftaran Tutorial.
+
+**Verifikasi:** Lint empat file PHP, tiga tes sidebar untuk peserta belum terdaftar, periode Pretes aktif, dan peserta RPL, serta `git diff --check` lulus. Tes tambahan `tests/tutorial-pretes-menu-test.py` terhenti karena fixture tidak menyalin `includes/pretes-components.php`.
+
 ## 2026-12-04 08:51:25 +0700 — Tanggal Jumat pertama Al Khidmah untuk lulusan Pretes Reguler
 
 **ID:** PRETES-REGULER-JADWAL-ALKHIDMAH · **Parent Git:** a74eb8687bfa560a982148e5e11e610aa8dfc557.

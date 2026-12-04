@@ -57,6 +57,7 @@ $pdo->exec("
         gelombang TEXT,
         tahun_ajaran TEXT,
         status TEXT,
+        tipe_nilai TEXT,
         created_at TEXT
     );
     INSERT INTO master_gelombang (id, nama_gelombang, tahun_ajaran, semester, gelombang, status) 
@@ -87,6 +88,9 @@ $mhsPretesActive = ['id' => 30, 'role' => 'mahasiswa', 'is_active' => 1, 'nama_l
 // User 31: Mahasiswa TERDAFTAR PRETES LULUS
 $pdo->exec("INSERT INTO pretes_registrations (id, user_id, periode) VALUES (2, 31, '2026/2027')");
 $pdo->exec("INSERT INTO pretes_results (user_id, status_lulus, nilai) VALUES (31, 'lulus', 85.0)");
+$pdo->exec("INSERT INTO tutorial_registrations (user_id, tahun_ajaran, status, tipe_nilai, created_at)
+    VALUES (31, '2026/2027', 'lulus', 'pretest', '2026-11-13'),
+           (21, '2026/2027', 'lulus', ' PreTest ', '2026-11-13')");
 $mhsPretesLulus = ['id' => 31, 'role' => 'mahasiswa', 'is_active' => 1, 'nama_lengkap' => 'Mhs Pretes Lulus', 'jenis_program' => 'Reguler'];
 
 // User 40: Admin & Dosen
@@ -183,7 +187,11 @@ echo " [PASS] Mahasiswa terdaftar pretes aktif: Menu Pretes tampil, Menu Tutoria
 $htmlMhs31 = renderSidebarTest($pdo, $mhsPretesLulus);
 assert(strpos($htmlMhs31, '<div class="menu-label">Pretes</div>') !== false, "[FAIL] Mahasiswa pretes lulus harus melihat menu pretes");
 assert(strpos($htmlMhs31, '<div class="menu-label">Tutorial</div>') === false, "[FAIL] Mahasiswa pretes lulus dibebaskan dari tutorial (menu tutorial tersembunyi)");
-echo " [PASS] Mahasiswa lulus pretes: Menu Pretes tampil, Menu Tutorial tersembunyi (bebas tutorial).\n";
+assert(str_contains($htmlMhs31, '/pretes-hasil.php'), "[FAIL] Lulusan Pretes harus melihat Hasil Pretes");
+assert(str_contains($htmlMhs31, '/absensi-alkhidmah.php'), "[FAIL] Lulusan Pretes Reguler harus melihat Presensi Al Khidmah");
+assert(str_contains($htmlMhs31, '/ambil-sertifikat.php'), "[FAIL] Lulusan Pretes harus melihat Scan Pengambilan Sertifikat");
+assert(!str_contains($htmlMhs31, '/absensi-tutorial.php'), "[FAIL] Hasil Pretes tidak membuka Absensi Tutorial");
+echo " [PASS] Lulusan Pretes dengan hasil sinkronisasi: Hasil Pretes, Al Khidmah, dan sertifikat tampil tanpa menu Tutorial.\n";
 
 echo "\n=== 5. Validasi Role Admin dan Dosen Tetap Normal ===\n";
 

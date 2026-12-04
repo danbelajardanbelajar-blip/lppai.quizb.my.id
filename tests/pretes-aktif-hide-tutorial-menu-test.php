@@ -4,6 +4,7 @@
  */
 
 require_once __DIR__ . '/../includes/pretes-helper.php';
+require_once __DIR__ . '/../includes/tutorial-membership.php';
 
 $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -43,6 +44,10 @@ $pdo->exec("
     CREATE TABLE master_gelombang (
         id INTEGER PRIMARY KEY,
         nama_gelombang TEXT,
+        tahun_ajaran TEXT,
+        semester TEXT,
+        gelombang TEXT,
+        created_at TEXT,
         status TEXT
     );
     CREATE TABLE tutorial_classes (
@@ -56,9 +61,12 @@ $pdo->exec("
         user_id INTEGER,
         tutorial_class_id INTEGER,
         gelombang TEXT,
+        tahun_ajaran TEXT,
+        created_at TEXT,
         status TEXT
     );
-    INSERT INTO master_gelombang (id, nama_gelombang, status) VALUES (1, 'Gelombang 1', 'aktif');
+    INSERT INTO master_gelombang (id, nama_gelombang, tahun_ajaran, semester, gelombang, created_at, status)
+    VALUES (1, 'Gelombang 1', '2026/2027', 'Ganjil', 'gel1', '2026-11-06', 'aktif');
 ");
 
 // Setup Periode Pretes Aktif 2026/2027

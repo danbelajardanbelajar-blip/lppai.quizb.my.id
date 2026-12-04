@@ -518,7 +518,7 @@ if (!function_exists('isNavGroupActive')) {
             // Item dan label Absensi: tampil hanya bila ada item yang relevan dan tidak dalam pretes aktif
             $showAbsensiPretes    = !$hidePretesMenus;
             $showAbsensiTutorial  = $showTutorialMenus && $hasTutorialReg;
-            $showAbsensiAlKhidmah = $showTutorialMenus && $hasTutorialReg;
+            $showAbsensiAlKhidmah = ($showTutorialMenus && $hasTutorialReg) || (!$isRplStudent && $isLulusPretes);
             $hasAnyAbsensiItem    = $showAbsensiPretes || $showAbsensiTutorial || $showAbsensiAlKhidmah;
             ?>
             <!-- MAHASISWA MENU -->

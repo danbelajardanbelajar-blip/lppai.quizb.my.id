@@ -82,7 +82,7 @@ function tutorialActiveParticipants(PDO $pdo): array {
 if (!function_exists('studentHasTutorialRegistration')) {
     /**
      * Cek apakah mahasiswa terdaftar pada program tutorial (baik periode/status aktif maupun non-aktif).
-     * Mengembalikan true jika mahasiswa memiliki catatan pendaftaran tutorial yang tidak berstatus 'mengundurkan_diri'.
+     * Abaikan hasil sinkronisasi Pretes, lalu gunakan status pendaftaran Tutorial terbaru.
      *
      * @param PDO $pdo
      * @param array|null $user
@@ -94,15 +94,16 @@ if (!function_exists('studentHasTutorialRegistration')) {
         }
         try {
             $stmt = $pdo->prepare("
-                SELECT status FROM tutorial_registrations 
-                WHERE user_id = ? 
-                ORDER BY id DESC 
-                LIMIT 1
+                SELECT * FROM tutorial_registrations
+                WHERE user_id = ?
+                ORDER BY id DESC
             ");
             $stmt->execute([(int)$user['id']]);
-            $status = $stmt->fetchColumn();
-            if ($status !== false) {
-                return strtolower(trim((string)$status)) !== 'mengundurkan_diri';
+            while ($registration = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                if (strtolower(trim((string)($registration['tipe_nilai'] ?? ''))) === 'pretest') {
+                    continue;
+                }
+                return strtolower(trim((string)$registration['status'])) !== 'mengundurkan_diri';
             }
         } catch (Throwable $error) {
             error_log('studentHasTutorialRegistration error: ' . $error->getMessage());
