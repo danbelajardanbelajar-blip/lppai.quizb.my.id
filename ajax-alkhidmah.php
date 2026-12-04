@@ -20,8 +20,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $nim = $_SESSION['nim'];
 $qr_data_raw = $_POST['qr_data'] ?? '';
 $foto_base64 = $_POST['foto'] ?? '';
-$today = date('Y-m-d');
-$now = date('H:i:s');
+$nowWib = new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta'));
+$today = $nowWib->format('Y-m-d');
+$now = $nowWib->format('H:i:s');
 
 // 1. Validasi QR Data
 $qr_data = json_decode($qr_data_raw, true);
@@ -43,7 +44,7 @@ if (file_exists($configFile)) {
 }
 
 // 2. Validasi Hari Aktif
-$currentDay = date('l'); // Monday, Tuesday, etc.
+$currentDay = $nowWib->format('l'); // Monday, Tuesday, etc.
 if (!empty($config['hari_aktif']) && !in_array($currentDay, $config['hari_aktif'])) {
     echo json_encode(['status' => 'error', 'message' => 'Hari ini bukan hari aktif untuk absensi Al Khidmah.']);
     exit;

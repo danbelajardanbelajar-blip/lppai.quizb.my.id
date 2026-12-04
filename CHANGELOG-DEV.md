@@ -1,3 +1,16 @@
+## 2026-12-04 13:38:08 +0700 — Validasi jam scan dan tanggal QR Al Khidmah dalam WIB
+
+**ID:** ALKHIDMAH-SCAN-WIB · **Parent Git:** e0f5a8ba416267285c470a713a10136ed3f43d1e.
+
+**Perubahan dan alasan:** Pemindai membaca tanggal, hari, dan jam dalam Asia/Jakarta. Sebelumnya server membaca pukul 13.33 WIB sebagai 06.33 UTC sehingga scan datang ditolak pada rentang 13.00–15.00. QR admin serta tanggal bawaan presensi manual kini memakai WIB.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `ajax-alkhidmah.php` — 2026-12-04 13:37:15 WIB, baris 23–25 dan 47, tanggal, jam, dan hari pemindaian WIB.
+- `admin/absensi-alkhidmah.php` — 2026-12-04 13:37:15 WIB, baris 10–11, 72, 137–141, 241, dan 388, tanggal QR dan nilai awal presensi manual WIB.
+
+**Verifikasi:** Lint dua file PHP dan `git diff --check` lulus. Handler dengan fixture SQLite dan PHP berzona UTC diuji untuk hadir 13.33 WIB, pulang 16.01 WIB, sebelum jam buka, QR kedaluwarsa, serta batas tanggal tengah malam WIB.
+
 ## 2026-12-04 11:05:22 +0700 — Tombol scan Al Khidmah sesuai Jumat terjadwal
 
 **ID:** DASHBOARD-ALKHIDMAH-SCAN-JUMAT-JADWAL · **Parent Git:** 6276686e516045a413efa0822a1d1706e9c60741.

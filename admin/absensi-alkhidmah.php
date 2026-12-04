@@ -7,6 +7,8 @@ require_once __DIR__ . '/../includes/auth.php';
 requireAdmin();
 
 $pdo = getDBConnection();
+$nowWib = new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta'));
+$today = $nowWib->format('Y-m-d');
 
 // Load Config
 $configFile = __DIR__ . '/../config_alkhidmah.json';
@@ -67,7 +69,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'delete' && isset($_GET['id'])
 // Proses Tambah Manual
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'add_manual') {
     $nim = $_POST['nim'] ?? '';
-    $tanggal = $_POST['tanggal'] ?? date('Y-m-d');
+    $tanggal = $_POST['tanggal'] ?? $today;
     $waktu_hadir = !empty($_POST['waktu_hadir']) ? $_POST['waktu_hadir'] : null;
     $waktu_pulang = !empty($_POST['waktu_pulang']) ? $_POST['waktu_pulang'] : null;
 
@@ -132,8 +134,7 @@ $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
 $stmt->execute();
 $absensiData = $stmt->fetchAll();
 
-// Payload untuk QR Code hari ini
-$today = date('Y-m-d');
+// Payload untuk QR Code hari ini (WIB)
 $qrPayload = json_encode([
     'type' => 'alkhidmah',
     'date' => $today
@@ -237,7 +238,7 @@ include __DIR__ . '/../includes/header.php';
 
 <div class="card mb-4">
     <div class="card-header d-flex justify-content-between align-items-center">
-        <span>🕌 QR Code Absensi Al Khidmah Hari Ini (<?= htmlspecialchars(date('d F Y', strtotime($today))) ?>)</span>
+        <span>🕌 QR Code Absensi Al Khidmah Hari Ini (<?= htmlspecialchars($nowWib->format('d F Y')) ?>)</span>
         <button class="btn btn-primary no-print" id="btnPrint" onclick="window.print()" style="display:none;">🖨️ Print QR Code</button>
     </div>
     <div class="card-body">
@@ -384,7 +385,7 @@ include __DIR__ . '/../includes/header.php';
             
             <div class="form-group mb-3">
                 <label style="display:block; margin-bottom:8px; font-size:14px; color:#475569; font-weight:bold;">Tanggal</label>
-                <input type="date" name="tanggal" value="<?= date('Y-m-d') ?>" required class="form-control" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px;">
+                <input type="date" name="tanggal" value="<?= htmlspecialchars($today) ?>" required class="form-control" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px;">
             </div>
             
             <div style="display:flex; gap:15px; margin-bottom:24px;">
