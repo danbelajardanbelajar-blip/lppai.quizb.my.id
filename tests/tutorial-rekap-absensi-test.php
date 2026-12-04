@@ -14,6 +14,7 @@ copy(__DIR__ . '/../dosen/detail-kelas.php', $tempDir . '/dosen/detail-kelas.php
 copy(__DIR__ . '/../dosen/kelas.php', $tempDir . '/dosen/kelas.php');
 copy(__DIR__ . '/../dosen/dashboard.php', $tempDir . '/dosen/dashboard.php');
 copy(__DIR__ . '/../includes/sidebar.php', $tempDir . '/includes/sidebar.php');
+copy(__DIR__ . '/../includes/menu-rules.php', $tempDir . '/includes/menu-rules.php');
 copy(__DIR__ . '/../includes/user-helper.php', $tempDir . '/includes/user-helper.php');
 copy(__DIR__ . '/../includes/admin-tutorial-registration.php', $tempDir . '/includes/admin-tutorial-registration.php');
 copy(__DIR__ . '/../includes/pretes-helper.php', $tempDir . '/includes/pretes-helper.php');

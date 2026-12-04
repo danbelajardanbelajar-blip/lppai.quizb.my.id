@@ -21,9 +21,13 @@ if (isAdmin()) {
 $user = getCurrentUser();
 $pdo = getDBConnection();
 require_once __DIR__ . '/../includes/tutorial-membership.php';
-$hidePretesMenus = studentHasActiveTutorialRegistration($pdo, $user);
-// Riwayat pretes aktif maupun nonaktif: card absensi tidak ditampilkan di dashboard.
-$hideDashboardAttendance = studentHasPretesRegistration($pdo, $user);
+require_once __DIR__ . '/../includes/menu-rules.php';
+// Kartu beranda & sidebar membaca kondisi dari satu konteks (includes/menu-rules.php).
+$menuRuleContext = menuRuleContext($pdo, $user, 'mahasiswa');
+// Pengumuman & tryout (dihitung sebelum header) hanya dikecualikan bagi peserta tutorial aktif.
+$hidePretesAnnouncements = $menuRuleContext->fact('tutorial_aktif');
+// Riwayat pretes aktif maupun nonaktif: fitur absensi pretes tidak ditampilkan di dashboard.
+$hideDashboardAttendance = !menuRuleVisible('mhs.card.absensi', $menuRuleContext);
 
 // Get pretes status
 $stmt = $pdo->prepare("SELECT pr.*, ps.tanggal, ps.ruangan FROM pretes_results pr LEFT JOIN pretes_schedules ps ON pr.pretes_schedule_id = ps.id WHERE pr.user_id = ? ORDER BY pr.created_at DESC LIMIT 1");
@@ -152,7 +156,7 @@ try {
 
 // Peringatan wajib tryout hanya untuk peserta pretes aktif saat sesi benar-benar dibuka dan BELUM menyelesaikan ujian resmi CBT.
 $dashboardTryoutLink = null;
-if (!$hidePretesMenus && !$isPretesLulus && !$isCbtSubmitted) {
+if (!$hidePretesAnnouncements && !$isPretesLulus && !$isCbtSubmitted) {
     try {
         if (pretesExamIsRegisteredActive($pdo, $user)) {
             require_once __DIR__ . '/../includes/pretes-tryout.php';
@@ -215,7 +219,7 @@ foreach ($allAnnouncements as $ann) {
     }
 
     $tipe = $ann['tipe'];
-    if ($hidePretesMenus && (stripos($tipe, 'pretes') !== false
+    if ($hidePretesAnnouncements && (stripos($tipe, 'pretes') !== false
         || preg_match('~(?:^|/)(?:pretes[^/?]*|absensi-pretes)\.php(?:[?#]|$)~i', (string)($ann['link_tujuan'] ?? '')))) {
         continue;
     }
@@ -234,7 +238,7 @@ foreach ($allAnnouncements as $ann) {
     // 1b. Sembunyikan pengumuman pendaftaran pretes jika tidak berhak (mis. khusus RPL), sudah terdaftar di periode aktif, atau sudah lulus pretes
     if ($tipe === 'pendaftaran_pretes') {
         $alreadyRegisteredPretes = $activePretes ? ($pretesRegisteredActive > 0) : ($pretesRegistered > 0);
-        if ($hidePretesMenus || !$isEligibleActivePretes || $alreadyRegisteredPretes || ($pretesResult && ($pretesResult['status_lulus'] ?? '') === 'lulus')) {
+        if ($hidePretesAnnouncements || !$isEligibleActivePretes || $alreadyRegisteredPretes || ($pretesResult && ($pretesResult['status_lulus'] ?? '') === 'lulus')) {
             continue;
         }
     }
@@ -262,6 +266,20 @@ $alkNow = new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta'));
 $alkToday = $alkNow->format('Y-m-d');
 $isFirstFriday = (date('w') == 5 && date('j') <= 7);
 
+// Fakta khusus beranda untuk aturan kartu (lihat item mhs.card.* di includes/menu-rules.php).
+$menuRuleContext = $menuRuleContext->with([
+    'beranda_akun_mahasiswa' => ($user['role'] ?? '') === 'mahasiswa',
+    'beranda_tryout_dibuka' => $dashboardTryoutLink !== null,
+    'beranda_jadwal_alkhidmah' => !empty($alkJadwal),
+    'beranda_tutorial_reguler' => !empty($tutorialRegs),
+    'beranda_akun_penguji_sistem' => $isTesterPrivileged,
+    'beranda_pendaftaran_pretes' => !empty($myPretesReg),
+    'beranda_pretes_selesai' => $isPretesSelesai,
+    'beranda_cbt_terkumpul' => $isCbtSubmitted,
+    'jumat_pertama' => $isFirstFriday,
+]);
+$showCard = static fn(string $key): bool => menuRuleVisible($key, $menuRuleContext);
+
 include __DIR__ . '/../includes/header.php';
 ?>
 
@@ -285,7 +303,7 @@ include __DIR__ . '/../includes/header.php';
     </div>
 </div>
 
-<?php if ($dashboardTryoutLink): ?>
+<?php if ($showCard('mhs.card.tryout_wajib')): ?>
 <section class="card" id="dashboard-required-tryout" aria-labelledby="dashboard-required-tryout-title" style="border:1px solid #fcd34d;border-left:5px solid #d97706;background:#fffbeb;margin-bottom:24px;">
     <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
         <div style="flex:1;min-width:220px;">
@@ -299,7 +317,7 @@ include __DIR__ . '/../includes/header.php';
 <?php endif; ?>
 
 <!-- Al Khidmah Alert -->
-<?php if ($isFirstFriday && !$hideDashboardAttendance && !$alkJadwal): ?>
+<?php if ($showCard('mhs.card.alkhidmah_jumat')): ?>
 <div class="card" style="border-left: 4px solid #10b981; margin-bottom: 24px; background-color: #f0fdf4;">
     <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:15px;">
         <div style="display:flex;align-items:center;gap:15px;">
@@ -318,7 +336,7 @@ include __DIR__ . '/../includes/header.php';
 
 <!-- Stats -->
 <div class="stat-grid">
-    <?php if (!$hidePretesMenus): ?>
+    <?php if ($showCard('mhs.card.stat_pretes')): ?>
     <div class="stat-card">
         <div class="stat-icon green">✍️</div>
         <div class="stat-info">
@@ -336,6 +354,7 @@ include __DIR__ . '/../includes/header.php';
         </div>
     </div>
     <?php endif; ?>
+    <?php if ($showCard('mhs.card.stat_tutorial')): ?>
     <div class="stat-card">
         <div class="stat-icon orange">📚</div>
         <div class="stat-info">
@@ -368,11 +387,12 @@ include __DIR__ . '/../includes/header.php';
             <?php endif; ?>
         </div>
     </div>
+    <?php endif; ?>
 </div>
 
 <!-- Jadwal Majlis Dzikir Al Khidmah (peserta tutorial aktif; wajib sekali sesuai jadwal) -->
 <?php
-if ($alkJadwal):
+if ($alkJadwal && $showCard('mhs.card.jadwal_alkhidmah')):
     $alkAttendance = [];
     try {
         $stAlk = $pdo->prepare('SELECT waktu_hadir, waktu_pulang FROM absensi_alkhidmah WHERE nim = ? AND tanggal = ? LIMIT 1');
@@ -411,7 +431,7 @@ if ($alkJadwal):
 
 <?php
 // Kartu Ujian Tulis Tutorial (CBT) untuk peserta Tutorial Reguler (non-RPL)
-if (($user['role'] ?? '') === 'mahasiswa' && !$isRplUser && (!empty($tutorialRegs) || $isTesterPrivileged)):
+if ($showCard('mhs.card.cbt_tutorial_reguler')):
     if (file_exists(__DIR__ . '/../includes/tutorial-rpl-helper.php')) {
         require_once __DIR__ . '/../includes/tutorial-rpl-helper.php';
     }
@@ -489,7 +509,7 @@ if (($user['role'] ?? '') === 'mahasiswa' && !$isRplUser && (!empty($tutorialReg
 <?php endif; ?>
 
 <!-- Pretes Registration & Schedule (Disembunyikan jika pretes dinyatakan selesai atau CBT sudah selesai dikerjakan) -->
-<?php if (!$hidePretesMenus && $myPretesReg && !$isPretesSelesai && !$isCbtSubmitted): ?>
+<?php if ($showCard('mhs.card.jadwal_pretes')): ?>
 <div class="card" style="margin-bottom: 24px; border-left: 4px solid var(--primary); box-shadow: var(--shadow);">
     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#f8fafc;">
         <div style="display:flex; align-items:center; gap:10px;">
@@ -713,7 +733,7 @@ if (($user['role'] ?? '') === 'mahasiswa' && !$isRplUser && (!empty($tutorialReg
 <?php endif; ?>
 
 <!-- Kartu Hasil CBT Pretes (Tampil setelah mahasiswa menyelesaikan ujian resmi pretes) -->
-<?php if (!$hidePretesMenus && $myPretesReg && $isCbtSubmitted && function_exists('renderPretesCbtResultCard')): ?>
+<?php if ($showCard('mhs.card.hasil_cbt_pretes') && function_exists('renderPretesCbtResultCard')): ?>
 <div style="margin-bottom: 24px;">
     <div style="margin-bottom: 12px;">
         <h3 style="margin:0 0 4px 0; font-size:17px; font-weight:700; color:var(--text-dark);">
@@ -735,7 +755,7 @@ if (($user['role'] ?? '') === 'mahasiswa' && !$isRplUser && (!empty($tutorialReg
 <?php endif; ?>
 
 <!-- Banner Ringkasan Hasil Pretes (Tampil jika pretes dinyatakan selesai dan belum ada kartu hasil CBT) -->
-<?php if (!$hidePretesMenus && $myPretesReg && $isPretesSelesai && !$isCbtSubmitted): ?>
+<?php if ($showCard('mhs.card.pretes_selesai')): ?>
 <div class="card" style="margin-bottom: 24px; border-left: 4px solid <?= $isPretesLulus ? '#10b981' : '#ef4444' ?>; box-shadow: var(--shadow);">
     <div class="card-body" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; padding:18px 22px;">
         <div style="display:flex; align-items:center; gap:14px;">
@@ -769,7 +789,7 @@ if (($user['role'] ?? '') === 'mahasiswa' && !$isRplUser && (!empty($tutorialReg
 <?php endif; ?>
 
 <!-- Tutorial Registrations -->
-<?php if (!empty($tutorialRegs)): ?>
+<?php if ($showCard('mhs.card.tutorial_terdaftar')): ?>
 <div class="card">
     <div class="card-header">📚 Kelas Tutorial Saya</div>
     <div class="card-body">
@@ -843,6 +863,7 @@ if (($user['role'] ?? '') === 'mahasiswa' && !$isRplUser && (!empty($tutorialReg
 <?php endif; ?>
 
 <!-- Recent Announcements -->
+<?php if ($showCard('mhs.card.pengumuman')): ?>
 <div class="card">
     <div class="card-header">📢 Pengumuman Terbaru</div>
     <div class="card-body">
@@ -905,6 +926,7 @@ if (($user['role'] ?? '') === 'mahasiswa' && !$isRplUser && (!empty($tutorialReg
         <?php endif; ?>
     </div>
 </div>
+<?php endif; ?>
 
 <?php if (!$hideDashboardAttendance): ?>
 <script>

@@ -28,6 +28,20 @@ if (!function_exists('isNavGroupActive')) {
         return in_array($currentPage, $pages, true);
     }
 }
+
+// Aturan tampil/sembunyi menu per role & kondisi: includes/menu-rules.php.
+// Halaman yang sudah menyiapkan $menuRuleContext (mis. beranda) memakai konteks yang sama.
+require_once __DIR__ . '/menu-rules.php';
+$menuDb = null;
+if (!$isAdmin && function_exists('getDBConnection')) {
+    try {
+        $menuDb = getDBConnection();
+    } catch (Throwable $e) {
+        $menuDb = null;
+    }
+}
+$menuCtx = menuRuleContextFor($menuDb, $currentUser ?? null, $menuRuleContext ?? null);
+$menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
 ?>
 <aside class="sidebar">
     <div class="sidebar-header">
@@ -50,10 +64,12 @@ if (!function_exists('isNavGroupActive')) {
         <?php if ($isAdmin): ?>
             <!-- ADMIN MENU -->
             <div class="menu-label">Menu Utama</div>
+            <?php if ($menuShow('admin.sidebar.dashboard')): ?>
             <a href="<?= BASE_URL ?>/admin/dashboard.php" class="page-nav <?= menuActive('dashboard.php') ?>">
                 <span class="icon">📊</span>
                 <span class="nav-text">Dashboard Admin</span>
             </a>
+            <?php endif; ?>
 
             <!-- MANAJEMEN PRETES -->
             <?php
@@ -78,30 +94,46 @@ if (!function_exists('isNavGroupActive')) {
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
+                    <?php if ($menuShow('admin.sidebar.pretes_pengaturan_tutor')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-pengaturan-tutor.php" class="page-nav <?= menuActive('pretes-pengaturan-tutor.php') ?>">
                         <span class="icon">🧑‍🏫</span> Pengaturan Tutor
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_dosen')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-dosen.php" class="page-nav <?= menuActive('pretes-dosen.php') ?>">
                         <span class="icon">👨‍🏫</span> Penguji & Kuota Pretes
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_jadwal')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-jadwal.php" class="page-nav <?= menuActive('pretes-jadwal.php') ?>">
                         <span class="icon">📅</span> Kelola Jadwal Pretes
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_peserta')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-peserta.php" class="page-nav <?= menuActive('pretes-peserta.php') ?>">
                         <span class="icon">👥</span> Data Peserta Pretes
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_nilai')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-nilai.php" class="<?= menuActive('pretes-nilai.php') ?>" data-no-spa>
                         <span class="icon">📚</span> Nilai Rinci & Absensi Pretes
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_tugas')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-tugas.php" class="page-nav <?= menuActive('pretes-tugas.php') ?>">
                         <span class="icon">📋</span> Kelola Tugas Pretes
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_cbt')): ?>
                     <a href="<?= BASE_URL ?>/pretes-ujian.php?cbt_bank=1" class="<?= $isCbtRegulerActive ? 'active' : '' ?>" data-no-spa>
                         <span class="icon">🧩</span> Bank Soal & Hasil CBT
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_rekap_nilai')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-rekap-nilai.php" class="page-nav <?= menuActive('pretes-rekap-nilai.php') ?>">
                         <span class="icon">🎓</span> Rekapitulasi Nilai Pretes
                     </a>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -129,30 +161,46 @@ if (!function_exists('isNavGroupActive')) {
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
+                    <?php if ($menuShow('admin.sidebar.pretes_rpl_pengaturan_tutor')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-rpl-pengaturan-tutor.php" class="page-nav <?= menuActive('pretes-rpl-pengaturan-tutor.php') ?>">
                         <span class="icon">🧑‍🏫</span> Pengaturan Tutor
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_rpl_dosen')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-rpl-dosen.php" class="page-nav <?= menuActive('pretes-rpl-dosen.php') ?>">
                         <span class="icon">👨‍🏫</span> Penguji & Kuota Pretes
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_rpl_jadwal')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-rpl-jadwal.php" class="page-nav <?= menuActive('pretes-rpl-jadwal.php') ?>">
                         <span class="icon">📅</span> Kelola Jadwal Pretes
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_rpl_peserta')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-rpl-peserta.php" class="page-nav <?= menuActive('pretes-rpl-peserta.php') ?>">
                         <span class="icon">👥</span> Data Peserta Pretes
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_rpl_nilai')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-rpl-nilai.php" class="<?= menuActive('pretes-rpl-nilai.php') ?>" data-no-spa>
                         <span class="icon">📚</span> Nilai Rinci & Absensi Pretes
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_rpl_tugas')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-rpl-tugas.php" class="page-nav <?= menuActive('pretes-rpl-tugas.php') ?>">
                         <span class="icon">📋</span> Kelola Tugas Pretes
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_rpl_cbt')): ?>
                     <a href="<?= BASE_URL ?>/pretes-ujian.php?cbt_bank=1&program=rpl" class="<?= $isCbtRplActive ? 'active' : '' ?>" data-no-spa>
                         <span class="icon">🧩</span> Bank Soal & Hasil CBT
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pretes_rpl_rekap_nilai')): ?>
                     <a href="<?= BASE_URL ?>/admin/pretes-rpl-rekap-nilai.php" class="page-nav <?= menuActive('pretes-rpl-rekap-nilai.php') ?>">
                         <span class="icon">🎓</span> Rekapitulasi Nilai Pretes
                     </a>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -185,38 +233,54 @@ if (!function_exists('isNavGroupActive')) {
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
+                    <?php if ($menuShow('admin.sidebar.tutorial_kelas')): ?>
                     <a href="<?= BASE_URL ?>/admin/tutorial-kelas.php" class="page-nav <?= menuActive('tutorial-kelas.php') ?>">
                         <span class="icon">🏫</span> Kelola Kelas Tutorial
                     </a>
+                    <?php endif; ?>
                     <div class="menu-item has-submenu">
                         <a href="#" class="page-nav submenu-toggle <?= $isTutorialSubmenuActive ? 'active' : '' ?>">
                             <span class="icon">📋</span> Data Peserta Tutorial
                             <span class="arrow" style="float: right; font-size: 10px; margin-top: 4px; transition: transform 0.2s;<?= $isTutorialSubmenuActive ? ' transform: rotate(180deg);' : '' ?>">▼</span>
                         </a>
                         <div class="submenu" style="display: <?= $isTutorialSubmenuActive ? 'block' : 'none' ?>;">
+                            <?php if ($menuShow('admin.sidebar.tutorial_pendaftaran_kolektif')): ?>
                             <a href="<?= BASE_URL ?>/admin/tutorial-pendaftaran-kolektif.php" class="page-nav <?= menuActive('tutorial-pendaftaran-kolektif.php') ?>">
                                 Pendaftaran Kolektif
                             </a>
+                            <?php endif; ?>
+                            <?php if ($menuShow('admin.sidebar.tutorial_data_pendaftar')): ?>
                             <a href="<?= BASE_URL ?>/admin/tutorial-data-pendaftar.php" class="page-nav <?= menuActive('tutorial-data-pendaftar.php') ?>">
                                 Data Pendaftar
                             </a>
+                            <?php endif; ?>
+                            <?php if ($menuShow('admin.sidebar.tutorial_pengaturan_generate')): ?>
                             <a href="<?= BASE_URL ?>/admin/tutorial-pengaturan-generate.php" class="page-nav <?= menuActive('tutorial-pengaturan-generate.php') ?>">
                                 Pengaturan & Generate
                             </a>
+                            <?php endif; ?>
+                            <?php if ($menuShow('admin.sidebar.tutorial_hasil_plotting')): ?>
                             <a href="<?= BASE_URL ?>/admin/tutorial-hasil-plotting.php" class="page-nav <?= menuActive('tutorial-hasil-plotting.php') ?>">
                                 Hasil Plotting & Jadwal
                             </a>
+                            <?php endif; ?>
                         </div>
                     </div>
+                    <?php if ($menuShow('admin.sidebar.tutorial_rekap_absensi')): ?>
                     <a href="<?= BASE_URL ?>/admin/tutorial-rekap-absensi.php" class="page-nav <?= menuActive('tutorial-rekap-absensi.php') ?>">
                         <span class="icon">📊</span> Rekap Kehadiran
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.tutorial_cbt')): ?>
                     <a href="<?= BASE_URL ?>/admin/tutorial-cbt.php" class="page-nav <?= menuActive('tutorial-cbt.php') ?>">
                         <span class="icon">🧩</span> Ujian Tulis Tutorial (CBT)
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.tutorial_rekap_nilai')): ?>
                     <a href="<?= BASE_URL ?>/rekap-nilai.php" class="page-nav <?= menuActive('rekap-nilai.php') ?>">
                         <span class="icon">🎓</span> Rekapitulasi Nilai
                     </a>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -243,30 +307,46 @@ if (!function_exists('isNavGroupActive')) {
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
+                    <?php if ($menuShow('admin.sidebar.tutorial_rpl_periode')): ?>
                     <a href="<?= BASE_URL ?>/admin/tutorial-rpl-periode.php" class="page-nav <?= menuActive('tutorial-rpl-periode.php') ?>">
                         <span class="icon">📅</span> Periode Pendaftaran RPL
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.tutorial_rpl_pendaftaran')): ?>
                     <a href="<?= BASE_URL ?>/admin/tutorial-rpl-pendaftaran.php" class="page-nav <?= menuActive('tutorial-rpl-pendaftaran.php') ?>">
                         <span class="icon">📝</span> Data Pendaftar Tutorial RPL
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.tutorial_rpl_pengaturan_generate')): ?>
                     <a href="<?= BASE_URL ?>/admin/tutorial-rpl-pengaturan-generate.php" class="page-nav <?= menuActive('tutorial-rpl-pengaturan-generate.php') ?>">
                         <span class="icon">⚡</span> Pengaturan &amp; Generate RPL
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.tutorial_rpl_kelas')): ?>
                     <a href="<?= BASE_URL ?>/admin/tutorial-rpl-kelas.php" class="page-nav <?= menuActive('tutorial-rpl-kelas.php') ?>">
                         <span class="icon">🏫</span> Kelola Kelompok &amp; Tutor
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.tutorial_rpl_tugas')): ?>
                     <a href="<?= BASE_URL ?>/admin/tutorial-rpl-tugas.php" class="page-nav <?= menuActive('tutorial-rpl-tugas.php') ?>">
                         <span class="icon">📋</span> Kelola Tugas Tutorial RPL
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.tutorial_rpl_presensi')): ?>
                     <a href="<?= BASE_URL ?>/admin/tutorial-rpl-presensi.php" class="page-nav <?= menuActive('tutorial-rpl-presensi.php') ?>">
                         <span class="icon">✅</span> Verifikasi Tugas & Presensi
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.tutorial_rpl_cbt')): ?>
                     <a href="<?= BASE_URL ?>/admin/tutorial-rpl-cbt.php" class="page-nav <?= menuActive('tutorial-rpl-cbt.php') ?>">
                         <span class="icon">🧩</span> Ujian Tulis Tutorial (CBT)
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.tutorial_rpl_nilai')): ?>
                     <a href="<?= BASE_URL ?>/admin/tutorial-rpl-nilai.php" class="page-nav <?= menuActive('tutorial-rpl-nilai.php') ?>">
                         <span class="icon">🎓</span> Rekapitulasi Nilai RPL
                     </a>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -283,12 +363,16 @@ if (!function_exists('isNavGroupActive')) {
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
+                    <?php if ($menuShow('admin.sidebar.kelola_nilai')): ?>
                     <a href="<?= BASE_URL ?>/admin/kelola-nilai.php" class="page-nav <?= menuActive('kelola-nilai.php') ?>">
                         <span class="icon">📊</span> Kelola Nilai (Lama)
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.pengambilan_sertifikat')): ?>
                     <a href="<?= BASE_URL ?>/admin/pengambilan-sertifikat.php" class="page-nav <?= menuActive('pengambilan-sertifikat.php') ?>">
                         <span class="icon">🎓</span> Pengambilan Sertifikat
                     </a>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -304,15 +388,21 @@ if (!function_exists('isNavGroupActive')) {
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
+                    <?php if ($menuShow('admin.sidebar.keuangan_rencana')): ?>
                     <a href="<?= BASE_URL ?>/admin/keuangan.php?view=rencana-anggaran" class="page-nav <?= (isset($_GET['view']) && $_GET['view'] === 'rencana-anggaran') ? 'active' : '' ?>">
                         <span class="icon">📑</span> Rencana Anggaran
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.keuangan_transaksi')): ?>
                     <a href="<?= BASE_URL ?>/admin/keuangan.php?view=transaksi" class="page-nav <?= (isset($_GET['view']) && $_GET['view'] === 'transaksi') ? 'active' : '' ?>">
                         <span class="icon">💳</span> Transaksi (In/Out)
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.keuangan_laporan')): ?>
                     <a href="<?= BASE_URL ?>/admin/keuangan.php?view=laporan" class="page-nav <?= (isset($_GET['view']) && $_GET['view'] === 'laporan') ? 'active' : '' ?>">
                         <span class="icon">📈</span> Laporan
                     </a>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -329,18 +419,26 @@ if (!function_exists('isNavGroupActive')) {
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
+                    <?php if ($menuShow('admin.sidebar.users')): ?>
                     <a href="<?= BASE_URL ?>/admin/users.php" class="page-nav <?= menuActive('users.php') ?>">
                         <span class="icon">👥</span> Kelola Pengguna
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.ruangan')): ?>
                     <a href="<?= BASE_URL ?>/admin/ruangan.php" class="page-nav <?= menuActive('ruangan.php') ?>">
                         <span class="icon">🏢</span> Kelola Ruangan
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.absensi_alkhidmah')): ?>
                     <a href="<?= BASE_URL ?>/admin/absensi-alkhidmah.php" class="page-nav <?= menuActive('absensi-alkhidmah.php') ?>">
                         <span class="icon">📅</span> Absensi Al Khidmah
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.rekap_alkhidmah')): ?>
                     <a href="<?= BASE_URL ?>/admin/rekap-alkhidmah.php" class="page-nav <?= menuActive('rekap-alkhidmah.php') ?>">
                         <span class="icon">📊</span> Rekap Kehadiran Al Khidmah
                     </a>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -357,12 +455,16 @@ if (!function_exists('isNavGroupActive')) {
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
+                    <?php if ($menuShow('admin.sidebar.inventaris_surat')): ?>
                     <a href="<?= BASE_URL ?>/admin/inventaris-surat.php" class="page-nav <?= menuActive('inventaris-surat.php') ?>">
                         <span class="icon">📑</span> Inventaris Surat
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.jaminan')): ?>
                     <a href="<?= BASE_URL ?>/admin/jaminan.php" class="page-nav <?= menuActive('jaminan.php') ?>">
                         <span class="icon">💳</span> Jaminan Mahasiswa
                     </a>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -379,69 +481,66 @@ if (!function_exists('isNavGroupActive')) {
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
+                    <?php if ($menuShow('admin.sidebar.pengumuman')): ?>
                     <a href="<?= BASE_URL ?>/admin/pengumuman.php" class="page-nav <?= menuActive('pengumuman.php') ?>">
                         <span class="icon">📢</span> Kelola Pengumuman
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.log_aktivitas')): ?>
                     <a href="<?= BASE_URL ?>/admin/log-aktivitas.php" class="page-nav <?= menuActive('log-aktivitas.php') ?>">
                         <span class="icon">📜</span> Log Aktivitas
                     </a>
+                    <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.backup_restore')): ?>
                     <a href="<?= BASE_URL ?>/admin/backup-restore.php" class="page-nav <?= menuActive('backup-restore.php') ?>">
                         <span class="icon">💾</span> Backup & Restore
                     </a>
+                    <?php endif; ?>
                 </div>
             </div>
         <?php elseif ($isDosen): ?>
             <!-- DOSEN MENU -->
             <div class="menu-label">Dashboard</div>
+            <?php if ($menuShow('dosen.sidebar.dashboard')): ?>
             <a href="<?= BASE_URL ?>/dosen/dashboard.php" class="page-nav <?= menuActive('dashboard.php') ?>">
                 <span class="icon">🏠</span>
                 <span class="nav-text">Dashboard Dosen</span>
             </a>
+            <?php endif; ?>
 
             <div class="menu-label">Akademik</div>
-            <?php
-            // Menu pretes hanya untuk dosen yang terjadwal sebagai penguji pada periode pretes aktif
-            // (dicocokkan lewat NIM akun dosen, bukan nama). Lihat includes/pretes-examiner.php.
-            $showDosenPretesMenu = false;
-            if (function_exists('getDBConnection')) {
-                try {
-                    require_once __DIR__ . '/pretes-examiner.php';
-                    $showDosenPretesMenu = pretesExaminerIsScheduled(getDBConnection(), $currentUser ?? null);
-                } catch (Throwable $e) { $showDosenPretesMenu = false; }
-            }
-            ?>
-            <?php if ($showDosenPretesMenu): ?>
+            <?php // Menu pretes: dosen terjadwal sebagai penguji (dicocokkan lewat NIM). Lihat includes/pretes-examiner.php. ?>
+            <?php if ($menuShow('dosen.sidebar.pretes')): ?>
             <a href="<?= BASE_URL ?>/dosen/pretes.php" class="<?= menuActive('pretes.php') ?>" data-no-spa>
                 <span class="icon">📝</span>
                 <span class="nav-text">Penilaian & Absensi Pretes</span>
             </a>
+            <?php endif; ?>
+            <?php if ($menuShow('dosen.sidebar.pretes_rekap')): ?>
             <a href="<?= BASE_URL ?>/dosen/pretes-rekap-nilai.php" class="page-nav <?= menuActive('pretes-rekap-nilai.php') ?>">
                 <span class="icon">🎓</span>
                 <span class="nav-text">Rekapitulasi Nilai Pretes</span>
             </a>
             <?php endif; ?>
+            <?php if ($menuShow('dosen.sidebar.kelas')): ?>
             <a href="<?= BASE_URL ?>/dosen/kelas.php" class="page-nav <?= menuActive('kelas.php') ?>">
                 <span class="icon">🏫</span>
                 <span class="nav-text">Kelas Anda</span>
             </a>
+            <?php endif; ?>
+            <?php if ($menuShow('dosen.sidebar.diktat')): ?>
             <a href="<?= BASE_URL ?>/dosen/diktat.php" class="page-nav <?= menuActive('diktat.php') ?>">
                 <span class="icon">📖</span>
                 <span class="nav-text">Diktat Tutorial</span>
             </a>
+            <?php endif; ?>
+            <?php if ($menuShow('dosen.sidebar.rekap_nilai')): ?>
             <a href="<?= BASE_URL ?>/rekap-nilai.php" class="page-nav <?= menuActive('rekap-nilai.php') ?>">
                 <span class="icon">🎓</span>
                 <span class="nav-text">Rekapitulasi Nilai</span>
             </a>
-                    <?php
-            $showDosenTutorialRpl = false;
-            if (function_exists('getDBConnection')) {
-                try {
-                    require_once __DIR__ . '/tutorial-rpl-helper.php';
-                    $showDosenTutorialRpl = tutorialRplIsTutor(getDBConnection(), $currentUser ?? null);
-                } catch (Throwable $e) { $showDosenTutorialRpl = false; }
-            }
-            ?>
-            <?php if ($showDosenTutorialRpl): ?>
+            <?php endif; ?>
+            <?php if ($menuShow('dosen.sidebar.tutorial_rpl')): ?>
             <a href="<?= BASE_URL ?>/dosen/tutorial-rpl.php" class="page-nav <?= menuActive('tutorial-rpl.php') ?>">
                 <span class="icon">🌐</span>
                 <span class="nav-text">Tutorial RPL</span>
@@ -449,105 +548,49 @@ if (!function_exists('isNavGroupActive')) {
             <?php endif; ?>
 <?php else: ?>
             <?php
-            require_once __DIR__ . '/pretes-helper.php';
-            require_once __DIR__ . '/tutorial-membership.php';
-
-            $db = null;
-            if (function_exists('getDBConnection')) {
-                try {
-                    $db = getDBConnection();
-                } catch (Throwable $e) {
-                    $db = null;
+            // Kondisi mahasiswa (tahap pretes, tahap tutorial, RPL, absensi) didefinisikan di
+            // includes/menu-rules.php: menu_pretes_tampil, sedang_pretes, menu_tutorial_tampil.
+            $menuAnyShown = static function (array $keys) use ($menuShow): bool {
+                foreach ($keys as $key) {
+                    if ($menuShow($key)) return true;
                 }
-            }
-
-            $hasTutorialReg = ($db && function_exists('studentHasTutorialRegistration'))
-                ? studentHasTutorialRegistration($db, $currentUser ?? null)
-                : false;
-            $hasPretesReg = ($db && function_exists('studentHasPretesRegistration'))
-                ? studentHasPretesRegistration($db, $currentUser ?? null)
-                : false;
-            $hasActiveTutorialReg = ($db && function_exists('studentHasActiveTutorialRegistration'))
-                ? studentHasActiveTutorialRegistration($db, $currentUser ?? null)
-                : false;
-
-            $isRplStudent = strtoupper(trim((string)($currentUser['jenis_program'] ?? ''))) === 'RPL';
-            $isRplLulus = false;
-            $isRplRegistered = false;
-            if ($isRplStudent && $db) {
-                require_once __DIR__ . '/tutorial-rpl-helper.php';
-                $isRplLulus = tutorialRplIsUserLulus($db, (int)($currentUser['id'] ?? 0));
-                $isRplRegistered = tutorialRplIsUserRegistered($db, (int)($currentUser['id'] ?? 0));
-            }
-
-            // Sembunyikan menu pretes jika:
-            // 1. Mahasiswa tidak terdaftar pretes sama sekali (baik periode/status aktif maupun non-aktif), ATAU
-            // 2. Mahasiswa memiliki pendaftaran tutorial reguler aktif, ATAU
-            // 3. Mahasiswa RPL sudah mendaftar/menjadi anggota/lulus Tutorial RPL.
-            $hidePretesMenus = (!$hasPretesReg) || $hasActiveTutorialReg
-                || ($isRplStudent && ($isRplRegistered || $isRplLulus));
-            $showDaftarPretesMenu = ($db && function_exists('shouldShowDaftarPretesToStudent'))
-                ? shouldShowDaftarPretesToStudent($db, $currentUser ?? null)
-                : true;
-            $isMahasiswaPretesAktif = !$hidePretesMenus && $db && function_exists('isMahasiswaPretesAktif')
-                && isMahasiswaPretesAktif($db, $currentUser ?? null);
-
-            // Sembunyikan menu tutorial jika:
-            // 1. Mahasiswa sedang dalam tahapan pretes aktif, ATAU
-            // 2. Mahasiswa tidak terdaftar tutorial dan tidak terdaftar pretes yang membutuhkan tutorial
-            //    (Mahasiswa yang telah lulus pretes dibebaskan dari tutorial).
-            $isLulusPretes = ($currentUser && $db && function_exists('isUserLulusPretes'))
-                ? isUserLulusPretes($db, (int)($currentUser['id'] ?? 0))
-                : false;
-            $showTutorialMenus = !$isRplStudent && !$isMahasiswaPretesAktif && ($hasTutorialReg || ($hasPretesReg && !$isLulusPretes));
-            $showTutorialPendaftaranMenu = $showTutorialMenus && !$hasActiveTutorialReg && $db
-                && function_exists('tutorialRegistrationPeriodOpen')
-                && tutorialRegistrationPeriodOpen($db);
-            $showTutorialCertificateMenu = $showTutorialMenus && $db
-                && function_exists('studentCanAccessCertificateScan')
-                && studentCanAccessCertificateScan($db, $currentUser ?? null);
-            // Sudah lulus pretes: tidak perlu mendaftar pretes lagi
-            if ($isLulusPretes) $showDaftarPretesMenu = false;
-            // Menu sertifikat bagi yang lulus pretes (bila menu tutorial yang memuatnya tidak tampil).
-            // RPL mode "cukup CBT": baru tampil setelah ada pengumuman Pengambilan Sertifikat Pretes.
-            $showPretesSertifikatMenu = false;
-            if ($isLulusPretes && !$showTutorialMenus && !$hidePretesMenus && $db) {
-                require_once __DIR__ . '/pretes-certificate.php';
-                $showPretesSertifikatMenu = pretesIsRplCbtOnlyUser($currentUser ?? null)
-                    ? (pretesCertificateAnnouncement($db, $currentUser) !== null)
-                    : true;
-            }
-
-            // Item dan label Absensi: tampil hanya bila ada item yang relevan dan tidak dalam pretes aktif
-            $showAbsensiPretes    = !$hidePretesMenus;
-            $showAbsensiTutorial  = $showTutorialMenus && $hasTutorialReg;
-            $showAbsensiAlKhidmah = ($showTutorialMenus && $hasTutorialReg) || (!$isRplStudent && $isLulusPretes);
-            $hasAnyAbsensiItem    = $showAbsensiPretes || $showAbsensiTutorial || $showAbsensiAlKhidmah;
+                return false;
+            };
+            $showPretesGroup = $menuAnyShown(['mhs.sidebar.pretes_daftar', 'mhs.sidebar.pretes_peserta', 'mhs.sidebar.pretes_hasil', 'mhs.sidebar.pretes_sertifikat']);
+            $showRplGroup = $menuAnyShown(['mhs.sidebar.rpl_info', 'mhs.sidebar.rpl_daftar']);
+            $showTutorialGroup = $menuAnyShown(['mhs.sidebar.tutorial_pendaftaran', 'mhs.sidebar.tutorial_info', 'mhs.sidebar.tutorial_rincian_nilai', 'mhs.sidebar.tutorial_kelulusan', 'mhs.sidebar.tutorial_sertifikat']);
+            $showAbsensiGroup = $menuAnyShown(['mhs.sidebar.absensi_pretes', 'mhs.sidebar.absensi_tutorial', 'mhs.sidebar.absensi_alkhidmah']);
             ?>
             <!-- MAHASISWA MENU -->
             <div class="menu-label">Dashboard</div>
+            <?php if ($menuShow('mhs.sidebar.dashboard')): ?>
             <a href="<?= BASE_URL ?>/dashboard.php" class="page-nav <?= menuActive('dashboard.php') ?>">
                 <span class="icon">🏠</span>
                 <span class="nav-text">Dashboard</span>
             </a>
+            <?php endif; ?>
 
-            <?php if (!$hidePretesMenus): ?>
+            <?php if ($showPretesGroup): ?>
             <div class="menu-label">Pretes</div>
-            <?php if ($showDaftarPretesMenu): ?>
+            <?php if ($menuShow('mhs.sidebar.pretes_daftar')): ?>
             <a href="<?= BASE_URL ?>/pretes-daftar.php" class="page-nav <?= menuActive('pretes-daftar.php') ?>">
                 <span class="icon">✍️</span>
                 <span class="nav-text">Daftar Pretes</span>
             </a>
             <?php endif; ?>
+            <?php if ($menuShow('mhs.sidebar.pretes_peserta')): ?>
             <a href="<?= BASE_URL ?>/pretes-peserta.php" class="page-nav <?= menuActive('pretes-peserta.php') ?>">
                 <span class="icon">📋</span>
                 <span class="nav-text">Peserta & Jadwal Pretes</span>
             </a>
+            <?php endif; ?>
+            <?php if ($menuShow('mhs.sidebar.pretes_hasil')): ?>
             <a href="<?= BASE_URL ?>/pretes-hasil.php" class="page-nav <?= menuActive('pretes-hasil.php') ?>">
                 <span class="icon">📊</span>
                 <span class="nav-text">Hasil Pretes</span>
             </a>
-            <?php if ($showPretesSertifikatMenu): ?>
+            <?php endif; ?>
+            <?php if ($menuShow('mhs.sidebar.pretes_sertifikat')): ?>
             <a href="<?= BASE_URL ?>/ambil-sertifikat.php" class="page-nav <?= menuActive('ambil-sertifikat.php') ?>">
                 <span class="icon">📷</span>
                 <span class="nav-text">Scan Pengambilan Sertifikat</span>
@@ -555,38 +598,46 @@ if (!function_exists('isNavGroupActive')) {
             <?php endif; ?>
             <?php endif; ?>
 
-            <?php if ($isRplStudent): ?>
+            <?php if ($showRplGroup): ?>
             <div class="menu-label">Tutorial RPL</div>
+            <?php if ($menuShow('mhs.sidebar.rpl_info')): ?>
             <a href="<?= BASE_URL ?>/tutorial-rpl.php" class="page-nav <?= menuActive('tutorial-rpl.php') ?>">
                 <span class="icon">🌐</span><span class="nav-text">Info &amp; Kelas RPL</span>
             </a>
-            <?php if (!$isRplLulus && !$isRplRegistered): ?>
+            <?php endif; ?>
+            <?php if ($menuShow('mhs.sidebar.rpl_daftar')): ?>
             <a href="<?= BASE_URL ?>/tutorial-rpl-daftar.php" class="page-nav <?= menuActive('tutorial-rpl-daftar.php') ?>">
                 <span class="icon">📝</span><span class="nav-text">Daftar Tutorial RPL</span>
             </a>
             <?php endif; ?>
             <?php endif; ?>
-            <?php if ($showTutorialMenus): ?>
+            <?php if ($showTutorialGroup): ?>
             <div class="menu-label">Tutorial</div>
-            <?php if ($showTutorialPendaftaranMenu): ?>
+            <?php if ($menuShow('mhs.sidebar.tutorial_pendaftaran')): ?>
             <a href="<?= BASE_URL ?>/tutorial-pendaftaran.php" class="page-nav <?= menuActive('tutorial-pendaftaran.php') ?>">
                 <span class="icon">📝</span>
                 <span class="nav-text">Pendaftaran Tutorial</span>
             </a>
             <?php endif; ?>
+            <?php if ($menuShow('mhs.sidebar.tutorial_info')): ?>
             <a href="<?= BASE_URL ?>/tutorial-info.php" class="page-nav <?= menuActive('tutorial-info.php') ?>">
                 <span class="icon">📘</span>
                 <span class="nav-text">Info Tutorial</span>
             </a>
+            <?php endif; ?>
+            <?php if ($menuShow('mhs.sidebar.tutorial_rincian_nilai')): ?>
             <a href="<?= BASE_URL ?>/rekap-nilai.php" class="page-nav <?= menuActive('rekap-nilai.php') ?>">
                 <span class="icon">📋</span>
                 <span class="nav-text">Rincian Nilai</span>
             </a>
+            <?php endif; ?>
+            <?php if ($menuShow('mhs.sidebar.tutorial_kelulusan')): ?>
             <a href="<?= BASE_URL ?>/tutorial-pengumuman.php" class="page-nav <?= menuActive('tutorial-pengumuman.php') ?>">
                 <span class="icon">🎉</span>
                 <span class="nav-text">Kelulusan Tutorial</span>
             </a>
-            <?php if ($showTutorialCertificateMenu): ?>
+            <?php endif; ?>
+            <?php if ($menuShow('mhs.sidebar.tutorial_sertifikat')): ?>
             <a href="<?= BASE_URL ?>/ambil-sertifikat.php" class="page-nav <?= menuActive('ambil-sertifikat.php') ?>">
                 <span class="icon">📷</span>
                 <span class="nav-text">Scan Pengambilan Sertifikat</span>
@@ -594,7 +645,7 @@ if (!function_exists('isNavGroupActive')) {
             <?php endif; ?>
             <?php endif; ?>
 
-            <?php if ($hasAnyAbsensiItem && !$isMahasiswaPretesAktif): ?>
+            <?php if ($showAbsensiGroup): ?>
             <div class="menu-label">Absensi</div>
             <div class="menu-item has-submenu">
                 <a href="#" class="page-nav submenu-toggle <?= in_array($currentPage, ['absensi-pretes.php', 'absensi-tutorial.php', 'absensi-alkhidmah.php']) ? 'active' : '' ?>">
@@ -602,17 +653,17 @@ if (!function_exists('isNavGroupActive')) {
                     <span class="arrow" style="float: right; font-size: 10px; margin-top: 4px; transition: transform 0.2s;">▼</span>
                 </a>
                 <div class="submenu" style="display: <?= in_array($currentPage, ['absensi-pretes.php', 'absensi-tutorial.php', 'absensi-alkhidmah.php']) ? 'block' : 'none' ?>;">
-                    <?php if ($showAbsensiPretes): ?>
+                    <?php if ($menuShow('mhs.sidebar.absensi_pretes')): ?>
                     <a href="<?= BASE_URL ?>/absensi-pretes.php" class="page-nav <?= menuActive('absensi-pretes.php') ?>">
                         Absensi Pretes
                     </a>
                     <?php endif; ?>
-                    <?php if ($showAbsensiTutorial): ?>
+                    <?php if ($menuShow('mhs.sidebar.absensi_tutorial')): ?>
                     <a href="<?= BASE_URL ?>/absensi-tutorial.php" class="page-nav <?= menuActive('absensi-tutorial.php') ?>">
                         Absensi Tutorial
                     </a>
                     <?php endif; ?>
-                    <?php if ($showAbsensiAlKhidmah): ?>
+                    <?php if ($menuShow('mhs.sidebar.absensi_alkhidmah')): ?>
                     <a href="<?= BASE_URL ?>/absensi-alkhidmah.php" class="page-nav <?= menuActive('absensi-alkhidmah.php') ?>">
                         Absensi al Khidmah
                     </a>

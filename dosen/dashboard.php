@@ -13,7 +13,12 @@ ensurePretesFeatures($pdo);
 require_once __DIR__ . '/../includes/pretes-examiner.php';
 pretesExaminerEnsure($pdo);
 
-$isPretesExaminer = pretesExaminerIsScheduled($pdo, $user);
+require_once __DIR__ . '/../includes/menu-rules.php';
+// Kartu beranda & sidebar tutor membaca kondisi dari satu konteks (includes/menu-rules.php).
+// Kartu pretes hanya untuk dosen yang terjadwal sebagai penguji (pretesExaminerIsScheduled).
+$menuRuleContext = menuRuleContext($pdo, $user, 'dosen');
+$showCard = static fn(string $key): bool => menuRuleVisible($key, $menuRuleContext);
+$isPretesExaminer = $showCard('dosen.card.info_pretes');
 $pretesPeriod = null;
 $pretesParticipants = [];
 $pretesProgress = ['total' => 0, 'hadir' => 0, 'lengkap' => 0, 'sebagian' => 0, 'kosong' => 0];
@@ -77,6 +82,7 @@ include __DIR__ . '/../includes/header.php';
 </div>
 
 <!-- Stats -->
+<?php if ($showCard('dosen.card.statistik')): ?>
 <div class="stat-grid" style="grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); margin-bottom: 24px;">
     <div class="stat-card">
         <div class="stat-icon blue">🏫</div>
@@ -102,6 +108,7 @@ include __DIR__ . '/../includes/header.php';
         </div>
     </a>
 </div>
+<?php endif; ?>
 
 <?php if ($isPretesExaminer): ?>
 <style>
@@ -157,6 +164,7 @@ include __DIR__ . '/../includes/header.php';
 </style>
 
 <!-- Banner Edukasi & Pegangan Diktat Tutorial -->
+<?php if ($showCard('dosen.card.diktat')): ?>
 <div class="ti-diktat-prompt" id="dosen-diktat-card">
     <div class="ti-diktat-prompt-left">
         <div class="ti-diktat-badge">📖 BUKU PEGANGAN DOSEN &amp; TUTOR</div>
@@ -187,8 +195,10 @@ include __DIR__ . '/../includes/header.php';
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- Recent Classes -->
+<?php if ($showCard('dosen.card.kelas_terbaru')): ?>
 <div class="card">
     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
         <span>📋 Kelas Anda (Terbaru)</span>
@@ -238,5 +248,6 @@ include __DIR__ . '/../includes/header.php';
         <?php endif; ?>
     </div>
 </div>
+<?php endif; ?>
 
 <?php include __DIR__ . '/../includes/footer.php'; ?>

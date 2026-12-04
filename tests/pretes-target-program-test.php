@@ -94,7 +94,8 @@ $jadwalSrc = file_get_contents($root . '/admin/pretes-jadwal.php');
 tpAssert(!str_contains($jadwalSrc, "OR periode LIKE '%2026%'") && !str_contains($jadwalSrc, "OR pr.periode LIKE '%2026%'"), 'admin/pretes-jadwal.php must isolate plotting, reset, quota, and participant table to active periode.', $errors);
 
 $sidebarSrc = file_get_contents($root . '/includes/sidebar.php');
-tpAssert(str_contains($sidebarSrc, 'shouldShowDaftarPretesToStudent('), 'includes/sidebar.php must gate Daftar Pretes link via shouldShowDaftarPretesToStudent().', $errors);
+$menuRulesSrc = file_get_contents($root . '/includes/menu-rules.php');
+tpAssert(str_contains($menuRulesSrc, "'shouldShowDaftarPretesToStudent'") && str_contains($sidebarSrc, "\$menuShow('mhs.sidebar.pretes_daftar')"), 'includes/sidebar.php must gate Daftar Pretes link via shouldShowDaftarPretesToStudent() (through menu-rules.php).', $errors);
 
 $dashboardSrc = file_get_contents($root . '/pages/dashboard.php');
 tpAssert(str_contains($dashboardSrc, '$isEligibleActivePretes'), 'pages/dashboard.php must filter pendaftaran_pretes announcements by target eligibility.', $errors);

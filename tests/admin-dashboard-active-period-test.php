@@ -76,7 +76,7 @@ checkDashboard(!str_contains($code,'LIMIT 1'),'active period discovery does not 
 $temporary = sys_get_temp_dir() . '/dashboard-active-' . bin2hex(random_bytes(6));
 mkdir($temporary . '/admin', 0777, true);
 mkdir($temporary . '/includes');
-$fixtureFiles = ['admin/dashboard.php', 'includes/admin-dashboard-registrations.php', 'includes/admin-dashboard-registrations-view.php'];
+$fixtureFiles = ['admin/dashboard.php', 'includes/admin-dashboard-registrations.php', 'includes/admin-dashboard-registrations-view.php', 'includes/menu-rules.php'];
 foreach ($fixtureFiles as $file) copy(__DIR__ . '/../' . $file, $temporary . '/' . $file);
 file_put_contents($temporary . '/includes/admin-dashboard-registrations.php', '<?php // Helper already loaded by fixture.');
 foreach (['auth', 'header', 'footer'] as $file) {

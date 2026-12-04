@@ -103,12 +103,19 @@ trAssert(str_contains($hubSrc, 'Jika nilai CBT masih di bawah 70, maka <strong>t
 trAssert(str_contains($hubSrc, 'tutorial-rpl-student-tasks-view.php'), 'Hub memuat rincian tugas dinamis dari admin', $errors);
 
 echo "\n=== TEST 4: Verifikasi Sidebar Mahasiswa RPL (includes/sidebar.php) ===\n";
+// Aturan menu dipusatkan di includes/menu-rules.php; uji perilakunya dengan fakta terkendali.
+require_once __DIR__ . '/../includes/menu-rules.php';
 $sidebarSrc = file_get_contents(__DIR__ . '/../includes/sidebar.php');
-trAssert(str_contains($sidebarSrc, '$isRplStudent = strtoupper(trim((string)($currentUser[\'jenis_program\'] ?? \'\'))) === \'RPL\';'), 'Sidebar mendeteksi program RPL mahasiswa', $errors);
-trAssert(str_contains($sidebarSrc, '$showTutorialMenus = !$isRplStudent && !$isMahasiswaPretesAktif'), 'Sidebar mengecualikan menu Tutorial Reguler untuk mahasiswa RPL', $errors);
-trAssert(str_contains($sidebarSrc, 'tutorialRplIsUserLulus($db, (int)($currentUser[\'id\'] ?? 0))'), 'Sidebar memeriksa status kelulusan Tutorial RPL', $errors);
-trAssert(str_contains($sidebarSrc, 'tutorialRplIsUserRegistered($db, (int)($currentUser[\'id\'] ?? 0))'), 'Sidebar memeriksa status pendaftaran Tutorial RPL', $errors);
-trAssert(str_contains($sidebarSrc, '<?php if (!$isRplLulus && !$isRplRegistered): ?>') && str_contains($sidebarSrc, 'tutorial-rpl-daftar.php'), 'Sidebar menyembunyikan link Daftar Tutorial RPL jika sudah daftar atau sudah lulus', $errors);
+$rulesSrc = file_get_contents(__DIR__ . '/../includes/menu-rules.php');
+$rplCtx = static fn(array $facts) => new MenuRuleContext('mahasiswa', $facts + ['program_rpl' => true]);
+trAssert(str_contains($rulesSrc, 'strtoupper(trim((string)($user[\'jenis_program\'] ?? \'\'))) === \'RPL\''), 'Sidebar mendeteksi program RPL mahasiswa', $errors);
+trAssert(!menuRuleVisible('mhs.sidebar.tutorial_info', $rplCtx(['tutorial_terdaftar' => true, 'pretes_terdaftar' => true])), 'Sidebar mengecualikan menu Tutorial Reguler untuk mahasiswa RPL', $errors);
+trAssert(str_contains($rulesSrc, 'tutorialRplIsUserLulus($pdo, $userId)'), 'Sidebar memeriksa status kelulusan Tutorial RPL', $errors);
+trAssert(str_contains($rulesSrc, 'tutorialRplIsUserRegistered($pdo, $userId)'), 'Sidebar memeriksa status pendaftaran Tutorial RPL', $errors);
+trAssert(menuRuleVisible('mhs.sidebar.rpl_daftar', $rplCtx([]))
+    && !menuRuleVisible('mhs.sidebar.rpl_daftar', $rplCtx(['rpl_terdaftar' => true]))
+    && !menuRuleVisible('mhs.sidebar.rpl_daftar', $rplCtx(['rpl_lulus' => true]))
+    && str_contains($sidebarSrc, "\$menuShow('mhs.sidebar.rpl_daftar')") && str_contains($sidebarSrc, 'tutorial-rpl-daftar.php'), 'Sidebar menyembunyikan link Daftar Tutorial RPL jika sudah daftar atau sudah lulus', $errors);
 
 echo "\n=== TEST 5: Pretes Tidak Lulus Mengarah ke Pendaftaran Pretes Tanpa Remedial ===\n";
 $dashboardSrc = file_get_contents(__DIR__ . '/../pages/dashboard.php');

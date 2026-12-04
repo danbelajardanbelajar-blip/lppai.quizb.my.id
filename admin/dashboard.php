@@ -66,6 +66,14 @@ $totalKelas = $pdo->query("SELECT COUNT(*) FROM tutorial_classes")->fetchColumn(
 $totalPengumuman = $pdo->query("SELECT COUNT(*) FROM announcements WHERE is_active=1")->fetchColumn();
 $lulusPretes = $pdo->query("SELECT COUNT(*) FROM pretes_results WHERE status_lulus='lulus'")->fetchColumn();
 
+// Kartu beranda & sidebar admin membaca kondisi dari satu konteks (includes/menu-rules.php).
+require_once __DIR__ . '/../includes/menu-rules.php';
+$menuRuleContext = menuRuleContext($pdo, $user, 'admin')->with([
+    'periode_pretes_aktif' => (bool)$activePretes,
+    'periode_tutorial_aktif' => (bool)$activeTutorial,
+]);
+$showCard = static fn(string $key): bool => menuRuleVisible($key, $menuRuleContext);
+
 require_once __DIR__ . '/../includes/admin-dashboard-registrations.php';
 $registrationGroups = adminDashboardRegistrationGroups($pdo, $activeTutorialPeriods, $activePretesPeriods);
 
@@ -86,10 +94,10 @@ include __DIR__ . '/../includes/header.php';
             <div class="welcome-chips">
                 <span class="welcome-chip">🛡️ Role: <strong>Administrator LPPAI</strong></span>
                 <span class="welcome-chip">⚡ Status: <strong>Sistem Terpantau Stabil</strong></span>
-                <?php if ($activePretes): ?>
+                <?php if ($showCard('admin.card.chip_pretes')): ?>
                     <span class="welcome-chip">✍️ Pretes: <strong><?= sanitize($activePretes['periode']) ?></strong></span>
                 <?php endif; ?>
-                <?php if ($activeTutorial): ?>
+                <?php if ($showCard('admin.card.chip_tutorial')): ?>
                     <span class="welcome-chip">📚 Tutorial: <strong><?= sanitize($activeTutorial['tahun_ajaran']) ?> (<?= sanitize($activeTutorial['gelombang']) ?>)</strong></span>
                 <?php endif; ?>
             </div>
@@ -98,6 +106,7 @@ include __DIR__ . '/../includes/header.php';
 </div>
 
 <!-- Stat Grid Utama -->
+<?php if ($showCard('admin.card.statistik')): ?>
 <div class="stat-grid">
     <div class="stat-card">
         <div class="stat-icon green">👥</div>
@@ -148,8 +157,10 @@ include __DIR__ . '/../includes/header.php';
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- Quick Actions -->
+<?php if ($showCard('admin.card.aksi_cepat')): ?>
 <div class="card" style="margin-top:20px;">
     <div class="card-header">⚡ Aksi Cepat Administrasi</div>
     <div class="card-body">
@@ -166,7 +177,10 @@ include __DIR__ . '/../includes/header.php';
         </div>
     </div>
 </div>
+<?php endif; ?>
 
+<?php if ($showCard('admin.card.pendaftaran_terbaru')): ?>
 <?php include __DIR__ . '/../includes/admin-dashboard-registrations-view.php'; ?>
+<?php endif; ?>
 
 <?php include __DIR__ . '/../includes/footer.php'; ?>

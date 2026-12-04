@@ -1,0 +1,380 @@
+<?php
+/**
+ * Mesin aturan tampil/sembunyi menu sidebar dan kartu beranda per role.
+ *
+ * - Kondisi (menuRuleConditions) adalah fakta bernama yang dihitung dari kode,
+ *   atau turunan yang disusun dari kondisi lain. Kondisi tidak dapat dibuat bebas
+ *   dari luar kode.
+ * - Item (menuRuleItems) adalah setiap menu sidebar / kartu beranda beserta aturan
+ *   bawaannya. Aturan bawaan setara dengan logika lama di sidebar dan dashboard.
+ * - Aturan: string kunci kondisi, atau array {"all":[...], "any":[...], "none":[...]}
+ *   yang anggotanya boleh berupa aturan bersarang. Aturan kosong berarti selalu tampil.
+ *
+ * Menyembunyikan menu BUKAN pembatasan akses: gerbang akses tiap halaman tetap berlaku.
+ */
+
+const MENU_RULE_ROLES = ['admin', 'dosen', 'mahasiswa'];
+
+/** Katalog kondisi. 'rule' = kondisi turunan; tanpa 'rule' = fakta yang dihitung dari data. */
+function menuRuleConditions(): array {
+    static $conditions = null;
+    if ($conditions !== null) return $conditions;
+    $conditions = [
+        // ── Mahasiswa: fakta dari data ─────────────────────────────────────────
+        'pretes_terdaftar'            => ['role' => 'mahasiswa', 'label' => 'Pernah terdaftar pretes'],
+        'pretes_aktif'                => ['role' => 'mahasiswa', 'label' => 'Terjadwal pretes (periode pretes aktif)'],
+        'lulus_pretes'                => ['role' => 'mahasiswa', 'label' => 'Lulus pretes'],
+        'daftar_pretes_dibuka'        => ['role' => 'mahasiswa', 'label' => 'Pendaftaran pretes dibuka untuknya'],
+        'sertifikat_pretes_tersedia'  => ['role' => 'mahasiswa', 'label' => 'Pengambilan sertifikat pretes tersedia'],
+        'tutorial_terdaftar'          => ['role' => 'mahasiswa', 'label' => 'Terdaftar tutorial'],
+        'tutorial_aktif'              => ['role' => 'mahasiswa', 'label' => 'Terjadwal tutorial (periode tutorial aktif)'],
+        'pendaftaran_tutorial_dibuka' => ['role' => 'mahasiswa', 'label' => 'Pendaftaran tutorial dibuka'],
+        'sertifikat_tutorial_tersedia'=> ['role' => 'mahasiswa', 'label' => 'Scan pengambilan sertifikat tutorial tersedia'],
+        'program_rpl'                 => ['role' => 'mahasiswa', 'label' => 'Mahasiswa program RPL'],
+        'rpl_terdaftar'               => ['role' => 'mahasiswa', 'label' => 'Terdaftar Tutorial RPL'],
+        'rpl_lulus'                   => ['role' => 'mahasiswa', 'label' => 'Lulus Tutorial RPL'],
+        'jumat_pertama'               => ['role' => 'mahasiswa', 'label' => "Hari ini Jum'at pertama bulan ini"],
+        // Fakta yang dihitung halaman beranda (ikut dikirim lewat MenuRuleContext::with).
+        'beranda_akun_mahasiswa'      => ['role' => 'mahasiswa', 'label' => 'Akun ber-role mahasiswa', 'page' => true],
+        'beranda_tryout_dibuka'       => ['role' => 'mahasiswa', 'label' => 'Tryout pretes sedang dibuka untuknya', 'page' => true],
+        'beranda_jadwal_alkhidmah'    => ['role' => 'mahasiswa', 'label' => 'Punya jadwal wajib Al Khidmah', 'page' => true],
+        'beranda_tutorial_reguler'    => ['role' => 'mahasiswa', 'label' => 'Punya pendaftaran tutorial reguler tahun berjalan', 'page' => true],
+        'beranda_akun_penguji_sistem' => ['role' => 'mahasiswa', 'label' => 'Akun uji sistem (NIM 12345)', 'page' => true],
+        'beranda_pendaftaran_pretes'  => ['role' => 'mahasiswa', 'label' => 'Punya data pendaftaran pretes', 'page' => true],
+        'beranda_pretes_selesai'      => ['role' => 'mahasiswa', 'label' => 'Periode pretesnya sudah selesai', 'page' => true],
+        'beranda_cbt_terkumpul'       => ['role' => 'mahasiswa', 'label' => 'CBT pretes resmi sudah dikumpulkan', 'page' => true],
+
+        // ── Mahasiswa: kondisi turunan ─────────────────────────────────────────
+        'menu_pretes_tampil' => [
+            'role' => 'mahasiswa',
+            'label' => 'Tahap pretes berlaku (terdaftar pretes, bukan peserta tutorial aktif/RPL)',
+            'rule' => ['all' => ['pretes_terdaftar'], 'none' => [
+                'tutorial_aktif',
+                ['all' => ['program_rpl'], 'any' => ['rpl_terdaftar', 'rpl_lulus']],
+            ]],
+        ],
+        'sedang_pretes' => [
+            'role' => 'mahasiswa',
+            'label' => 'Sedang menjalani pretes',
+            'rule' => ['all' => ['menu_pretes_tampil', 'pretes_aktif']],
+        ],
+        'menu_tutorial_tampil' => [
+            'role' => 'mahasiswa',
+            'label' => 'Tahap tutorial reguler berlaku',
+            'rule' => [
+                'none' => ['program_rpl', 'sedang_pretes'],
+                'any' => ['tutorial_terdaftar', ['all' => ['pretes_terdaftar'], 'none' => ['lulus_pretes']]],
+            ],
+        ],
+
+        // ── Tutor (role dosen) ────────────────────────────────────────────────
+        'penguji_pretes_terjadwal' => ['role' => 'dosen', 'label' => 'Terjadwal sebagai penguji pretes'],
+        'tutor_rpl'                => ['role' => 'dosen', 'label' => 'Tutor Tutorial RPL'],
+
+        // ── Admin ─────────────────────────────────────────────────────────────
+        'periode_pretes_aktif'   => ['role' => 'admin', 'label' => 'Ada periode pretes aktif', 'page' => true],
+        'periode_tutorial_aktif' => ['role' => 'admin', 'label' => 'Ada periode tutorial aktif', 'page' => true],
+    ];
+    return $conditions;
+}
+
+/** Item admin sidebar: semuanya tampil secara bawaan. [kunci, grup, label, file tujuan] */
+function menuRuleAdminSidebarItems(): array {
+    return [
+        ['dashboard', 'Menu Utama', 'Dashboard Admin', 'admin/dashboard.php'],
+        ['pretes_pengaturan_tutor', 'Pretes Reguler', 'Pengaturan Tutor', 'admin/pretes-pengaturan-tutor.php'],
+        ['pretes_dosen', 'Pretes Reguler', 'Penguji & Kuota Pretes', 'admin/pretes-dosen.php'],
+        ['pretes_jadwal', 'Pretes Reguler', 'Kelola Jadwal Pretes', 'admin/pretes-jadwal.php'],
+        ['pretes_peserta', 'Pretes Reguler', 'Data Peserta Pretes', 'admin/pretes-peserta.php'],
+        ['pretes_nilai', 'Pretes Reguler', 'Nilai Rinci & Absensi Pretes', 'admin/pretes-nilai.php'],
+        ['pretes_tugas', 'Pretes Reguler', 'Kelola Tugas Pretes', 'admin/pretes-tugas.php'],
+        ['pretes_cbt', 'Pretes Reguler', 'Bank Soal & Hasil CBT', 'pretes-ujian.php?cbt_bank=1'],
+        ['pretes_rekap_nilai', 'Pretes Reguler', 'Rekapitulasi Nilai Pretes', 'admin/pretes-rekap-nilai.php'],
+        ['pretes_rpl_pengaturan_tutor', 'Pretes RPL', 'Pengaturan Tutor', 'admin/pretes-rpl-pengaturan-tutor.php'],
+        ['pretes_rpl_dosen', 'Pretes RPL', 'Penguji & Kuota Pretes', 'admin/pretes-rpl-dosen.php'],
+        ['pretes_rpl_jadwal', 'Pretes RPL', 'Kelola Jadwal Pretes', 'admin/pretes-rpl-jadwal.php'],
+        ['pretes_rpl_peserta', 'Pretes RPL', 'Data Peserta Pretes', 'admin/pretes-rpl-peserta.php'],
+        ['pretes_rpl_nilai', 'Pretes RPL', 'Nilai Rinci & Absensi Pretes', 'admin/pretes-rpl-nilai.php'],
+        ['pretes_rpl_tugas', 'Pretes RPL', 'Kelola Tugas Pretes', 'admin/pretes-rpl-tugas.php'],
+        ['pretes_rpl_cbt', 'Pretes RPL', 'Bank Soal & Hasil CBT', 'pretes-ujian.php?cbt_bank=1&program=rpl'],
+        ['pretes_rpl_rekap_nilai', 'Pretes RPL', 'Rekapitulasi Nilai Pretes', 'admin/pretes-rpl-rekap-nilai.php'],
+        ['tutorial_kelas', 'Tutorial Reguler', 'Kelola Kelas Tutorial', 'admin/tutorial-kelas.php'],
+        ['tutorial_pendaftaran_kolektif', 'Tutorial Reguler', 'Pendaftaran Kolektif', 'admin/tutorial-pendaftaran-kolektif.php'],
+        ['tutorial_data_pendaftar', 'Tutorial Reguler', 'Data Pendaftar', 'admin/tutorial-data-pendaftar.php'],
+        ['tutorial_pengaturan_generate', 'Tutorial Reguler', 'Pengaturan & Generate', 'admin/tutorial-pengaturan-generate.php'],
+        ['tutorial_hasil_plotting', 'Tutorial Reguler', 'Hasil Plotting & Jadwal', 'admin/tutorial-hasil-plotting.php'],
+        ['tutorial_rekap_absensi', 'Tutorial Reguler', 'Rekap Kehadiran', 'admin/tutorial-rekap-absensi.php'],
+        ['tutorial_cbt', 'Tutorial Reguler', 'Ujian Tulis Tutorial (CBT)', 'admin/tutorial-cbt.php'],
+        ['tutorial_rekap_nilai', 'Tutorial Reguler', 'Rekapitulasi Nilai', 'rekap-nilai.php'],
+        ['tutorial_rpl_periode', 'Tutorial RPL', 'Periode Pendaftaran RPL', 'admin/tutorial-rpl-periode.php'],
+        ['tutorial_rpl_pendaftaran', 'Tutorial RPL', 'Data Pendaftar Tutorial RPL', 'admin/tutorial-rpl-pendaftaran.php'],
+        ['tutorial_rpl_pengaturan_generate', 'Tutorial RPL', 'Pengaturan & Generate RPL', 'admin/tutorial-rpl-pengaturan-generate.php'],
+        ['tutorial_rpl_kelas', 'Tutorial RPL', 'Kelola Kelompok & Tutor', 'admin/tutorial-rpl-kelas.php'],
+        ['tutorial_rpl_tugas', 'Tutorial RPL', 'Kelola Tugas Tutorial RPL', 'admin/tutorial-rpl-tugas.php'],
+        ['tutorial_rpl_presensi', 'Tutorial RPL', 'Verifikasi Tugas & Presensi', 'admin/tutorial-rpl-presensi.php'],
+        ['tutorial_rpl_cbt', 'Tutorial RPL', 'Ujian Tulis Tutorial (CBT)', 'admin/tutorial-rpl-cbt.php'],
+        ['tutorial_rpl_nilai', 'Tutorial RPL', 'Rekapitulasi Nilai RPL', 'admin/tutorial-rpl-nilai.php'],
+        ['kelola_nilai', 'Manajemen Sertifikat', 'Kelola Nilai (Lama)', 'admin/kelola-nilai.php'],
+        ['pengambilan_sertifikat', 'Manajemen Sertifikat', 'Pengambilan Sertifikat', 'admin/pengambilan-sertifikat.php'],
+        ['keuangan_rencana', 'Keuangan', 'Rencana Anggaran', 'admin/keuangan.php?view=rencana-anggaran'],
+        ['keuangan_transaksi', 'Keuangan', 'Transaksi (In/Out)', 'admin/keuangan.php?view=transaksi'],
+        ['keuangan_laporan', 'Keuangan', 'Laporan', 'admin/keuangan.php?view=laporan'],
+        ['users', 'Pengguna & Fasilitas', 'Kelola Pengguna', 'admin/users.php'],
+        ['ruangan', 'Pengguna & Fasilitas', 'Kelola Ruangan', 'admin/ruangan.php'],
+        ['absensi_alkhidmah', 'Pengguna & Fasilitas', 'Absensi Al Khidmah', 'admin/absensi-alkhidmah.php'],
+        ['rekap_alkhidmah', 'Pengguna & Fasilitas', 'Rekap Kehadiran Al Khidmah', 'admin/rekap-alkhidmah.php'],
+        ['inventaris_surat', 'Administrasi & Layanan', 'Inventaris Surat', 'admin/inventaris-surat.php'],
+        ['jaminan', 'Administrasi & Layanan', 'Jaminan Mahasiswa', 'admin/jaminan.php'],
+        ['pengumuman', 'Sistem & Pengumuman', 'Kelola Pengumuman', 'admin/pengumuman.php'],
+        ['log_aktivitas', 'Sistem & Pengumuman', 'Log Aktivitas', 'admin/log-aktivitas.php'],
+        ['backup_restore', 'Sistem & Pengumuman', 'Backup & Restore', 'admin/backup-restore.php'],
+    ];
+}
+
+/** Katalog item beserta aturan bawaan. */
+function menuRuleItems(): array {
+    static $items = null;
+    if ($items !== null) return $items;
+    $always = [];
+    $items = [
+        // ── Mahasiswa: sidebar ────────────────────────────────────────────────
+        'mhs.sidebar.dashboard'           => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Dashboard', 'label' => 'Dashboard', 'rule' => $always],
+        'mhs.sidebar.pretes_daftar'       => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Pretes', 'label' => 'Daftar Pretes',
+            'rule' => ['all' => ['menu_pretes_tampil', 'daftar_pretes_dibuka'], 'none' => ['lulus_pretes']]],
+        'mhs.sidebar.pretes_peserta'      => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Pretes', 'label' => 'Peserta & Jadwal Pretes', 'rule' => 'menu_pretes_tampil'],
+        'mhs.sidebar.pretes_hasil'        => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Pretes', 'label' => 'Hasil Pretes', 'rule' => 'menu_pretes_tampil'],
+        'mhs.sidebar.pretes_sertifikat'   => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Pretes', 'label' => 'Scan Pengambilan Sertifikat (Pretes)',
+            'rule' => ['all' => ['lulus_pretes', 'menu_pretes_tampil', ['none' => ['menu_tutorial_tampil']], 'sertifikat_pretes_tersedia']]],
+        'mhs.sidebar.rpl_info'            => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial RPL', 'label' => 'Info & Kelas RPL', 'rule' => 'program_rpl'],
+        'mhs.sidebar.rpl_daftar'          => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial RPL', 'label' => 'Daftar Tutorial RPL',
+            'rule' => ['all' => ['program_rpl'], 'none' => ['rpl_lulus', 'rpl_terdaftar']]],
+        'mhs.sidebar.tutorial_pendaftaran'=> ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Pendaftaran Tutorial',
+            'rule' => ['all' => ['menu_tutorial_tampil', ['none' => ['tutorial_aktif']], 'pendaftaran_tutorial_dibuka']]],
+        'mhs.sidebar.tutorial_info'       => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Info Tutorial', 'rule' => 'menu_tutorial_tampil'],
+        'mhs.sidebar.tutorial_rincian_nilai' => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Rincian Nilai', 'rule' => 'menu_tutorial_tampil'],
+        'mhs.sidebar.tutorial_kelulusan'  => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Kelulusan Tutorial', 'rule' => 'menu_tutorial_tampil'],
+        'mhs.sidebar.tutorial_sertifikat' => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Scan Pengambilan Sertifikat (Tutorial)',
+            'rule' => ['all' => ['menu_tutorial_tampil', 'sertifikat_tutorial_tersedia']]],
+        'mhs.sidebar.absensi_pretes'      => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Absensi', 'label' => 'Absensi Pretes',
+            'rule' => ['all' => ['menu_pretes_tampil'], 'none' => ['sedang_pretes']]],
+        'mhs.sidebar.absensi_tutorial'    => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Absensi', 'label' => 'Absensi Tutorial',
+            'rule' => ['all' => ['menu_tutorial_tampil', 'tutorial_terdaftar'], 'none' => ['sedang_pretes']]],
+        'mhs.sidebar.absensi_alkhidmah'   => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Absensi', 'label' => 'Absensi al Khidmah',
+            'rule' => ['none' => ['sedang_pretes'], 'any' => [
+                ['all' => ['menu_tutorial_tampil', 'tutorial_terdaftar']],
+                ['all' => ['lulus_pretes'], 'none' => ['program_rpl']],
+            ]]],
+
+        // ── Mahasiswa: kartu beranda ──────────────────────────────────────────
+        'mhs.card.tryout_wajib'       => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Pemberitahuan', 'label' => 'Wajib Mengikuti Tryout Pretes',
+            // Sama dengan logika lama: dihitung sebelum header, hanya dikecualikan peserta tutorial aktif.
+            'rule' => ['all' => [['none' => ['tutorial_aktif']], 'beranda_tryout_dibuka']]],
+        'mhs.card.alkhidmah_jumat'    => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Pemberitahuan', 'label' => "Pengingat Absensi Al Khidmah (Jum'at awal bulan)",
+            'rule' => ['all' => ['jumat_pertama'], 'none' => ['pretes_terdaftar', 'beranda_jadwal_alkhidmah']]],
+        'mhs.card.stat_pretes'        => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Statistik', 'label' => 'Pretes Terdaftar & Status Pretes', 'rule' => 'menu_pretes_tampil'],
+        'mhs.card.stat_tutorial'      => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Statistik', 'label' => 'Status Tutorial', 'rule' => $always],
+        'mhs.card.jadwal_alkhidmah'   => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Tutorial', 'label' => 'Jadwal Wajib Al Khidmah', 'rule' => 'beranda_jadwal_alkhidmah'],
+        'mhs.card.cbt_tutorial_reguler' => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Tutorial', 'label' => 'Ujian Tulis Tutorial Reguler (CBT)',
+            'rule' => ['all' => ['beranda_akun_mahasiswa'], 'none' => ['program_rpl'], 'any' => ['beranda_tutorial_reguler', 'beranda_akun_penguji_sistem']]],
+        'mhs.card.jadwal_pretes'      => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Pretes', 'label' => 'Jadwal & Status Pretes',
+            'rule' => ['all' => ['menu_pretes_tampil', 'beranda_pendaftaran_pretes'], 'none' => ['beranda_pretes_selesai', 'beranda_cbt_terkumpul']]],
+        'mhs.card.hasil_cbt_pretes'   => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Pretes', 'label' => 'Hasil CBT Pretes',
+            'rule' => ['all' => ['menu_pretes_tampil', 'beranda_pendaftaran_pretes', 'beranda_cbt_terkumpul']]],
+        'mhs.card.pretes_selesai'     => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Pretes', 'label' => 'Pretes Telah Selesai',
+            'rule' => ['all' => ['menu_pretes_tampil', 'beranda_pendaftaran_pretes', 'beranda_pretes_selesai'], 'none' => ['beranda_cbt_terkumpul']]],
+        'mhs.card.tutorial_terdaftar' => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Tutorial', 'label' => 'Pendaftaran Tutorial Saya', 'rule' => 'beranda_tutorial_reguler'],
+        'mhs.card.pengumuman'         => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Informasi', 'label' => 'Pengumuman Terbaru', 'rule' => $always],
+        'mhs.card.absensi'            => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Absensi', 'label' => 'Kartu Absensi', 'rule' => ['none' => ['pretes_terdaftar']]],
+
+        // ── Tutor (role dosen): sidebar ───────────────────────────────────────
+        'dosen.sidebar.dashboard'       => ['role' => 'dosen', 'area' => 'sidebar', 'group' => 'Dashboard', 'label' => 'Dashboard Dosen', 'rule' => $always],
+        'dosen.sidebar.pretes'          => ['role' => 'dosen', 'area' => 'sidebar', 'group' => 'Akademik', 'label' => 'Penilaian & Absensi Pretes', 'rule' => 'penguji_pretes_terjadwal'],
+        'dosen.sidebar.pretes_rekap'    => ['role' => 'dosen', 'area' => 'sidebar', 'group' => 'Akademik', 'label' => 'Rekapitulasi Nilai Pretes', 'rule' => 'penguji_pretes_terjadwal'],
+        'dosen.sidebar.kelas'           => ['role' => 'dosen', 'area' => 'sidebar', 'group' => 'Akademik', 'label' => 'Kelas Anda', 'rule' => $always],
+        'dosen.sidebar.diktat'          => ['role' => 'dosen', 'area' => 'sidebar', 'group' => 'Akademik', 'label' => 'Diktat Tutorial', 'rule' => $always],
+        'dosen.sidebar.rekap_nilai'     => ['role' => 'dosen', 'area' => 'sidebar', 'group' => 'Akademik', 'label' => 'Rekapitulasi Nilai', 'rule' => $always],
+        'dosen.sidebar.tutorial_rpl'    => ['role' => 'dosen', 'area' => 'sidebar', 'group' => 'Akademik', 'label' => 'Tutorial RPL', 'rule' => 'tutor_rpl'],
+
+        // ── Tutor (role dosen): kartu beranda ─────────────────────────────────
+        'dosen.card.statistik'          => ['role' => 'dosen', 'area' => 'card', 'group' => 'Statistik', 'label' => 'Kelas, Mahasiswa & Diktat', 'rule' => $always],
+        'dosen.card.info_pretes'        => ['role' => 'dosen', 'area' => 'card', 'group' => 'Pretes', 'label' => 'Info Absensi & Input Nilai Pretes', 'rule' => 'penguji_pretes_terjadwal'],
+        'dosen.card.diktat'             => ['role' => 'dosen', 'area' => 'card', 'group' => 'Tutorial', 'label' => 'Banner Diktat Tutorial', 'rule' => $always],
+        'dosen.card.kelas_terbaru'      => ['role' => 'dosen', 'area' => 'card', 'group' => 'Tutorial', 'label' => 'Kelas Terbaru', 'rule' => $always],
+
+        // ── Admin: kartu beranda ─────────────────────────────────────────────
+        'admin.card.chip_pretes'        => ['role' => 'admin', 'area' => 'card', 'group' => 'Sambutan', 'label' => 'Penanda periode pretes aktif', 'rule' => 'periode_pretes_aktif'],
+        'admin.card.chip_tutorial'      => ['role' => 'admin', 'area' => 'card', 'group' => 'Sambutan', 'label' => 'Penanda periode tutorial aktif', 'rule' => 'periode_tutorial_aktif'],
+        'admin.card.statistik'          => ['role' => 'admin', 'area' => 'card', 'group' => 'Statistik', 'label' => 'Statistik LPPAI', 'rule' => $always],
+        'admin.card.aksi_cepat'         => ['role' => 'admin', 'area' => 'card', 'group' => 'Aksi', 'label' => 'Aksi Cepat Administrasi', 'rule' => $always],
+        'admin.card.pendaftaran_terbaru'=> ['role' => 'admin', 'area' => 'card', 'group' => 'Pendaftaran', 'label' => 'Pendaftar Terbaru per Periode Aktif', 'rule' => $always],
+    ];
+    foreach (menuRuleAdminSidebarItems() as [$key, $group, $label, $href]) {
+        $items['admin.sidebar.' . $key] = ['role' => 'admin', 'area' => 'sidebar', 'group' => $group, 'label' => $label, 'href' => $href, 'rule' => $always];
+    }
+    return $items;
+}
+
+/** Konteks kondisi satu pengguna. Fakta dievaluasi malas (lazy) dan disimpan per konteks. */
+final class MenuRuleContext {
+    public string $role;
+    public int $userId;
+    private array $facts;
+    private array $resolved = [];
+    private array $resolving = [];
+
+    public function __construct(string $role, array $facts, int $userId = 0) {
+        $this->role = $role;
+        $this->facts = $facts;
+        $this->userId = $userId;
+    }
+
+    /** Konteks baru dengan fakta tambahan dari halaman (mis. data beranda). */
+    public function with(array $facts): self {
+        $copy = clone $this;
+        foreach ($facts as $key => $value) {
+            $copy->facts[$key] = $value;
+            unset($copy->resolved[$key]);
+        }
+        // Kondisi turunan bisa bergantung pada fakta baru: hitung ulang.
+        foreach (menuRuleConditions() as $key => $definition) {
+            if (isset($definition['rule'])) unset($copy->resolved[$key]);
+        }
+        return $copy;
+    }
+
+    public function fact(string $key): bool {
+        if (array_key_exists($key, $this->resolved)) return $this->resolved[$key];
+        if (isset($this->resolving[$key])) {
+            throw new LogicException("Kondisi menu melingkar: {$key}");
+        }
+        $this->resolving[$key] = true;
+        try {
+            $definition = menuRuleConditions()[$key] ?? null;
+            if ($definition === null) {
+                error_log("Kondisi menu tidak dikenal: {$key}");
+                $value = false;
+            } elseif (isset($definition['rule'])) {
+                $value = menuRuleEvaluate($definition['rule'], $this);
+            } else {
+                $raw = $this->facts[$key] ?? false;
+                if ($raw instanceof Closure) {
+                    try {
+                        $raw = $raw();
+                    } catch (Throwable $error) {
+                        error_log("Kondisi menu {$key} gagal dihitung: " . $error->getMessage());
+                        $raw = false;
+                    }
+                }
+                $value = (bool)$raw;
+            }
+        } finally {
+            unset($this->resolving[$key]);
+        }
+        return $this->resolved[$key] = $value;
+    }
+}
+
+/** Evaluasi aturan: string kondisi, atau {all, any, none} bersarang. Aturan kosong = selalu tampil. */
+function menuRuleEvaluate($rule, MenuRuleContext $ctx): bool {
+    if (is_string($rule)) return $ctx->fact($rule);
+    if (!is_array($rule)) return (bool)$rule;
+    foreach ($rule['all'] ?? [] as $part) {
+        if (!menuRuleEvaluate($part, $ctx)) return false;
+    }
+    $any = $rule['any'] ?? [];
+    if ($any) {
+        $matched = false;
+        foreach ($any as $part) {
+            if (menuRuleEvaluate($part, $ctx)) { $matched = true; break; }
+        }
+        if (!$matched) return false;
+    }
+    foreach ($rule['none'] ?? [] as $part) {
+        if (menuRuleEvaluate($part, $ctx)) return false;
+    }
+    return true;
+}
+
+function menuRuleVisible(string $itemKey, MenuRuleContext $ctx): bool {
+    $item = menuRuleItems()[$itemKey] ?? null;
+    if ($item === null) {
+        // Item tidak dikenal tetap tampil agar salah ketik tidak menyembunyikan menu diam-diam.
+        error_log("Item menu tidak dikenal: {$itemKey}");
+        return true;
+    }
+    if ($item['role'] !== $ctx->role) return false;
+    return menuRuleEvaluate($item['rule'], $ctx);
+}
+
+/** Fakta bawaan per role, dihitung malas dari fungsi yang sudah ada. */
+function menuRuleContext(?PDO $db, ?array $user, ?string $roleOverride = null): MenuRuleContext {
+    $role = $roleOverride ?? (string)($user['role'] ?? '');
+    $userId = (int)($user['id'] ?? 0);
+    if (!in_array($role, MENU_RULE_ROLES, true)) $role = 'mahasiswa';
+
+    if ($role === 'dosen') {
+        return new MenuRuleContext('dosen', [
+            'penguji_pretes_terjadwal' => static function () use ($db, $user) {
+                if (!$db) return false;
+                require_once __DIR__ . '/pretes-examiner.php';
+                return pretesExaminerIsScheduled($db, $user);
+            },
+            'tutor_rpl' => static function () use ($db, $user) {
+                if (!$db) return false;
+                require_once __DIR__ . '/tutorial-rpl-helper.php';
+                return tutorialRplIsTutor($db, $user);
+            },
+        ], $userId);
+    }
+    if ($role === 'admin') {
+        return new MenuRuleContext('admin', [], $userId);
+    }
+
+    require_once __DIR__ . '/pretes-helper.php';
+    require_once __DIR__ . '/tutorial-membership.php';
+    $isRpl = strtoupper(trim((string)($user['jenis_program'] ?? ''))) === 'RPL';
+    $withDb = static fn(Closure $compute) => static fn() => $db ? $compute($db) : false;
+    // Panggil helper bila tersedia; nilai bawaan sama dengan logika lama sidebar (function_exists).
+    $call = static fn(string $function, array $args, bool $default = false) => static fn() =>
+        ($db && function_exists($function)) ? (bool)$function($db, ...$args) : $default;
+    $rplHelper = static function () { require_once __DIR__ . '/tutorial-rpl-helper.php'; };
+
+    return new MenuRuleContext('mahasiswa', [
+        'pretes_terdaftar' => $call('studentHasPretesRegistration', [$user]),
+        'pretes_aktif' => $call('isMahasiswaPretesAktif', [$user]),
+        'lulus_pretes' => $user ? $call('isUserLulusPretes', [$userId]) : false,
+        'daftar_pretes_dibuka' => $call('shouldShowDaftarPretesToStudent', [$user], true),
+        'sertifikat_pretes_tersedia' => $withDb(static function (PDO $pdo) use ($user) {
+            require_once __DIR__ . '/pretes-certificate.php';
+            return pretesIsRplCbtOnlyUser($user) ? (pretesCertificateAnnouncement($pdo, $user ?? []) !== null) : true;
+        }),
+        'tutorial_terdaftar' => $call('studentHasTutorialRegistration', [$user]),
+        'tutorial_aktif' => $call('studentHasActiveTutorialRegistration', [$user]),
+        'pendaftaran_tutorial_dibuka' => $call('tutorialRegistrationPeriodOpen', []),
+        'sertifikat_tutorial_tersedia' => $call('studentCanAccessCertificateScan', [$user]),
+        'program_rpl' => $isRpl,
+        'rpl_terdaftar' => $withDb(static function (PDO $pdo) use ($isRpl, $userId, $rplHelper) {
+            if (!$isRpl) return false;
+            $rplHelper();
+            return tutorialRplIsUserRegistered($pdo, $userId);
+        }),
+        'rpl_lulus' => $withDb(static function (PDO $pdo) use ($isRpl, $userId, $rplHelper) {
+            if (!$isRpl) return false;
+            $rplHelper();
+            return tutorialRplIsUserLulus($pdo, $userId);
+        }),
+        'jumat_pertama' => static fn() => date('w') == 5 && date('j') <= 7,
+    ], $userId);
+}
+
+/**
+ * Konteks untuk sidebar: pakai konteks yang sudah disiapkan halaman (bila milik pengguna
+ * yang sama) agar sidebar dan beranda membaca kondisi yang identik dalam satu request.
+ */
+function menuRuleContextFor(?PDO $db, ?array $user, $prepared = null): MenuRuleContext {
+    if ($prepared instanceof MenuRuleContext && $prepared->userId === (int)($user['id'] ?? 0)
+        && $prepared->role === (string)($user['role'] ?? '')) {
+        return $prepared;
+    }
+    return menuRuleContext($db, $user);
+}
