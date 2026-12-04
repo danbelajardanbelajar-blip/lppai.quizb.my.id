@@ -137,7 +137,7 @@ foreach (menuRuleItems() as $key => $item) {
 }
 foreach (['admin.card.statistik', 'admin.card.aksi_cepat', 'admin.card.pendaftaran_terbaru'] as $key) $check(menuRuleVisible($key, $admin), "{$key} selalu tampil");
 $check(menuRuleVisible('admin.card.chip_pretes', $admin) && !menuRuleVisible('admin.card.chip_tutorial', $admin), 'Penanda periode admin mengikuti periode aktif');
-$check(count(array_filter(menuRuleItems(), fn($i) => $i['role'] === 'admin' && $i['area'] === 'sidebar')) === 47, 'Katalog memuat 47 menu sidebar admin');
+$check(count(array_filter(menuRuleItems(), fn($i) => $i['role'] === 'admin' && $i['area'] === 'sidebar')) === 48, 'Katalog memuat 48 menu sidebar admin (termasuk Manajemen Menu)');
 
 // ── 4. Batas role, katalog, evaluator ───────────────────────────────────────
 $check(!menuRuleVisible('mhs.sidebar.dashboard', $admin), 'Item mahasiswa tidak tampil di konteks admin');

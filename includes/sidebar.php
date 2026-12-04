@@ -33,7 +33,7 @@ if (!function_exists('isNavGroupActive')) {
 // Halaman yang sudah menyiapkan $menuRuleContext (mis. beranda) memakai konteks yang sama.
 require_once __DIR__ . '/menu-rules.php';
 $menuDb = null;
-if (!$isAdmin && function_exists('getDBConnection')) {
+if (function_exists('getDBConnection')) {
     try {
         $menuDb = getDBConnection();
     } catch (Throwable $e) {
@@ -42,6 +42,20 @@ if (!$isAdmin && function_exists('getDBConnection')) {
 }
 $menuCtx = menuRuleContextFor($menuDb, $currentUser ?? null, $menuRuleContext ?? null);
 $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
+// Jumlah entri yang tampil; daftar bersarang (submenu) dihitung satu entri bila ada isinya.
+$menuCountShown = static function (array $entries) use ($menuShow): int {
+    $count = 0;
+    foreach ($entries as $entry) {
+        if (is_array($entry)) {
+            foreach ($entry as $key) {
+                if ($menuShow($key)) { $count++; break; }
+            }
+        } elseif ($menuShow($entry)) {
+            $count++;
+        }
+    }
+    return $count;
+};
 ?>
 <aside class="sidebar">
     <div class="sidebar-header">
@@ -86,11 +100,13 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
             $isCbtRegulerActive = isset($_GET['cbt_bank']) && (($_GET['program'] ?? '') !== 'rpl');
             $isPretesGroupActive = isNavGroupActive($pretesPages, $isCbtRegulerActive);
             ?>
+            <?php $menuGroupPretes = $menuCountShown(['admin.sidebar.pretes_pengaturan_tutor', 'admin.sidebar.pretes_dosen', 'admin.sidebar.pretes_jadwal', 'admin.sidebar.pretes_peserta', 'admin.sidebar.pretes_nilai', 'admin.sidebar.pretes_tugas', 'admin.sidebar.pretes_cbt', 'admin.sidebar.pretes_rekap_nilai']); ?>
+            <?php if ($menuGroupPretes > 0): ?>
             <div class="nav-group <?= $isPretesGroupActive ? 'open' : '' ?>" data-group="admin-pretes">
                 <button type="button" class="nav-group-toggle <?= $isPretesGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isPretesGroupActive ? 'true' : 'false' ?>">
                     <span class="icon">🧑‍🏫</span>
                     <span class="nav-text">Pretes Reguler</span>
-                    <span class="nav-badge">8</span>
+                    <span class="nav-badge"><?= $menuGroupPretes ?></span>
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
@@ -136,6 +152,7 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
                     <?php endif; ?>
                 </div>
             </div>
+            <?php endif; ?>
 
             <!-- MANAJEMEN PRETES RPL -->
             <?php
@@ -153,11 +170,13 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
             $isCbtRplActive = isset($_GET['cbt_bank']) && (($_GET['program'] ?? '') === 'rpl');
             $isPretesRplGroupActive = isNavGroupActive($pretesRplPages, $isCbtRplActive);
             ?>
+            <?php $menuGroupPretesRpl = $menuCountShown(['admin.sidebar.pretes_rpl_pengaturan_tutor', 'admin.sidebar.pretes_rpl_dosen', 'admin.sidebar.pretes_rpl_jadwal', 'admin.sidebar.pretes_rpl_peserta', 'admin.sidebar.pretes_rpl_nilai', 'admin.sidebar.pretes_rpl_tugas', 'admin.sidebar.pretes_rpl_cbt', 'admin.sidebar.pretes_rpl_rekap_nilai']); ?>
+            <?php if ($menuGroupPretesRpl > 0): ?>
             <div class="nav-group <?= $isPretesRplGroupActive ? 'open' : '' ?>" data-group="admin-pretes-rpl">
                 <button type="button" class="nav-group-toggle <?= $isPretesRplGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isPretesRplGroupActive ? 'true' : 'false' ?>">
                     <span class="icon">🧑‍🏫</span>
                     <span class="nav-text">Pretes RPL</span>
-                    <span class="nav-badge">8</span>
+                    <span class="nav-badge"><?= $menuGroupPretesRpl ?></span>
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
@@ -203,6 +222,7 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
                     <?php endif; ?>
                 </div>
             </div>
+            <?php endif; ?>
 
             <!-- MANAJEMEN TUTORIAL -->
             <?php
@@ -225,11 +245,13 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
                 'tutorial-hasil-plotting.php'
             ], true);
             ?>
+            <?php $menuGroupTutorial = $menuCountShown(['admin.sidebar.tutorial_kelas', ['admin.sidebar.tutorial_pendaftaran_kolektif', 'admin.sidebar.tutorial_data_pendaftar', 'admin.sidebar.tutorial_pengaturan_generate', 'admin.sidebar.tutorial_hasil_plotting'], 'admin.sidebar.tutorial_rekap_absensi', 'admin.sidebar.tutorial_cbt', 'admin.sidebar.tutorial_rekap_nilai']); ?>
+            <?php if ($menuGroupTutorial > 0): ?>
             <div class="nav-group <?= $isTutorialGroupActive ? 'open' : '' ?>" data-group="admin-tutorial">
                 <button type="button" class="nav-group-toggle <?= $isTutorialGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isTutorialGroupActive ? 'true' : 'false' ?>">
                     <span class="icon">🏫</span>
                     <span class="nav-text">Tutorial Reguler</span>
-                    <span class="nav-badge">5</span>
+                    <span class="nav-badge"><?= $menuGroupTutorial ?></span>
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
@@ -238,6 +260,7 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
                         <span class="icon">🏫</span> Kelola Kelas Tutorial
                     </a>
                     <?php endif; ?>
+                    <?php if ($menuCountShown([['admin.sidebar.tutorial_pendaftaran_kolektif', 'admin.sidebar.tutorial_data_pendaftar', 'admin.sidebar.tutorial_pengaturan_generate', 'admin.sidebar.tutorial_hasil_plotting']]) > 0): ?>
                     <div class="menu-item has-submenu">
                         <a href="#" class="page-nav submenu-toggle <?= $isTutorialSubmenuActive ? 'active' : '' ?>">
                             <span class="icon">📋</span> Data Peserta Tutorial
@@ -266,6 +289,7 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
                             <?php endif; ?>
                         </div>
                     </div>
+                    <?php endif; ?>
                     <?php if ($menuShow('admin.sidebar.tutorial_rekap_absensi')): ?>
                     <a href="<?= BASE_URL ?>/admin/tutorial-rekap-absensi.php" class="page-nav <?= menuActive('tutorial-rekap-absensi.php') ?>">
                         <span class="icon">📊</span> Rekap Kehadiran
@@ -283,6 +307,7 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
                     <?php endif; ?>
                 </div>
             </div>
+            <?php endif; ?>
 
                         <!-- TUTORIAL RPL ONLINE -->
             <?php
@@ -299,11 +324,13 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
             ];
             $isTutorialRplGroupActive = isNavGroupActive($tutorialRplPages);
             ?>
+            <?php $menuGroupTutorialRpl = $menuCountShown(['admin.sidebar.tutorial_rpl_periode', 'admin.sidebar.tutorial_rpl_pendaftaran', 'admin.sidebar.tutorial_rpl_pengaturan_generate', 'admin.sidebar.tutorial_rpl_kelas', 'admin.sidebar.tutorial_rpl_tugas', 'admin.sidebar.tutorial_rpl_presensi', 'admin.sidebar.tutorial_rpl_cbt', 'admin.sidebar.tutorial_rpl_nilai']); ?>
+            <?php if ($menuGroupTutorialRpl > 0): ?>
             <div class="nav-group <?= $isTutorialRplGroupActive ? 'open' : '' ?>" data-group="admin-tutorial-rpl">
                 <button type="button" class="nav-group-toggle <?= $isTutorialRplGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isTutorialRplGroupActive ? 'true' : 'false' ?>">
                     <span class="icon">🌐</span>
                     <span class="nav-text">Tutorial RPL</span>
-                    <span class="nav-badge">8</span>
+                    <span class="nav-badge"><?= $menuGroupTutorialRpl ?></span>
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
@@ -349,17 +376,20 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
                     <?php endif; ?>
                 </div>
             </div>
+            <?php endif; ?>
 
             <!-- MANAJEMEN SERTIFIKAT -->
             <?php
             $sertifikatPages = ['kelola-nilai.php', 'pengambilan-sertifikat.php'];
             $isSertifikatGroupActive = isNavGroupActive($sertifikatPages);
             ?>
+            <?php $menuGroupSertifikat = $menuCountShown(['admin.sidebar.kelola_nilai', 'admin.sidebar.pengambilan_sertifikat']); ?>
+            <?php if ($menuGroupSertifikat > 0): ?>
             <div class="nav-group <?= $isSertifikatGroupActive ? 'open' : '' ?>" data-group="admin-sertifikat">
                 <button type="button" class="nav-group-toggle <?= $isSertifikatGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isSertifikatGroupActive ? 'true' : 'false' ?>">
                     <span class="icon">🎓</span>
                     <span class="nav-text">Manajemen Sertifikat</span>
-                    <span class="nav-badge">2</span>
+                    <span class="nav-badge"><?= $menuGroupSertifikat ?></span>
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
@@ -375,16 +405,19 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
                     <?php endif; ?>
                 </div>
             </div>
+            <?php endif; ?>
 
             <!-- KEUANGAN -->
             <?php
             $isKeuanganGroupActive = ($currentPage === 'keuangan.php');
             ?>
+            <?php $menuGroupKeuangan = $menuCountShown(['admin.sidebar.keuangan_rencana', 'admin.sidebar.keuangan_transaksi', 'admin.sidebar.keuangan_laporan']); ?>
+            <?php if ($menuGroupKeuangan > 0): ?>
             <div class="nav-group <?= $isKeuanganGroupActive ? 'open' : '' ?>" data-group="admin-keuangan">
                 <button type="button" class="nav-group-toggle <?= $isKeuanganGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isKeuanganGroupActive ? 'true' : 'false' ?>">
                     <span class="icon">💰</span>
                     <span class="nav-text">Keuangan</span>
-                    <span class="nav-badge">3</span>
+                    <span class="nav-badge"><?= $menuGroupKeuangan ?></span>
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
@@ -405,17 +438,20 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
                     <?php endif; ?>
                 </div>
             </div>
+            <?php endif; ?>
 
             <!-- PENGGUNA & RUANGAN -->
             <?php
             $penggunaPages = ['users.php', 'ruangan.php', 'absensi-alkhidmah.php', 'rekap-alkhidmah.php'];
             $isPenggunaGroupActive = isNavGroupActive($penggunaPages);
             ?>
+            <?php $menuGroupPengguna = $menuCountShown(['admin.sidebar.users', 'admin.sidebar.ruangan', 'admin.sidebar.absensi_alkhidmah', 'admin.sidebar.rekap_alkhidmah']); ?>
+            <?php if ($menuGroupPengguna > 0): ?>
             <div class="nav-group <?= $isPenggunaGroupActive ? 'open' : '' ?>" data-group="admin-pengguna">
                 <button type="button" class="nav-group-toggle <?= $isPenggunaGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isPenggunaGroupActive ? 'true' : 'false' ?>">
                     <span class="icon">👥</span>
                     <span class="nav-text">Pengguna & Fasilitas</span>
-                    <span class="nav-badge">4</span>
+                    <span class="nav-badge"><?= $menuGroupPengguna ?></span>
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
@@ -441,17 +477,20 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
                     <?php endif; ?>
                 </div>
             </div>
+            <?php endif; ?>
 
             <!-- ADMINISTRASI & SURAT -->
             <?php
             $adminPages = ['inventaris-surat.php', 'jaminan.php'];
             $isAdminGroupActive = isNavGroupActive($adminPages);
             ?>
+            <?php $menuGroupAdministrasi = $menuCountShown(['admin.sidebar.inventaris_surat', 'admin.sidebar.jaminan']); ?>
+            <?php if ($menuGroupAdministrasi > 0): ?>
             <div class="nav-group <?= $isAdminGroupActive ? 'open' : '' ?>" data-group="admin-administrasi">
                 <button type="button" class="nav-group-toggle <?= $isAdminGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isAdminGroupActive ? 'true' : 'false' ?>">
                     <span class="icon">📑</span>
                     <span class="nav-text">Administrasi & Layanan</span>
-                    <span class="nav-badge">2</span>
+                    <span class="nav-badge"><?= $menuGroupAdministrasi ?></span>
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
@@ -467,17 +506,20 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
                     <?php endif; ?>
                 </div>
             </div>
+            <?php endif; ?>
 
             <!-- SISTEM & PENGUMUMAN -->
             <?php
-            $sistemPages = ['pengumuman.php', 'log-aktivitas.php', 'backup-restore.php'];
+            $sistemPages = ['pengumuman.php', 'log-aktivitas.php', 'backup-restore.php', 'manajemen-menu.php'];
             $isSistemGroupActive = isNavGroupActive($sistemPages);
             ?>
+            <?php $menuGroupSistem = $menuCountShown(['admin.sidebar.pengumuman', 'admin.sidebar.log_aktivitas', 'admin.sidebar.backup_restore', 'admin.sidebar.manajemen_menu']); ?>
+            <?php if ($menuGroupSistem > 0): ?>
             <div class="nav-group <?= $isSistemGroupActive ? 'open' : '' ?>" data-group="admin-sistem">
                 <button type="button" class="nav-group-toggle <?= $isSistemGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isSistemGroupActive ? 'true' : 'false' ?>">
                     <span class="icon">⚙️</span>
                     <span class="nav-text">Sistem & Pengumuman</span>
-                    <span class="nav-badge">3</span>
+                    <span class="nav-badge"><?= $menuGroupSistem ?></span>
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
@@ -496,11 +538,19 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
                         <span class="icon">💾</span> Backup & Restore
                     </a>
                     <?php endif; ?>
+                    <?php if ($menuShow('admin.sidebar.manajemen_menu')): ?>
+                    <a href="<?= BASE_URL ?>/admin/manajemen-menu.php" class="page-nav <?= menuActive('manajemen-menu.php') ?>">
+                        <span class="icon">🧭</span> Manajemen Menu
+                    </a>
+                    <?php endif; ?>
                 </div>
             </div>
+            <?php endif; ?>
         <?php elseif ($isDosen): ?>
             <!-- DOSEN MENU -->
+            <?php if ($menuShow('dosen.sidebar.dashboard')): ?>
             <div class="menu-label">Dashboard</div>
+            <?php endif; ?>
             <?php if ($menuShow('dosen.sidebar.dashboard')): ?>
             <a href="<?= BASE_URL ?>/dosen/dashboard.php" class="page-nav <?= menuActive('dashboard.php') ?>">
                 <span class="icon">🏠</span>
@@ -508,7 +558,9 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
             </a>
             <?php endif; ?>
 
+            <?php if ($menuCountShown(['dosen.sidebar.pretes', 'dosen.sidebar.pretes_rekap', 'dosen.sidebar.kelas', 'dosen.sidebar.diktat', 'dosen.sidebar.rekap_nilai', 'dosen.sidebar.tutorial_rpl']) > 0): ?>
             <div class="menu-label">Akademik</div>
+            <?php endif; ?>
             <?php // Menu pretes: dosen terjadwal sebagai penguji (dicocokkan lewat NIM). Lihat includes/pretes-examiner.php. ?>
             <?php if ($menuShow('dosen.sidebar.pretes')): ?>
             <a href="<?= BASE_URL ?>/dosen/pretes.php" class="<?= menuActive('pretes.php') ?>" data-no-spa>
@@ -562,7 +614,9 @@ $menuShow = static fn(string $key): bool => menuRuleVisible($key, $menuCtx);
             $showAbsensiGroup = $menuAnyShown(['mhs.sidebar.absensi_pretes', 'mhs.sidebar.absensi_tutorial', 'mhs.sidebar.absensi_alkhidmah']);
             ?>
             <!-- MAHASISWA MENU -->
+            <?php if ($menuShow('mhs.sidebar.dashboard')): ?>
             <div class="menu-label">Dashboard</div>
+            <?php endif; ?>
             <?php if ($menuShow('mhs.sidebar.dashboard')): ?>
             <a href="<?= BASE_URL ?>/dashboard.php" class="page-nav <?= menuActive('dashboard.php') ?>">
                 <span class="icon">🏠</span>

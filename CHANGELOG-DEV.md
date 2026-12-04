@@ -1,3 +1,19 @@
+## 2026-12-04 23:45:00 +0700 — Halaman Manajemen Menu & aturan menu tersimpan (fase 4–5)
+
+**ID:** MENU-MANAJEMEN-FASE4-5 · **Parent Git:** dc86da9c95920c58e2002c08f10fcd1cd408d00e.
+
+**Perubahan dan alasan:** Admin kini dapat mengatur tampil/sembunyi setiap menu sidebar dan kartu beranda per role (Admin, Tutor, Mahasiswa) lewat halaman baru *Manajemen Menu* (Sistem & Pengumuman). Pilihan per item: ikuti aturan bawaan, selalu tampil, selalu sembunyi, atau tampil bila kondisi terpenuhi. Kondisi diberi peran Wajib, Salah satu, atau Kecuali. Sesuai keputusan pengguna, urutan dan label menu tidak diatur. Aturan disimpan di tabel `menu_rules`, yang dibuat otomatis saat penyimpanan pertama; halaman biasa hanya membaca dan tidak pernah membuat tabel. Bila tabel tidak ada atau aturan tersimpan rusak (mis. kondisinya sudah tidak ada di kode), aturan bawaan dipakai dan baris itu ditandai tidak sah, sehingga menu tidak hilang diam-diam. Dashboard Admin dan Manajemen Menu dikunci agar admin tidak terkunci di luar. Badge jumlah item tiap grup sidebar admin kini dihitung dari item yang tampil (nilai bawaan sama dengan angka lama, Sistem 3→4), grup kosong disembunyikan, dan label grup tutor/mahasiswa hanya muncul bila ada isinya. Ada pratinjau "lihat sebagai" (centang kondisi atau NIM/username), dan perubahan dicatat ke log aktivitas klik (`element_type` = menu_rule). Menyembunyikan menu tidak membatasi akses halaman.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/menu-rules.php` — 2026-12-04 23:36:31 WIB: baris 131 item `admin.sidebar.manajemen_menu`; 221–237 `MenuRuleContext` menyimpan aturan tersimpan (`overrides()`); 306–316 `menuRuleVisible` memakai aturan berlaku; 318–489 konstanta `MENU_RULE_MODES`/`MENU_RULE_LOCKED`, `menuRulesEnsureTable`, `menuRuleOverrides`, `menuRuleConditionsForRole`, `menuRuleValidate`, `menuRuleNormalize`, `menuRuleEffective`, `menuRuleSave`, `menuRuleDescribe`; 491–555 `menuRuleContext` memuat aturan tersimpan.
+- `includes/sidebar.php` — 2026-12-04 23:36:59 WIB: baris 35–58 koneksi DB juga untuk admin dan `$menuCountShown`; 103–548 setiap grup admin memakai badge dinamis dan disembunyikan bila kosong, submenu Data Peserta Tutorial bersyarat, tautan Manajemen Menu (baris 541–545); 551–563 dan 617–619 label grup tutor/mahasiswa bersyarat.
+- `admin/manajemen-menu.php` (baru) — 2026-12-04 23:39:46 WIB, baris 1–356: penanganan POST simpan/reset dengan CSRF, validasi, log, dan pengalihan (25–72); formulir ubah (78–100, 175–237); daftar item per role/area/grup (239–280); pratinjau (102–138, 282–354).
+- `tests/menu-manajemen-test.php` (baru) — 2026-12-04 23:41:35 WIB, baris 1–228.
+- `tests/menu-rules-test.php` — 2026-12-04 23:41:45 WIB, baris 140: katalog admin kini 48 item.
+
+**Verifikasi:** `php -l` lulus untuk semua file. `tests/menu-manajemen-test.php` lulus: simpan/validasi/kunci/reset, aturan rusak memakai bawaan, sidebar asli dengan item/grup tersembunyi dan badge, serta request terpisah ke halaman (non-admin 403, tanpa CSRF 403, simpan 302, kondisi role lain/item terkunci/aksi tak dikenal 422, formulir terisi, pratinjau, escape nama/input, log). Perbandingan HTML sidebar dengan versi sebelum fase 1: tutor dan mahasiswa identik; admin hanya berbeda pada tautan Manajemen Menu dan badge Sistem 4. Seluruh 143 tes PHP: 35 gagal, sama persis dengan sesudah fase 3 (kegagalan lama), tanpa regresi. Halaman dicoba di browser lewat server PHP lokal dengan SQLite dan CSS situs: tampilan rapi, simpan "Selalu sembunyi" berhasil dan ditandai. `git diff --check` lulus. Belum diuji pada MySQL produksi; tabel `menu_rules` dibuat otomatis saat simpan pertama.
+
 ## 2026-12-04 23:27:07 +0700 — Mesin aturan menu sidebar & kartu beranda per role (fase 1–3)
 
 **ID:** MENU-ATURAN-FASE1-3 · **Parent Git:** a695fbcdd9c75e6f748b3f492a9d8297b248530b.

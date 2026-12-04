@@ -128,6 +128,7 @@ function menuRuleAdminSidebarItems(): array {
         ['pengumuman', 'Sistem & Pengumuman', 'Kelola Pengumuman', 'admin/pengumuman.php'],
         ['log_aktivitas', 'Sistem & Pengumuman', 'Log Aktivitas', 'admin/log-aktivitas.php'],
         ['backup_restore', 'Sistem & Pengumuman', 'Backup & Restore', 'admin/backup-restore.php'],
+        ['manajemen_menu', 'Sistem & Pengumuman', 'Manajemen Menu', 'admin/manajemen-menu.php'],
     ];
 }
 
@@ -219,13 +220,20 @@ final class MenuRuleContext {
     public string $role;
     public int $userId;
     private array $facts;
+    private array $overrides;
     private array $resolved = [];
     private array $resolving = [];
 
-    public function __construct(string $role, array $facts, int $userId = 0) {
+    /** @param array $overrides aturan tersimpan dari tabel menu_rules (lihat menuRuleOverrides) */
+    public function __construct(string $role, array $facts, int $userId = 0, array $overrides = []) {
         $this->role = $role;
         $this->facts = $facts;
         $this->userId = $userId;
+        $this->overrides = $overrides;
+    }
+
+    public function overrides(): array {
+        return $this->overrides;
     }
 
     /** Konteks baru dengan fakta tambahan dari halaman (mis. data beranda). */
@@ -303,7 +311,180 @@ function menuRuleVisible(string $itemKey, MenuRuleContext $ctx): bool {
         return true;
     }
     if ($item['role'] !== $ctx->role) return false;
-    return menuRuleEvaluate($item['rule'], $ctx);
+    $effective = menuRuleEffective($itemKey, $ctx->overrides());
+    if ($effective['mode'] === 'sembunyi') return false;
+    return menuRuleEvaluate($effective['rule'], $ctx);
+}
+
+// ── Aturan tersimpan (tabel menu_rules) ─────────────────────────────────────
+// mode: tampil (selalu tampil), sembunyi (selalu sembunyi), bersyarat (rule_json {all,any,none}).
+// Tanpa baris = ikuti aturan bawaan di kode. Hanya tampil/sembunyi; urutan & label tidak diatur.
+
+const MENU_RULE_MODES = [
+    'bawaan' => 'Ikuti aturan bawaan',
+    'tampil' => 'Selalu tampil',
+    'sembunyi' => 'Selalu sembunyi',
+    'bersyarat' => 'Tampil bila kondisi terpenuhi',
+];
+
+/** Item yang tidak boleh diubah agar admin tidak terkunci dari halaman ini. */
+const MENU_RULE_LOCKED = ['admin.sidebar.dashboard', 'admin.sidebar.manajemen_menu'];
+
+function menuRulesEnsureTable(PDO $pdo): void {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS menu_rules (
+        item_key VARCHAR(120) NOT NULL PRIMARY KEY,
+        mode VARCHAR(20) NOT NULL,
+        rule_json TEXT NULL,
+        updated_by INT NULL,
+        updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP
+    )");
+}
+
+/**
+ * Aturan tersimpan per item. Tabel belum ada / gagal dibaca = tidak ada aturan tersimpan
+ * (aturan bawaan dipakai). Halaman biasa tidak pernah membuat tabel.
+ */
+function menuRuleOverrides(?PDO $db): array {
+    if (!$db) return [];
+    try {
+        $rows = $db->query('SELECT item_key, mode, rule_json, updated_by, updated_at FROM menu_rules')->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $error) {
+        return [];
+    }
+    $overrides = [];
+    foreach ($rows as $row) {
+        $rule = null;
+        if ($row['rule_json'] !== null && $row['rule_json'] !== '') {
+            $decoded = json_decode((string)$row['rule_json'], true);
+            $rule = is_array($decoded) ? $decoded : false;
+        }
+        $overrides[(string)$row['item_key']] = [
+            'mode' => (string)$row['mode'],
+            'rule' => $rule,
+            'updated_by' => $row['updated_by'] !== null ? (int)$row['updated_by'] : null,
+            'updated_at' => $row['updated_at'],
+        ];
+    }
+    return $overrides;
+}
+
+/** Kondisi yang boleh dipakai untuk satu role (fakta, fakta halaman, dan turunan). */
+function menuRuleConditionsForRole(string $role): array {
+    return array_filter(menuRuleConditions(), static fn(array $condition) => $condition['role'] === $role);
+}
+
+/**
+ * Validasi aturan bersyarat dari formulir: {all, any, none} berisi kunci kondisi role yang sama.
+ * @return string[] pesan galat (kosong = sah)
+ */
+function menuRuleValidate(string $role, $rule): array {
+    if (!is_array($rule)) return ['Format aturan tidak sah.'];
+    $errors = [];
+    $allowed = menuRuleConditionsForRole($role);
+    $total = 0;
+    foreach ($rule as $part => $keys) {
+        if (!in_array($part, ['all', 'any', 'none'], true)) {
+            $errors[] = 'Bagian aturan tidak dikenal.';
+            continue;
+        }
+        if (!is_array($keys)) {
+            $errors[] = 'Format aturan tidak sah.';
+            continue;
+        }
+        foreach ($keys as $key) {
+            if (!is_string($key) || !isset($allowed[$key])) {
+                $errors[] = 'Kondisi tidak dikenal untuk role ini: ' . (is_string($key) ? $key : '?');
+                continue;
+            }
+            $total++;
+        }
+    }
+    if (!$errors && $total === 0) $errors[] = 'Pilih minimal satu kondisi, atau gunakan "Selalu tampil".';
+    return array_values(array_unique($errors));
+}
+
+/** Rapikan aturan formulir: hanya bagian berisi, kunci unik, urutan sesuai katalog. */
+function menuRuleNormalize(array $rule): array {
+    $order = array_keys(menuRuleConditions());
+    $normalized = [];
+    foreach (['all', 'any', 'none'] as $part) {
+        $keys = array_values(array_intersect($order, array_unique((array)($rule[$part] ?? []))));
+        if ($keys) $normalized[$part] = $keys;
+    }
+    return $normalized;
+}
+
+/**
+ * Aturan yang berlaku untuk item: aturan tersimpan bila sah, selain itu aturan bawaan.
+ * @return array{mode:string, rule:mixed, source:string, invalid:bool}
+ */
+function menuRuleEffective(string $itemKey, array $overrides): array {
+    $item = menuRuleItems()[$itemKey] ?? null;
+    $default = ['mode' => 'bawaan', 'rule' => $item['rule'] ?? [], 'source' => 'bawaan', 'invalid' => false];
+    if ($item === null || in_array($itemKey, MENU_RULE_LOCKED, true) || !isset($overrides[$itemKey])) return $default;
+    $override = $overrides[$itemKey];
+    switch ($override['mode']) {
+        case 'tampil':
+            return ['mode' => 'tampil', 'rule' => [], 'source' => 'tersimpan', 'invalid' => false];
+        case 'sembunyi':
+            return ['mode' => 'sembunyi', 'rule' => [], 'source' => 'tersimpan', 'invalid' => false];
+        case 'bersyarat':
+            if (is_array($override['rule']) && !menuRuleValidate($item['role'], $override['rule'])) {
+                return ['mode' => 'bersyarat', 'rule' => $override['rule'], 'source' => 'tersimpan', 'invalid' => false];
+            }
+            break;
+    }
+    // Aturan tersimpan rusak (mis. kondisi sudah dihapus dari kode): pakai bawaan, jangan sembunyikan diam-diam.
+    error_log("Aturan menu tersimpan untuk {$itemKey} tidak sah; memakai aturan bawaan.");
+    return ['invalid' => true] + $default;
+}
+
+/**
+ * Simpan aturan satu item. mode 'bawaan' menghapus aturan tersimpan.
+ * @return string[] pesan galat (kosong = tersimpan)
+ */
+function menuRuleSave(PDO $pdo, string $itemKey, string $mode, array $rule, int $adminId): array {
+    $item = menuRuleItems()[$itemKey] ?? null;
+    if ($item === null) return ['Item menu tidak dikenal.'];
+    if (in_array($itemKey, MENU_RULE_LOCKED, true)) return ['Item ini dikunci agar admin tidak kehilangan akses ke halaman pengaturan.'];
+    if (!isset(MENU_RULE_MODES[$mode])) return ['Pilihan aturan tidak dikenal.'];
+    $json = null;
+    if ($mode === 'bersyarat') {
+        $rule = menuRuleNormalize($rule);
+        $errors = menuRuleValidate($item['role'], $rule);
+        if ($errors) return $errors;
+        $json = json_encode($rule, JSON_UNESCAPED_UNICODE);
+    }
+    menuRulesEnsureTable($pdo);
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('DELETE FROM menu_rules WHERE item_key = ?')->execute([$itemKey]);
+        if ($mode !== 'bawaan') {
+            $pdo->prepare('INSERT INTO menu_rules (item_key, mode, rule_json, updated_by, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)')
+                ->execute([$itemKey, $mode, $json, $adminId ?: null]);
+        }
+        $pdo->commit();
+    } catch (Throwable $error) {
+        $pdo->rollBack();
+        throw $error;
+    }
+    return [];
+}
+
+/** Uraian aturan dalam kalimat, untuk halaman admin. */
+function menuRuleDescribe($rule): string {
+    $conditions = menuRuleConditions();
+    $name = static function ($part) use (&$name, $conditions): string {
+        if (is_string($part)) return $conditions[$part]['label'] ?? $part;
+        return '(' . menuRuleDescribe($part) . ')';
+    };
+    if (is_string($rule)) return $name($rule);
+    if (!is_array($rule) || !array_filter([$rule['all'] ?? [], $rule['any'] ?? [], $rule['none'] ?? []])) return 'Selalu tampil';
+    $parts = [];
+    if (!empty($rule['all'])) $parts[] = implode(' dan ', array_map($name, $rule['all']));
+    if (!empty($rule['any'])) $parts[] = (count($rule['any']) > 1 ? 'salah satu dari: ' : '') . implode(' atau ', array_map($name, $rule['any']));
+    if (!empty($rule['none'])) $parts[] = 'kecuali ' . implode(' atau ', array_map($name, $rule['none']));
+    return implode('; ', $parts);
 }
 
 /** Fakta bawaan per role, dihitung malas dari fungsi yang sudah ada. */
@@ -311,6 +492,7 @@ function menuRuleContext(?PDO $db, ?array $user, ?string $roleOverride = null): 
     $role = $roleOverride ?? (string)($user['role'] ?? '');
     $userId = (int)($user['id'] ?? 0);
     if (!in_array($role, MENU_RULE_ROLES, true)) $role = 'mahasiswa';
+    $overrides = menuRuleOverrides($db);
 
     if ($role === 'dosen') {
         return new MenuRuleContext('dosen', [
@@ -324,10 +506,10 @@ function menuRuleContext(?PDO $db, ?array $user, ?string $roleOverride = null): 
                 require_once __DIR__ . '/tutorial-rpl-helper.php';
                 return tutorialRplIsTutor($db, $user);
             },
-        ], $userId);
+        ], $userId, $overrides);
     }
     if ($role === 'admin') {
-        return new MenuRuleContext('admin', [], $userId);
+        return new MenuRuleContext('admin', [], $userId, $overrides);
     }
 
     require_once __DIR__ . '/pretes-helper.php';
@@ -364,7 +546,7 @@ function menuRuleContext(?PDO $db, ?array $user, ?string $roleOverride = null): 
             return tutorialRplIsUserLulus($pdo, $userId);
         }),
         'jumat_pertama' => static fn() => date('w') == 5 && date('j') <= 7,
-    ], $userId);
+    ], $userId, $overrides);
 }
 
 /**
