@@ -1,3 +1,15 @@
+## 2026-12-05 04:33:03 +0700 — Modal aturan menu tepat di tengah layar
+
+**ID:** MENU-MANAJEMEN-MODAL-POSISI · **Parent Git:** d734352.
+
+**Perubahan dan alasan:** Pengguna melaporkan (dengan tangkapan layar situs produksi) bahwa modal Ubah aturan tergeser ke kanan-bawah dan terpotong. Penyebabnya, `.content-area` memakai animasi `pageEnter` dengan `transform` (fill `both`), sehingga `position: fixed` pada `.modal-backdrop` mengikuti area konten, bukan layar. Saat skrip berjalan, modal kini dipindahkan ke `<body>` agar menutupi seluruh layar dan isinya berada di tengah. Formulir dan aturan tidak berubah.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `admin/manajemen-menu.php` — 2026-12-05 04:33:03 WIB: baris 375–378 memindahkan `#ubah-aturan` ke `<body>`.
+
+**Verifikasi:** `php -l` lulus. `tests/menu-manajemen-test.php` lulus. Uji browser lokal dengan halaman dibungkus `.content-area` seperti situs, lalu digulir 1200 px: latar modal menutupi seluruh layar (0,0 sampai ukuran viewport), isi modal di tengah, dan Kembalikan ke Bawaan dari modal tetap mengirim form serta menampilkan pesan sukses. `git diff --check` lulus.
+
 ## 2026-12-05 04:26:09 +0700 — Pengaturan aturan menu di dalam modal
 
 **ID:** MENU-MANAJEMEN-MODAL · **Parent Git:** 28dd690.

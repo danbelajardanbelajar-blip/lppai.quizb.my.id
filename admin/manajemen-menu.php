@@ -373,6 +373,9 @@ body.mm-modal-open { overflow:hidden; }
     var modal = document.getElementById('ubah-aturan');
     var body = document.getElementById('ubah-aturan-isi');
     if (!modal || !body) return;
+    // .content-area memakai animasi transform, yang membuat position:fixed ikut area konten
+    // (modal tergeser ke bawah/kanan). Pindahkan modal ke <body> agar menutupi seluruh layar.
+    if (modal.parentNode !== document.body) document.body.appendChild(modal);
     var lastTrigger = null;
 
     function focusFirst() {
