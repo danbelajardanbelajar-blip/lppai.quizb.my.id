@@ -12,7 +12,7 @@
 
 $temporary = sys_get_temp_dir() . '/dashboard-cbt-' . bin2hex(random_bytes(6));
 mkdir($temporary . '/pages', 0777, true);
-mkdir($temporary . '/includes', 0777, true);
+mkdir($temporary . '/includes/program-separation', 0777, true);
 mkdir($temporary . '/data', 0777, true);
 
 $copyFiles = [
@@ -24,6 +24,8 @@ $copyFiles = [
     'includes/alkhidmah-schedule.php',
     'includes/announcement-helper.php',
     'includes/pretes-cbt.php',
+    'includes/pretes-program-scope.php',
+    'includes/program-separation/scope.php',
     'includes/pretes-cbt-interruption.php',
     'includes/pretes-cbt-result-card.php',
     'includes/pretes-certificate.php',
@@ -112,6 +114,13 @@ CREATE TABLE pretes_registrations (
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE pretes_assessments (
+    registration_id INTEGER PRIMARY KEY,
+    scores_json TEXT,
+    assessed_by INTEGER,
+    updated_at TEXT
+);
+
 CREATE TABLE pretes_results (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER,
@@ -166,7 +175,13 @@ CREATE TABLE tutorial_registrations (
     user_id INTEGER,
     tutorial_class_id INTEGER,
     tahun_ajaran TEXT,
+    tipe_nilai TEXT,
+    gelombang TEXT,
     hari_pilihan TEXT,
+    hari TEXT,
+    jam TEXT,
+    ruangan TEXT,
+    nilai_akhir REAL,
     status TEXT,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
@@ -330,6 +345,34 @@ $check(str_contains($html3, 'Hasil CBT Pretes Saya'), 'Test 3: Menampilkan kartu
 $check(str_contains($html3, 'LULUS PRETES') && str_contains($html3, 'data-cert-state="waiting"'), 'Test 3: Kartu menyatakan LULUS PRETES + menunggu pengumuman sertifikat');
 $check(!str_contains($html3, PRETES_RPL_DRIVE_URL) && !str_contains($html3, 'pretes-rpl-online-tasks'), 'Test 3: Tidak lagi menampilkan tugas online / Google Drive');
 $check(!str_contains($html3, 'Mohon maaf, nilai CBT Pretes Anda tidak mencapai nilai minimal'), 'Test 3: Tidak menampilkan pesan maaf');
+
+echo "=== TEST 4: Hasil Pretes Reguler tersinkron di tabel Tutorial ===\n";
+$regulerUser = array_replace($user3, [
+    'id' => 104,
+    'nim' => '20260104',
+    'username' => '20260104',
+    'jenis_program' => 'Reguler',
+]);
+$pdoFixture->prepare("INSERT INTO users VALUES (?, ?, ?, ?, ?, ?, ?, ?)")->execute(array_values($regulerUser));
+$pdoFixture->exec("
+    INSERT INTO pretes_results (user_id, status_lulus, nilai) VALUES (104, 'lulus', 90);
+    INSERT INTO tutorial_registrations (user_id, tahun_ajaran, tipe_nilai, gelombang, status)
+    VALUES (104, '2026/2027', ' PreTest ', 'pretest', 'lulus');
+");
+$pretesOnly = $renderDashboard($regulerUser);
+$check(!str_contains($pretesOnly, 'Kelas Tutorial Saya'), 'Test 4: Catatan Pretes tidak memunculkan kartu kelas Tutorial');
+$check(!str_contains($pretesOnly, 'id="dashboard-tutorial-reguler-cbt"'), 'Test 4: Catatan Pretes tidak memunculkan kartu CBT Tutorial');
+
+$pdoFixture->exec("
+    INSERT INTO tutorial_classes (id, nama_kelas, gelombang, hari, jam, ruangan)
+    VALUES (1, 'Kelas Tutorial A', 'gel1', 'Senin', '13.00', 'Ruang A');
+    INSERT INTO tutorial_registrations (user_id, tahun_ajaran, tutorial_class_id, gelombang, status)
+    VALUES (104, '2026/2027', 1, 'gel1', 'aktif');
+");
+$withTutorial = $renderDashboard($regulerUser);
+$check(str_contains($withTutorial, 'Kelas Tutorial Saya') && str_contains($withTutorial, 'Kelas Tutorial A'), 'Test 4: Pendaftaran Tutorial asli tetap muncul');
+$check(!str_contains($withTutorial, 'Menunggu Pembagian Kelas'), 'Test 4: Catatan Pretes tidak ikut menjadi baris kelas');
+$check(str_contains($withTutorial, 'id="dashboard-tutorial-reguler-cbt"'), 'Test 4: Peserta dengan pendaftaran Tutorial tetap melihat kartu CBT');
 
 // Bersihkan direktori sementara
 try {

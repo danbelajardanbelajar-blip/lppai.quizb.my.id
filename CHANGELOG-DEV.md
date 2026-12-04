@@ -1,3 +1,17 @@
+## 2026-12-04 09:26:44 +0700 — Perbaikan kartu Tutorial di Dashboard lulusan Pretes
+
+**ID:** DASHBOARD-TUTORIAL-ABAIKAN-HASIL-PRETES · **Parent Git:** cdfe07b020aa77ed013896a1e9eb27bef8eda756.
+
+**Perubahan dan alasan:** Dashboard melewati catatan hasil Pretes bertipe `pretest` dengan aturan yang juga dipakai sidebar. Hasil sinkronisasi Pretes tidak lagi menampilkan baris kelas semu atau memunculkan kartu CBT Tutorial Reguler. Pendaftaran Tutorial tetap masuk ke daftar Dashboard.
+
+**Lokasi snapshot:** Seluruh waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/tutorial-membership.php` — 2026-12-04 09:25:21 WIB, baris 82–84 dan 106–109, pemeriksaan tipe catatan Pretes yang dipakai bersama.
+- `pages/dashboard.php` — 2026-12-04 09:25:21 WIB, baris 171–183, penyaringan daftar pendaftaran Tutorial yang dipakai kedua kartu.
+- `tests/dashboard-cbt-submitted-test.php` — 2026-12-04 09:26:11 WIB, baris 15–28, 117–122, 173–187, dan 349–376, fixture CBT dan regresi tampilan.
+
+**Verifikasi:** Lint tiga file PHP, tes render Dashboard CBT beserta regresi kedua kartu, tes sidebar, tes pembatasan pendaftaran Tutorial untuk lulusan Pretes, serta `git diff --check` lulus.
+
 ## 2026-12-04 09:07:52 +0700 — Perbaikan menu Tutorial untuk lulusan Pretes Reguler
 
 **ID:** SIDEBAR-TUTORIAL-ABAIKAN-HASIL-PRETES · **Parent Git:** 485477854517eb3542d2449261c1eaaeb8fd1fe4.

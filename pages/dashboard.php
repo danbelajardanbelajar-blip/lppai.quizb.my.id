@@ -177,7 +177,10 @@ $stmt = $pdo->prepare("
     ORDER BY tr.created_at DESC
 ");
 $stmt->execute([$user['id']]);
-$tutorialRegs = $stmt->fetchAll();
+$tutorialRegs = array_values(array_filter(
+    $stmt->fetchAll(PDO::FETCH_ASSOC),
+    static fn(array $registration): bool => !tutorialRegistrationIsPretes($registration)
+));
 
 require_once __DIR__ . '/../includes/announcement-helper.php';
 ensureAnnouncementTargetColumns($pdo);

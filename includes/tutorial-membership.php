@@ -79,6 +79,10 @@ function tutorialActiveParticipants(PDO $pdo): array {
     return $out;
 }
 
+function tutorialRegistrationIsPretes(array $registration): bool {
+    return strtolower(trim((string)($registration['tipe_nilai'] ?? ''))) === 'pretest';
+}
+
 if (!function_exists('studentHasTutorialRegistration')) {
     /**
      * Cek apakah mahasiswa terdaftar pada program tutorial (baik periode/status aktif maupun non-aktif).
@@ -100,7 +104,7 @@ if (!function_exists('studentHasTutorialRegistration')) {
             ");
             $stmt->execute([(int)$user['id']]);
             while ($registration = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                if (strtolower(trim((string)($registration['tipe_nilai'] ?? ''))) === 'pretest') {
+                if (tutorialRegistrationIsPretes($registration)) {
                     continue;
                 }
                 return strtolower(trim((string)$registration['status'])) !== 'mengundurkan_diri';
