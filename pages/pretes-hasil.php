@@ -637,6 +637,17 @@ include __DIR__ . '/../includes/header.php';
                                 <span>📅</span>
                                 <span>Waktu: Jumat awal bulan</span>
                             </div>
+                            <?php if ($pretesProgram === 'reguler'): ?>
+                                <ul class="pretes-step-desc" style="padding-left:20px; margin-top:6px; flex:none;">
+                                    <li><time datetime="2026-12-04">4 Desember 2026</time></li>
+                                    <li><time datetime="2027-01-01">1 Januari 2027</time></li>
+                                    <li><time datetime="2027-02-05">5 Februari 2027</time></li>
+                                    <li><time datetime="2027-03-05">5 Maret 2027</time></li>
+                                    <li><time datetime="2027-04-02">2 April 2027</time></li>
+                                    <li><time datetime="2027-05-07">7 Mei 2027</time></li>
+                                    <li><time datetime="2027-06-04">4 Juni 2027</time></li>
+                                </ul>
+                            <?php endif; ?>
                         </div>
 
                         <!-- Langkah 2 -->

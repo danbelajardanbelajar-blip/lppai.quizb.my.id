@@ -1,3 +1,13 @@
+## 2026-12-04 08:51:25 +0700 — Tanggal Jumat pertama Al Khidmah untuk lulusan Pretes Reguler
+
+**ID:** PRETES-REGULER-JADWAL-ALKHIDMAH · **Parent Git:** a74eb8687bfa560a982148e5e11e610aa8dfc557.
+
+**Perubahan dan alasan:** Menambahkan tujuh tanggal Jumat pertama dari Desember 2026 hingga Juni 2027 pada Langkah 1 di kartu kelulusan mahasiswa Reguler, agar mahasiswa dapat merencanakan kehadiran Al Khidmah.
+
+**Lokasi snapshot:** `pages/pretes-hasil.php`, baris 626–651, kartu Langkah 1 Majlis Dzikir Al Khidmah. Simpan terakhir 2026-12-04 08:50:31 WIB. Riwayat waktu simpan per baris tidak tersedia.
+
+**Verifikasi:** Lint PHP, tes pengumuman, tes render hasil Pretes dengan fixture SQLite, pemeriksaan tujuh tanggal Jumat pertama pada HTML kelulusan Reguler, dan `git diff --check` lulus. Tampilan akun pada hosting belum diperiksa.
+
 ## 2026-12-03 22:53:49 +0700 — Reset foto acuan ujian dari Profil Pengguna admin
 
 **ID:** ADMIN-RESET-FOTO-ACUAN-UJIAN · **Parent Git:** a05126c3a5543f85427cd681fdf83bf10865d403.
