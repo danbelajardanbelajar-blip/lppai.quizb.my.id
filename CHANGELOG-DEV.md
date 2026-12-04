@@ -1,3 +1,13 @@
+## 2026-12-04 10:52:44 +0700 — Redaksi pilihan bulan Al Khidmah
+
+**ID:** PRETES-ALKHIDMAH-PILIH-BULAN · **Parent Git:** 12c6eec19fc87846168a8d53f7c0f8f40d4a9337.
+
+**Perubahan dan alasan:** Mengganti teks waktu di Langkah 1 Majlis Dzikir Al Khidmah menjadi “Waktu: Jumat awal bulan, bebas pilih bulan” agar mahasiswa mengetahui bahwa bulan kehadiran dapat dipilih.
+
+**Lokasi snapshot:** `pages/pretes-hasil.php`, baris 638, teks waktu di kartu Langkah 1. Waktu simpan terakhir 2026-12-04 10:52:18 WIB. Riwayat per baris tidak tersedia.
+
+**Verifikasi:** Lint PHP, 11 skenario render Hasil Pretes, pemeriksaan redaksi dan tujuh tanggal pada dua skenario lulus, serta `git diff --check` lulus.
+
 ## 2026-12-04 09:26:44 +0700 — Perbaikan kartu Tutorial di Dashboard lulusan Pretes
 
 **ID:** DASHBOARD-TUTORIAL-ABAIKAN-HASIL-PRETES · **Parent Git:** cdfe07b020aa77ed013896a1e9eb27bef8eda756.

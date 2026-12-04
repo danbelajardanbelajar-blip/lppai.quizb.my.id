@@ -635,7 +635,7 @@ include __DIR__ . '/../includes/header.php';
                             </p>
                             <div class="pretes-step-footer">
                                 <span>📅</span>
-                                <span>Waktu: Jumat awal bulan</span>
+                                <span>Waktu: Jumat awal bulan, bebas pilih bulan</span>
                             </div>
                             <?php if ($pretesProgram === 'reguler'): ?>
                                 <ul class="pretes-step-desc" style="padding-left:20px; margin-top:6px; flex:none;">
