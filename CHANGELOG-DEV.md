@@ -1,3 +1,16 @@
+## 2026-12-04 22:14:12 +0700 — Penghapusan cookie saat logout
+
+**ID:** LOGOUT-HAPUS-COOKIE-SESI · **Parent Git:** a553cc8e4abe7bcabfe87e0236bc537cacad24d1.
+
+**Perubahan dan alasan:** Rute Keluar pada menu profil dan sidebar memakai `logoutUser()` agar penghapusan sesi di server disertai respons yang membuat cookie kedaluwarsa dengan atribut yang sama. Redirect lokal untuk tautan sertifikat tetap diteruskan ke login.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/auth.php` — 2026-12-04 22:13:17 WIB, baris 191–209, fungsi logoutUser untuk penghapusan sesi, kedaluwarsa cookie, dan pengalihan login.
+- `pages/logout.php` — 2026-12-04 22:13:50 WIB, baris 4–13, validasi tujuan lokal dan pemanggilan fungsi logout.
+
+**Verifikasi:** Lint dua file PHP, uji HTTP kedua URL dengan handler sesi dan fixture SQLite, uji cookie Max-Age=0 dan penolakan sesi lama, tes menu profil dan sidebar, serta `git diff --check` lulus.
+
 ## 2026-12-04 17:41:47 +0700 — Menu Rekap Kehadiran Al Khidmah
 
 **ID:** ADMIN-REKAP-ALKHIDMAH-MENU · **Parent Git:** 97e9d4266387dfcebc55b59ee2046f9ec5f42e36.
