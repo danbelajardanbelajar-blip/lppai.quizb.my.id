@@ -1,3 +1,17 @@
+## 2026-12-04 22:43:55 +0700 — Cookie penanda sesi admin untuk laporan WhatsApp
+
+**ID:** LAPORAN-ABAIKAN-ADMIN · **Parent Git:** a7fbcca1e44bb882181459bf7d7e57a91beb7220.
+
+**Perubahan dan alasan:** Browser bersesi admin (termasuk saat "Login As") diberi cookie `wa_skip` agar kunjungannya tidak dihitung pada laporan WhatsApp; cookie dihapus saat bukan admin. Cookie tidak memberi hak akses.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/auth.php` — 2026-12-04 22:43:24 WIB, baris 11, 42–43, require report-skip.php dan pemanggilan registerReportSkipCookie.
+- `includes/report-skip.php` — 2026-12-04 22:43:24 WIB, baris 1–28, fungsi reportSkipAction dan registerReportSkipCookie.
+- `tests/report-skip-cookie-test.php` — 2026-12-04 22:43:24 WIB, baris 1–19, tujuh kasus keputusan cookie.
+
+**Verifikasi:** `php -l` tiga file dan `tests/report-skip-cookie-test.php` lulus (PHP server pada salinan sementara); `git diff --check` lulus. Perilaku cookie lewat HTTP diverifikasi saat pemasangan.
+
 ## 2026-12-04 22:14:12 +0700 — Penghapusan cookie saat logout
 
 **ID:** LOGOUT-HAPUS-COOKIE-SESI · **Parent Git:** a553cc8e4abe7bcabfe87e0236bc537cacad24d1.

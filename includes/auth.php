@@ -8,6 +8,7 @@ require_once __DIR__ . '/SessionDatabaseHandler.php';
 require_once __DIR__ . '/activity-logger.php';
 require_once __DIR__ . '/user-helper.php';
 require_once __DIR__ . '/admin-user-profile.php';
+require_once __DIR__ . '/report-skip.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     // Konfigurasi masa aktif sesi tahan lama (30 hari = 2.592.000 detik)
@@ -37,6 +38,8 @@ if (session_status() === PHP_SESSION_NONE) {
         ensureAdminUser($pdo, 'ali', '123', 'Ali');
     }
 }
+
+registerReportSkipCookie();
 
 function isLoggedIn() {
     return isset($_SESSION['user_id']) && !empty($_SESSION['user_id']);
