@@ -1,3 +1,16 @@
+## 2026-12-05 04:26:09 +0700 — Pengaturan aturan menu di dalam modal
+
+**ID:** MENU-MANAJEMEN-MODAL · **Parent Git:** 28dd690.
+
+**Perubahan dan alasan:** Atas permintaan pengguna, tombol *Ubah* di halaman Manajemen Menu kini membuka pengaturan dalam modal. Sebelumnya pengaturan tampil sebagai kartu di atas daftar dan halaman melompat ke atas. Modal memakai gaya situs (`.modal-backdrop`/`.modal-content`). Isinya dimuat lewat `fetch` dari URL `?edit=…` yang sama, sehingga halaman tidak berpindah dan posisi gulir tetap. Tanpa JavaScript, atau bila fetch gagal, tautan biasa tetap membuka halaman dengan modal terbuka. Modal ditutup dengan ×, Batal, klik latar, atau Esc; parameter `edit` dihapus dari URL saat ditutup. Simpan dan Kembalikan ke Bawaan tetap memakai POST biasa (`data-no-spa`). Bila isian ditolak (422), modal tampil terbuka dengan pesan galat di dalamnya, tidak dobel di atas halaman. Logika aturan tidak berubah.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `admin/manajemen-menu.php` — 2026-12-05 04:25:47 WIB: baris 173–180 CSS modal; 197 galat atas hanya tanpa modal; 208–269 kartu ubah menjadi modal `#ubah-aturan` dengan judul, tombol tutup, dan galat; 304 tombol Ubah bertanda `data-mm-edit`; 371–431 skrip buka (fetch)/tutup modal.
+- `tests/menu-manajemen-test.php` — 2026-12-05 04:26:09 WIB: baris 168–173 daftar memuat modal tertutup dan `?edit=` membuka modal berisi formulir; 191–192 galat 422 tampil sekali di modal terbuka.
+
+**Verifikasi:** `php -l` lulus untuk kedua file. `tests/menu-manajemen-test.php` dan `tests/menu-rules-test.php` lulus. Uji browser lewat server PHP lokal (SQLite, CSS situs): klik Ubah membuka modal tanpa pindah halaman (URL dan posisi gulir tetap); Esc, Batal, dan klik latar menutup modal; `?edit=` langsung membuka modal, lalu menutupnya menghapus `edit` dari URL; simpan "Selalu tampil" dari modal dialihkan dengan pesan sukses dan baris diperbarui. `git diff --check` lulus. Belum dicoba dengan login admin di situs produksi.
+
 ## 2026-12-04 23:45:00 +0700 — Halaman Manajemen Menu & aturan menu tersimpan (fase 4–5)
 
 **ID:** MENU-MANAJEMEN-FASE4-5 · **Parent Git:** dc86da9c95920c58e2002c08f10fcd1cd408d00e.

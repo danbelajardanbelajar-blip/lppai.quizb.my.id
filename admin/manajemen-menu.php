@@ -170,6 +170,14 @@ include __DIR__ . '/../includes/header.php';
 .mm-preview-list { columns:2 260px; margin:8px 0 0; padding-left:18px; font-size:14px; }
 .mm-facts { columns:2 280px; font-size:13.5px; margin:8px 0 14px; }
 .mm-facts label { display:block; break-inside:avoid; margin:3px 0; }
+.mm-modal .modal-content { max-width:760px; padding:24px 26px; }
+.mm-modal-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:10px; }
+.mm-modal-head h3 { margin:0; font-size:18px; line-height:1.4; }
+.mm-modal-head small { color:#64748b; font-weight:500; font-size:13px; }
+.mm-modal-close { font-size:26px; line-height:1; color:#94a3b8; text-decoration:none; padding:0 4px; }
+.mm-modal-close:hover { color:#334155; }
+.mm-modal-loading { padding:30px 0; text-align:center; color:#64748b; }
+body.mm-modal-open { overflow:hidden; }
 </style>
 
 <div class="card">
@@ -186,7 +194,7 @@ include __DIR__ . '/../includes/header.php';
 <?php if (isset($statusMessages[$status])): ?>
 <div class="alert alert-success" role="status"><?= sanitize($statusMessages[$status]) ?> <?= isset($items[$statusItem]) ? '(' . sanitize($items[$statusItem]['label']) . ')' : '' ?></div>
 <?php endif; ?>
-<?php if ($formErrors): ?>
+<?php if ($formErrors && !$editItem): ?>
 <div class="alert alert-danger" role="alert"><?php foreach ($formErrors as $error): ?><div><?= sanitize($error) ?></div><?php endforeach; ?></div>
 <?php endif; ?>
 
@@ -197,16 +205,23 @@ include __DIR__ . '/../includes/header.php';
 </nav>
 <p class="mm-rule" style="margin:-8px 0 16px;"><?= $customCount ? '<span class="badge badge-warning">' . $customCount . ' aturan tersimpan</span> untuk role ini; baris bergaris jingga memakai aturan tersimpan.' : 'Semua item role ini mengikuti aturan bawaan.' ?></p>
 
+<!-- Modal ubah aturan: diisi dari server bila ?edit=…, atau dimuat lewat fetch saat tombol Ubah diklik. -->
+<div class="modal-backdrop mm-modal<?= $editItem ? ' show' : '' ?>" id="ubah-aturan" role="dialog" aria-modal="true" aria-labelledby="ubah-aturan-judul">
+    <div class="modal-content" id="ubah-aturan-isi">
 <?php if ($editItem): ?>
-<div class="card" id="ubah-aturan">
-    <div class="card-header">✏️ Ubah aturan: <?= sanitize($editItem['label']) ?> <small style="color:#64748b;font-weight:500;">(<?= sanitize($areaLabels[$editItem['area']]) ?> · <?= sanitize($editItem['group']) ?>)</small></div>
-    <div class="card-body">
+        <div class="mm-modal-head">
+            <h3 id="ubah-aturan-judul">✏️ Ubah aturan: <?= sanitize($editItem['label']) ?> <small>(<?= sanitize($areaLabels[$editItem['area']]) ?> · <?= sanitize($editItem['group']) ?>)</small></h3>
+            <a href="<?= sanitize($pageUrl(['role' => $role])) ?>" class="mm-modal-close" data-mm-close aria-label="Tutup">&times;</a>
+        </div>
+        <?php if ($formErrors): ?>
+        <div class="alert alert-danger" role="alert"><?php foreach ($formErrors as $error): ?><div><?= sanitize($error) ?></div><?php endforeach; ?></div>
+        <?php endif; ?>
         <p class="mm-rule"><strong>Aturan bawaan:</strong> <?= sanitize(menuRuleDescribe($editItem['rule'])) ?></p>
         <?php if ($editLocked): ?>
             <div class="alert alert-info">🔒 Item ini dikunci dan selalu tampil agar admin tidak kehilangan akses ke halaman pengaturan.</div>
-            <a href="<?= sanitize($pageUrl(['role' => $role])) ?>" class="btn btn-secondary" style="width:auto;">Kembali</a>
+            <a href="<?= sanitize($pageUrl(['role' => $role])) ?>" class="btn btn-secondary" style="width:auto;" data-mm-close>Kembali</a>
         <?php else: ?>
-        <form method="post" action="<?= sanitize($pageUrl(['role' => $role])) ?>">
+        <form method="post" action="<?= sanitize($pageUrl(['role' => $role])) ?>" data-no-spa>
             <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
             <input type="hidden" name="item_key" value="<?= sanitize($editKey) ?>">
             <fieldset class="mm-modes" style="border:0;padding:0;margin:0 0 8px;">
@@ -249,13 +264,13 @@ include __DIR__ . '/../includes/header.php';
             <div class="mm-actions">
                 <button type="submit" name="action" value="save" class="btn btn-primary">💾 Simpan Aturan</button>
                 <button type="submit" name="action" value="reset" class="btn btn-warning">↺ Kembalikan ke Bawaan</button>
-                <a href="<?= sanitize($pageUrl(['role' => $role])) ?>" class="btn btn-secondary">Batal</a>
+                <a href="<?= sanitize($pageUrl(['role' => $role])) ?>" class="btn btn-secondary" data-mm-close>Batal</a>
             </div>
         </form>
         <?php endif; ?>
+<?php endif; ?>
     </div>
 </div>
-<?php endif; ?>
 
 <?php foreach ($areaLabels as $area => $areaLabel): if (empty($grouped[$area])) continue; ?>
 <div class="card">
@@ -286,7 +301,7 @@ include __DIR__ . '/../includes/header.php';
                                 <span class="badge badge-secondary">Bawaan</span>
                             <?php endif; ?>
                         </td>
-                        <td><?php if (!$locked): ?><a href="<?= sanitize($pageUrl(['role' => $role, 'edit' => $key])) ?>#ubah-aturan" class="btn btn-sm btn-primary" style="width:auto;">Ubah</a><?php endif; ?></td>
+                        <td><?php if (!$locked): ?><a href="<?= sanitize($pageUrl(['role' => $role, 'edit' => $key])) ?>" class="btn btn-sm btn-primary" style="width:auto;" data-mm-edit>Ubah</a><?php endif; ?></td>
                     </tr>
                     <?php endforeach; ?>
                 <?php endforeach; ?>
@@ -352,5 +367,67 @@ include __DIR__ . '/../includes/header.php';
         <?php endif; ?>
     </div>
 </div>
+
+<script>
+(function () {
+    var modal = document.getElementById('ubah-aturan');
+    var body = document.getElementById('ubah-aturan-isi');
+    if (!modal || !body) return;
+    var lastTrigger = null;
+
+    function focusFirst() {
+        var el = body.querySelector('input[name="mode"]:checked, input, select, a, button');
+        if (el) el.focus();
+    }
+    function openModal() {
+        modal.classList.add('show');
+        document.body.classList.add('mm-modal-open');
+    }
+    function closeModal() {
+        modal.classList.remove('show');
+        document.body.classList.remove('mm-modal-open');
+        var url = new URL(window.location.href);
+        if (url.searchParams.has('edit')) {
+            url.searchParams.delete('edit');
+            history.replaceState(null, '', url.pathname + url.search);
+        }
+        if (lastTrigger) lastTrigger.focus();
+    }
+
+    document.addEventListener('click', function (e) {
+        var trigger = e.target.closest('[data-mm-edit]');
+        if (trigger) {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+            e.preventDefault();
+            lastTrigger = trigger;
+            body.innerHTML = '<div class="mm-modal-loading">Memuat pengaturan…</div>';
+            openModal();
+            fetch(trigger.href, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+                .then(function (res) { return res.text().then(function (html) { return { res: res, html: html }; }); })
+                .then(function (r) {
+                    var doc = new DOMParser().parseFromString(r.html, 'text/html');
+                    var content = doc.getElementById('ubah-aturan-isi');
+                    if (!r.res.ok || !content || !content.querySelector('.mm-modal-head')) throw new Error('isi tidak ditemukan');
+                    body.innerHTML = content.innerHTML;
+                    focusFirst();
+                })
+                .catch(function () { window.location.href = trigger.href; });
+            return;
+        }
+        if (e.target.closest('[data-mm-close]') || e.target === modal) {
+            if (!modal.classList.contains('show')) return;
+            e.preventDefault();
+            closeModal();
+        }
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && modal.classList.contains('show')) closeModal();
+    });
+    if (modal.classList.contains('show')) {
+        document.body.classList.add('mm-modal-open');
+        focusFirst();
+    }
+})();
+</script>
 
 <?php include __DIR__ . '/../includes/footer.php'; ?>

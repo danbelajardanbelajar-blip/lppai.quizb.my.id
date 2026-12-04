@@ -165,6 +165,12 @@ PHP
     $check(str_contains($res['html'], 'Penilaian &amp; Absensi Pretes') && !str_contains($res['html'], 'Peserta &amp; Jadwal Pretes'), 'Tab Tutor hanya memuat item tutor');
     $res = $request(['get' => ['role' => 'admin']]);
     $check(str_contains($res['html'], 'data-item="admin.sidebar.manajemen_menu"') && !str_contains($res['html'], 'edit=admin.sidebar.manajemen_menu'), 'Item terkunci tidak punya tombol Ubah');
+    $res = $request(['get' => ['role' => 'mahasiswa']]);
+    $check(str_contains($res['html'], 'class="modal-backdrop mm-modal" id="ubah-aturan"') && str_contains($res['html'], 'data-mm-edit>Ubah</a>')
+        && !str_contains($res['html'], 'name="item_key"'), 'Daftar memuat modal tertutup dan tombol Ubah pemicu modal');
+    $res = $request(['get' => ['role' => 'mahasiswa', 'edit' => 'mhs.card.stat_pretes']]);
+    $check(str_contains($res['html'], 'class="modal-backdrop mm-modal show" id="ubah-aturan"') && str_contains($res['html'], 'id="ubah-aturan-isi"')
+        && str_contains($res['html'], 'value="mhs.card.stat_pretes"') && str_contains($res['html'], 'data-mm-close'), 'Pengaturan item tampil di dalam modal terbuka');
     $check($request(['role' => 'mahasiswa'])['status'] === 403, 'Non-admin ditolak');
 
     $res = $request(['method' => 'POST', 'post' => ['action' => 'save', 'item_key' => 'mhs.sidebar.pretes_hasil', 'mode' => 'sembunyi']]);
@@ -182,7 +188,8 @@ PHP
 
     $before = $rows();
     $res = $request(['method' => 'POST', 'post' => ['csrf_token' => 'valid', 'action' => 'save', 'item_key' => 'mhs.card.stat_pretes', 'mode' => 'bersyarat', 'cond' => ['penguji_pretes_terjadwal' => 'all']]]);
-    $check($res['status'] === 422 && str_contains($res['html'], 'Kondisi tidak dikenal untuk role ini') && str_contains($res['html'], 'id="ubah-aturan"') && $rows() === $before, 'Kondisi role lain ditolak (422) dan formulir tampil lagi');
+    $check($res['status'] === 422 && str_contains($res['html'], 'Kondisi tidak dikenal untuk role ini') && str_contains($res['html'], 'mm-modal show" id="ubah-aturan"')
+        && substr_count($res['html'], 'Kondisi tidak dikenal untuk role ini') === 1 && $rows() === $before, 'Kondisi role lain ditolak (422) dan formulir tampil lagi di modal');
     $res = $request(['method' => 'POST', 'post' => ['csrf_token' => 'valid', 'action' => 'save', 'item_key' => 'admin.sidebar.manajemen_menu', 'mode' => 'sembunyi']]);
     $check($res['status'] === 422 && $rows() === $before, 'Item terkunci tidak dapat disembunyikan lewat formulir');
     $res = $request(['method' => 'POST', 'post' => ['csrf_token' => 'valid', 'action' => 'hapus_semua', 'item_key' => 'mhs.card.stat_pretes']]);
