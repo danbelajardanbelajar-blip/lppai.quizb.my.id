@@ -254,7 +254,12 @@ foreach ($allAnnouncements as $ann) {
     if (count($recentAnnouncements) >= 5) break; // Batasi maksimal 5 pengumuman yang relevan
 }
 
-// Cek apakah hari ini adalah Jumat awal bulan
+// Jadwal Al Khidmah mahasiswa dan pengingat Jumat awal bulan
+require_once __DIR__ . '/../includes/alkhidmah-schedule.php';
+$isRplUser = (strtoupper(trim((string)($user['jenis_program'] ?? ''))) === 'RPL');
+$alkJadwal = (($user['role'] ?? '') === 'mahasiswa' && !$isRplUser) ? alkhidmahScheduleForUser($pdo, (int)$user['id']) : null;
+$alkNow = new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta'));
+$alkToday = $alkNow->format('Y-m-d');
 $isFirstFriday = (date('w') == 5 && date('j') <= 7);
 
 include __DIR__ . '/../includes/header.php';
@@ -294,7 +299,7 @@ include __DIR__ . '/../includes/header.php';
 <?php endif; ?>
 
 <!-- Al Khidmah Alert -->
-<?php if ($isFirstFriday && !$hideDashboardAttendance): ?>
+<?php if ($isFirstFriday && !$hideDashboardAttendance && !$alkJadwal): ?>
 <div class="card" style="border-left: 4px solid #10b981; margin-bottom: 24px; background-color: #f0fdf4;">
     <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:15px;">
         <div style="display:flex;align-items:center;gap:15px;">
@@ -367,18 +372,17 @@ include __DIR__ . '/../includes/header.php';
 
 <!-- Jadwal Majlis Dzikir Al Khidmah (peserta tutorial aktif; wajib sekali sesuai jadwal) -->
 <?php
-require_once __DIR__ . '/../includes/alkhidmah-schedule.php';
-$isRplUser = (strtoupper(trim((string)($user['jenis_program'] ?? ''))) === 'RPL');
-$alkJadwal = (($user['role'] ?? '') === 'mahasiswa' && !$isRplUser) ? alkhidmahScheduleForUser($pdo, (int)$user['id']) : null;
 if ($alkJadwal):
-    $alkToday = (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
-    $alkHadir = false;
+    $alkAttendance = [];
     try {
-        $stAlk = $pdo->prepare('SELECT 1 FROM absensi_alkhidmah WHERE nim = ? AND tanggal = ? LIMIT 1');
+        $stAlk = $pdo->prepare('SELECT waktu_hadir, waktu_pulang FROM absensi_alkhidmah WHERE nim = ? AND tanggal = ? LIMIT 1');
         $stAlk->execute([(string)($user['nim'] ?? ''), $alkJadwal['tanggal']]);
-        $alkHadir = (bool)$stAlk->fetchColumn();
+        $alkAttendance = $stAlk->fetch(PDO::FETCH_ASSOC) ?: [];
     } catch (Throwable $e) {}
-    $alkState = $alkHadir ? 'hadir' : ($alkJadwal['tanggal'] === $alkToday ? 'hari_ini' : ($alkJadwal['tanggal'] < $alkToday ? 'lewat' : 'akan_datang'));
+    $alkHadir = !empty($alkAttendance['waktu_hadir']);
+    $alkPulang = !empty($alkAttendance['waktu_pulang']);
+    $alkScanDay = $alkToday === $alkJadwal['tanggal'] && $alkNow->format('N') === '5';
+    $alkState = $alkPulang ? 'hadir' : ($alkScanDay ? 'hari_ini' : ($alkJadwal['tanggal'] < $alkToday ? 'lewat' : 'akan_datang'));
 ?>
 <div class="card" id="dashboard-alkhidmah-jadwal" data-state="<?= $alkState ?>" style="margin-bottom:24px;border-left:4px solid #16a34a;">
     <div class="card-body" style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;padding:18px 22px;">
@@ -391,11 +395,11 @@ if ($alkJadwal):
             </p>
             <div style="margin-top:8px;">
                 <?php if ($alkState === 'hadir'): ?>
-                    <span class="badge badge-success" style="font-size:12px;padding:4px 10px;">✅ Kehadiran tercatat</span>
+                    <span class="badge badge-success" style="font-size:12px;padding:4px 10px;">✅ Presensi selesai</span>
                 <?php elseif ($alkState === 'hari_ini'): ?>
-                    <a href="<?= BASE_URL ?>/absensi-alkhidmah.php" class="btn btn-success" style="padding:8px 16px;font-weight:700;font-size:13px;text-decoration:none;">📍 Isi Absensi Al Khidmah Hari Ini</a>
+                    <a href="<?= BASE_URL ?>/absensi-alkhidmah.php" class="btn btn-success" style="padding:8px 16px;font-weight:700;font-size:13px;text-decoration:none;">📍 <?= $alkHadir ? 'Scan Pulang Al Khidmah' : 'Scan Datang Al Khidmah' ?></a>
                 <?php elseif ($alkState === 'lewat'): ?>
-                    <span class="badge badge-danger" style="font-size:12px;padding:4px 10px;">Belum tercatat hadir — hubungi admin LPPAI</span>
+                    <span class="badge badge-danger" style="font-size:12px;padding:4px 10px;"><?= $alkHadir ? 'Presensi pulang belum tercatat' : 'Belum tercatat hadir' ?> — hubungi admin LPPAI</span>
                 <?php else: ?>
                     <span class="badge badge-info" style="font-size:12px;padding:4px 10px;">Akan datang</span>
                 <?php endif; ?>

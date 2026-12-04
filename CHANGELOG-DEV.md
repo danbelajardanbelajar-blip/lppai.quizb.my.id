@@ -1,3 +1,16 @@
+## 2026-12-04 11:05:22 +0700 — Tombol scan Al Khidmah sesuai Jumat terjadwal
+
+**ID:** DASHBOARD-ALKHIDMAH-SCAN-JUMAT-JADWAL · **Parent Git:** 6276686e516045a413efa0822a1d1706e9c60741.
+
+**Perubahan dan alasan:** Dashboard mahasiswa terjadwal menampilkan satu tombol menuju halaman scan pada Jumat sesuai tanggal sesi (WIB). Setelah presensi datang tercatat, tombol berubah menjadi Scan Pulang. Setelah scan pulang tercatat, kartu menampilkan Presensi selesai. Pengingat umum tidak muncul bagi mahasiswa yang sudah punya jadwal.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `pages/dashboard.php` — 2026-12-04 11:04:31 WIB, baris 257–263, 301–302, dan 372–405, pemilihan jadwal, penyembunyian pengingat umum untuk peserta terjadwal, dan tombol scan.
+- `tests/dashboard-cbt-submitted-test.php` — 2026-12-04 11:04:56 WIB, baris 45–58, 255–260, dan 387–414, fixture tanggal dan pengujian tampilan tombol.
+
+**Verifikasi:** Lint PHP, tes render Dashboard (termasuk tujuh skenario Al Khidmah), tes jadwal Al Khidmah, tes sidebar mahasiswa, dan `git diff --check` lulus. Jam yang diterima pemindai ditetapkan melalui konfigurasi Al Khidmah.
+
 ## 2026-12-04 10:52:44 +0700 — Redaksi pilihan bulan Al Khidmah
 
 **ID:** PRETES-ALKHIDMAH-PILIH-BULAN · **Parent Git:** 12c6eec19fc87846168a8d53f7c0f8f40d4a9337.

@@ -42,10 +42,20 @@ foreach ($copyFiles as $file) {
     }
 }
 
+// Bekukan tanggal Dashboard untuk menguji tombol berdasarkan hari jadwal.
+$dashboardPath = $temporary . '/pages/dashboard.php';
+$dashboardFixture = str_replace(
+    ["new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta'))", '$isFirstFriday = (date(\'w\') == 5 && date(\'j\') <= 7);'],
+    ["new DateTimeImmutable(\$dashboardDate ?? 'now', new DateTimeZone('Asia/Jakarta'))", '$isFirstFriday = $alkNow->format(\'N\') === \'5\' && (int)$alkNow->format(\'j\') <= 7;'],
+    file_get_contents($dashboardPath)
+);
+file_put_contents($dashboardPath, $dashboardFixture);
+
 // Mock auth.php, header.php, footer.php
 file_put_contents($temporary . '/includes/auth.php', '<?php
 if (!defined("BASE_URL")) define("BASE_URL", "https://example.test");
 function requireLogin() {}
+function csrfToken() { return "fixture-csrf"; }
 function getCurrentUser() { global $currentUserMock; return $currentUserMock; }
 function getDBConnection() { global $pdoFixture; return $pdoFixture; }
 function sanitize($v) { return htmlspecialchars((string)$v, ENT_QUOTES, "UTF-8"); }
@@ -242,7 +252,7 @@ $check = function(bool $condition, string $label) use (&$failures) {
 };
 
 // Helper untuk render dashboard
-$renderDashboard = function(array $user) use ($temporary): string {
+$renderDashboard = function(array $user, ?string $dashboardDate = null) use ($temporary): string {
     global $currentUserMock;
     $currentUserMock = $user;
     ob_start();
@@ -373,6 +383,35 @@ $withTutorial = $renderDashboard($regulerUser);
 $check(str_contains($withTutorial, 'Kelas Tutorial Saya') && str_contains($withTutorial, 'Kelas Tutorial A'), 'Test 4: Pendaftaran Tutorial asli tetap muncul');
 $check(!str_contains($withTutorial, 'Menunggu Pembagian Kelas'), 'Test 4: Catatan Pretes tidak ikut menjadi baris kelas');
 $check(str_contains($withTutorial, 'id="dashboard-tutorial-reguler-cbt"'), 'Test 4: Peserta dengan pendaftaran Tutorial tetap melihat kartu CBT');
+
+echo "=== TEST 5: Tombol scan Al Khidmah mengikuti sesi mahasiswa ===\n";
+require_once $temporary . '/includes/alkhidmah-schedule.php';
+ensureAlkhidmahScheduleTables($pdoFixture);
+$pdoFixture->exec("
+    CREATE TABLE absensi_alkhidmah (nim TEXT, tanggal TEXT, waktu_hadir TEXT, waktu_pulang TEXT);
+    INSERT INTO alkhidmah_jadwal_sesi (id, sesi_ke, tanggal, lokasi) VALUES (1, 1, '2027-01-01', 'Masjid');
+    INSERT INTO alkhidmah_jadwal_peserta (sesi_id, user_id) VALUES (1, 104);
+    DELETE FROM pretes_results WHERE user_id = 104;
+");
+$scanLink = 'href="https://example.test/absensi-alkhidmah.php"';
+$anotherFriday = $renderDashboard($regulerUser, '2026-12-04');
+$check(str_contains($anotherFriday, 'Akan datang') && !str_contains($anotherFriday, $scanLink), 'Test 5: Jumat lain tidak memunculkan tombol umum atau tombol scan');
+$scheduledFriday = $renderDashboard($regulerUser, '2027-01-01');
+$check(substr_count($scheduledFriday, $scanLink) === 1 && str_contains($scheduledFriday, 'Scan Datang Al Khidmah'), 'Test 5: Jumat terjadwal menampilkan satu tombol scan datang');
+$pdoFixture->exec("INSERT INTO absensi_alkhidmah (nim, tanggal, waktu_hadir) VALUES ('20260104', '2027-01-01', '13:00:00')");
+$afterArrival = $renderDashboard($regulerUser, '2027-01-01');
+$check(substr_count($afterArrival, $scanLink) === 1 && str_contains($afterArrival, 'Scan Pulang Al Khidmah'), 'Test 5: Setelah scan datang, tombol scan pulang masih tersedia');
+$dayAfter = $renderDashboard($regulerUser, '2027-01-02');
+$check(!str_contains($dayAfter, $scanLink) && str_contains($dayAfter, 'Presensi pulang belum tercatat'), 'Test 5: Hari berikutnya tidak menampilkan tombol scan');
+$pdoFixture->exec("UPDATE absensi_alkhidmah SET waktu_pulang = '16:00:00' WHERE nim = '20260104'");
+$afterDeparture = $renderDashboard($regulerUser, '2027-01-01');
+$check(!str_contains($afterDeparture, $scanLink) && str_contains($afterDeparture, 'Presensi selesai'), 'Test 5: Scan pulang mengganti tombol dengan status selesai');
+$pdoFixture->exec("UPDATE alkhidmah_jadwal_sesi SET tanggal = '2027-01-02' WHERE id = 1");
+$nonFriday = $renderDashboard($regulerUser, '2027-01-02');
+$check(!str_contains($nonFriday, $scanLink), 'Test 5: Tanggal terjadwal di luar Jumat tidak menampilkan tombol');
+$pdoFixture->exec("DELETE FROM alkhidmah_jadwal_peserta WHERE user_id = 104");
+$withoutAssignment = $renderDashboard($regulerUser, '2027-01-01');
+$check(str_contains($withoutAssignment, 'Isi Absensi Sekarang'), 'Test 5: Pengingat umum Jumat awal bulan berlaku untuk mahasiswa tanpa jadwal');
 
 // Bersihkan direktori sementara
 try {
