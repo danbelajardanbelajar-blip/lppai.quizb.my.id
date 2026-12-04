@@ -1,3 +1,19 @@
+## 2026-12-04 17:41:47 +0700 — Menu Rekap Kehadiran Al Khidmah
+
+**ID:** ADMIN-REKAP-ALKHIDMAH-MENU · **Parent Git:** 97e9d4266387dfcebc55b59ee2046f9ec5f42e36.
+
+**Perubahan dan alasan:** Daftar data kehadiran Al Khidmah (pencarian, paginasi, tambah manual, dan hapus) dipindahkan dari halaman Absensi Al Khidmah ke halaman baru Rekap Kehadiran Al Khidmah. Menu barunya berada tepat di bawah Absensi Al Khidmah pada grup Pengguna & Fasilitas. Halaman Absensi kini hanya memuat pengaturan dan QR Code, ditambah tautan ke halaman Rekap.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `admin/rekap-alkhidmah.php` (baru) — 2026-12-04 17:41:54 WIB, baris 1–310, aksi hapus/tambah manual (baris 14–60), pencarian dan paginasi (61–104), kartu rekap (125–235), modal tambah manual (237–279).
+- `admin/absensi-alkhidmah.php` — 2026-12-04 17:35:07 WIB, baris 44–64 dan 151–156, penghapusan blok rekap serta penambahan tautan ke halaman Rekap.
+- `includes/sidebar.php` — 2026-12-04 17:35:14 WIB, baris 321, 328, dan 341–343, menu baru, grup aktif, dan badge 4.
+- `tests/user-jenis-program-test.php` — 2026-12-04 17:35:14 WIB, baris 119, pemeriksaan jenis_program dialihkan ke halaman Rekap.
+- `tests/admin-rekap-alkhidmah-menu-test.php` (baru) — 2026-12-04 17:38:21 WIB, baris 1–51, regresi pemisahan halaman dan menu.
+
+**Verifikasi:** Lint lima file PHP, tes menu Rekap (11 pemeriksaan), tes sidebar accordion, serta `git diff --check` lulus. Tes `user-jenis-program-test.php` gagal hanya pada `admin/dashboard.php`, kegagalan yang sudah ada di parent commit dan tidak terkait perubahan ini. Halaman belum diuji di browser terhadap database nyata.
+
 ## 2026-12-04 13:38:08 +0700 — Validasi jam scan dan tanggal QR Al Khidmah dalam WIB
 
 **ID:** ALKHIDMAH-SCAN-WIB · **Parent Git:** e0f5a8ba416267285c470a713a10136ed3f43d1e.

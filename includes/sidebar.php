@@ -318,14 +318,14 @@ if (!function_exists('isNavGroupActive')) {
 
             <!-- PENGGUNA & RUANGAN -->
             <?php
-            $penggunaPages = ['users.php', 'ruangan.php', 'absensi-alkhidmah.php'];
+            $penggunaPages = ['users.php', 'ruangan.php', 'absensi-alkhidmah.php', 'rekap-alkhidmah.php'];
             $isPenggunaGroupActive = isNavGroupActive($penggunaPages);
             ?>
             <div class="nav-group <?= $isPenggunaGroupActive ? 'open' : '' ?>" data-group="admin-pengguna">
                 <button type="button" class="nav-group-toggle <?= $isPenggunaGroupActive ? 'has-active' : '' ?>" aria-expanded="<?= $isPenggunaGroupActive ? 'true' : 'false' ?>">
                     <span class="icon">👥</span>
                     <span class="nav-text">Pengguna & Fasilitas</span>
-                    <span class="nav-badge">3</span>
+                    <span class="nav-badge">4</span>
                     <span class="chevron">▾</span>
                 </button>
                 <div class="nav-group-content">
@@ -337,6 +337,9 @@ if (!function_exists('isNavGroupActive')) {
                     </a>
                     <a href="<?= BASE_URL ?>/admin/absensi-alkhidmah.php" class="page-nav <?= menuActive('absensi-alkhidmah.php') ?>">
                         <span class="icon">📅</span> Absensi Al Khidmah
+                    </a>
+                    <a href="<?= BASE_URL ?>/admin/rekap-alkhidmah.php" class="page-nav <?= menuActive('rekap-alkhidmah.php') ?>">
+                        <span class="icon">📊</span> Rekap Kehadiran Al Khidmah
                     </a>
                 </div>
             </div>

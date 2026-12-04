@@ -116,7 +116,7 @@ $pagesRequiringJenisProgram = [
     '/admin/tutorial-pendaftaran-kolektif.php',
     '/dosen/detail-kelas.php',
     '/includes/announcement-helper.php',
-    '/admin/absensi-alkhidmah.php',
+    '/admin/rekap-alkhidmah.php',
     '/admin/aktivasi-mahasiswa.php',
     '/admin/cetak-sertifikat.php',
     '/admin/cetak-tanda-terima-sertifikat.php',
