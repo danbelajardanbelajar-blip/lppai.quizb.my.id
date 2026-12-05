@@ -116,6 +116,7 @@ try {
     file_put_contents($dir . '/includes/menu-rules.php', '<?php require_once ' . var_export(realpath(__DIR__ . '/../includes/menu-rules.php'), true) . ';');
     file_put_contents($dir . '/includes/menu-layout.php', '<?php require_once ' . var_export(realpath(__DIR__ . '/../includes/menu-layout.php'), true) . ';');
     file_put_contents($dir . '/includes/menu-layout-editor-view.php', '<?php include ' . var_export(realpath(__DIR__ . '/../includes/menu-layout-editor-view.php'), true) . ';');
+    file_put_contents($dir . '/includes/menu-rule-editor-view.php', '<?php include ' . var_export(realpath(__DIR__ . '/../includes/menu-rule-editor-view.php'), true) . ';');
     file_put_contents($dir . '/includes/header.php', '<!doctype html><html lang="id"><body><main>');
     file_put_contents($dir . '/includes/footer.php', '</main></body></html>');
     file_put_contents($dir . '/includes/auth.php', <<<'PHP'
@@ -242,6 +243,19 @@ PHP
     $check(preg_match('~value="bersyarat"\s*disabled~', $res['html']) === 1 && !str_contains($res['html'], 'class="mm-cond-section"') && str_contains($res['html'], 'Belum ada kondisi yang dapat dipakai'), 'Menu tanpa kondisi: pilihan bersyarat dinonaktifkan dengan penjelasan');
     $check(str_contains($res['html'], 'class="mm-actions"'), 'Tombol aksi modal tersedia');
 
+    // Audit lanjutan: isi modal parsial, tabel kartu di HP, redaksi.
+    $res = $request(['get' => ['role' => 'mahasiswa', 'edit' => 'mhs.card.stat_pretes', 'partial' => '1']]);
+    $check($res['status'] === 200 && str_starts_with(ltrim($res['html']), '<div class="mm-modal-head">') && !str_contains($res['html'], '<html') && !str_contains($res['html'], 'mm-table')
+        && str_contains($res['html'], 'value="mhs.card.stat_pretes"') && strlen($res['html']) < 40000, 'Modal parsial hanya berisi formulir ubah');
+    $res = $request(['get' => ['role' => 'mahasiswa', 'partial' => '1']]);
+    $check(str_contains($res['html'], '<html') && str_contains($res['html'], 'mm-table'), 'Parsial tanpa item yang diubah tetap menampilkan halaman penuh');
+    $res = $request(['get' => ['role' => 'mahasiswa', 'edit' => 'mhs.sidebar.tutorial_info']]);
+    $check(str_contains($res['html'], 'Kolom <strong>Jenis</strong>') && str_contains($res['html'], 'data-label="Aturan berlaku"') && str_contains($res['html'], 'class="mm-cell-action"')
+        && str_contains($res['html'], 'Mengikuti bawaan') && str_contains($res['html'], 'href="#pratinjau" class="mm-preview-link"') && str_contains($res['html'], 'id="preview-as-help"'),
+        'Penjelasan jenis kondisi, label sel tabel, tautan pratinjau, catatan NIM');
+    $res = $request(['get' => ['role' => 'admin']]);
+    $check(preg_match('~data-item="admin\.sidebar\.manajemen_menu">.*?Dikunci: selalu tampil.*?<td class="mm-cell-action"></td>~s', $res['html']) === 1, 'Item terkunci diberi keterangan dan sel aksi kosong');
+
     $res = $request(['method' => 'POST', 'post' => ['csrf_token' => 'valid', 'action' => 'save', 'item_key' => 'mhs.sidebar.absensi_alkhidmah', 'mode' => 'bersyarat', 'cond' => ['beranda_jadwal_alkhidmah' => 'all']]]);
     $check($res['status'] === 422 && str_contains($res['html'], 'hanya dihitung di halaman beranda') && str_contains($res['html'], 'class="alert alert-danger keep-alert" role="alert" id="ubah-aturan-galat"')
         && preg_match('~<div class="mm-cond-section" data-mm-conditions>~', $res['html']) === 1, 'Galat kondisi beranda tampil tetap di modal, tabel kondisi tetap terbuka');
@@ -319,6 +333,11 @@ PHP
     $check($res['status'] === 302 && array_column($layoutRows(), 'role') === ['dosen'] && menuLayoutFor($pdo, 'admin') === menuLayoutDefault('admin'), 'Kembalikan susunan admin ke bawaan, role lain tetap');
     $res = $request(['get' => ['role' => 'admin', 'view' => 'urutan', 'status' => 'layout_reset']]);
     $check(str_contains($res['html'], 'Susunan menu dikembalikan ke bawaan.') && str_contains($res['html'], 'Susunan bawaan'), 'Pesan sukses reset susunan');
+    $check(str_contains($res['html'], 'id="mm-live" class="mm-sr-only" aria-live="polite"') && str_contains($res['html'], 'mm-touch-hint'), 'Tab Urutan: region pengumuman dan petunjuk layar sentuh');
+    $res = $request(['get' => ['role' => 'dosen', 'preview' => '1', 'f' => ['penguji_pretes_terjadwal']]]);
+    preg_match('~id="hasil-pratinjau".*?data-area="card"~s', $res['html'], $m);
+    $check(preg_match('~Dashboard › Dashboard Dosen</li><li data-item="dosen\.sidebar\.pretes">Dashboard › Penilaian &amp; Absensi Pretes</li><li data-item="dosen\.sidebar\.pretes_rekap">Akademik ›~', $m[0] ?? '') === 1,
+        'Pratinjau sidebar mengikuti susunan tersimpan (urutan dan grup)');
 } catch (Throwable $error) {
     $failures[] = 'Pengecualian: ' . $error->getMessage() . ' @' . $error->getFile() . ':' . $error->getLine();
 } finally {
@@ -332,4 +351,4 @@ if ($failures) {
     echo "FAIL:\n - " . implode("\n - ", $failures) . "\n";
     exit(1);
 }
-echo "PASS: manajemen menu (aturan tersimpan, validasi & kunci, sidebar/badge/grup, halaman admin: role, CSRF, simpan, tolak, reset, pratinjau, log, escape; tab Urutan: simpan, tolak, reset susunan; kondisi per mode/area, umpan balik baris).\n";
+echo "PASS: manajemen menu (aturan tersimpan, validasi & kunci, sidebar/badge/grup, halaman admin: role, CSRF, simpan, tolak, reset, pratinjau, log, escape; tab Urutan: simpan, tolak, reset susunan; kondisi per mode/area, umpan balik baris; modal parsial, kartu HP, pratinjau sesuai susunan).\n";

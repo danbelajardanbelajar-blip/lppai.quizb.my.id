@@ -82,6 +82,14 @@ $renderLink = static function (string $key, string $parentKey) use ($layoutLinks
 .mm-layout-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; position:sticky; bottom:0; background:#fff; padding:12px 0 4px; border-top:1px solid #e2e8f0; z-index:5; }
 .mm-layout-bar .btn { width:auto; }
 .mm-dirty { color:#b45309; font-size:13px; font-weight:600; }
+.mm-touch-hint { display:none; }
+/* Layar sentuh: seret-lepas HTML5 tidak andal; pakai tombol ↑ ↓ dan Pindah ke…. */
+@media (pointer: coarse) {
+    .mm-handle { display:none; }
+    .mm-touch-hint { display:block; }
+    .mm-btn { width:44px; height:44px; font-size:16px; }
+    .mm-move-to { min-height:44px; }
+}
 @media (max-width: 600px) {
     .mm-row { gap:6px; padding:7px 6px; }
     .mm-label { flex:1 1 90px; min-width:0; }
@@ -100,6 +108,7 @@ $renderLink = static function (string $key, string $parentKey) use ($layoutLinks
             Label dan ikon tidak berubah; tampil/sembunyi tetap diatur di tab <em>Tampil / Sembunyi</em>.
             Grup tanpa menu tampil tidak muncul di sidebar. Informasi &amp; Bantuan dan Akun Saya selalu di bawah.
         </p>
+        <p class="mm-rule mm-touch-hint">Di layar sentuh, susun dengan tombol ↑ ↓ dan pilihan <strong>Pindah ke…</strong>.</p>
         <p class="mm-rule">
             <?php if ($layoutStored === null): ?>
                 <span class="badge badge-secondary">Susunan bawaan</span>
@@ -154,7 +163,8 @@ $renderLink = static function (string $key, string $parentKey) use ($layoutLinks
                 <button type="submit" name="action" value="reset_layout" class="btn btn-warning" data-mm-reset>↺ Kembalikan ke Susunan Bawaan</button>
                 <?php endif; ?>
                 <a href="<?= sanitize($pageUrl(['role' => $role, 'view' => 'urutan'])) ?>" class="btn btn-secondary">Batalkan Perubahan</a>
-                <span class="mm-dirty" id="mm-dirty" hidden>● Ada perubahan yang belum disimpan</span>
+                <span class="mm-dirty" id="mm-dirty" role="status" hidden>● Ada perubahan yang belum disimpan</span>
+                <span id="mm-live" class="mm-sr-only" aria-live="polite"></span>
             </div>
         </form>
     </div>
@@ -170,6 +180,15 @@ $renderLink = static function (string $key, string $parentKey) use ($layoutLinks
     var dragged = null;
 
     function markDirty() { dirty = true; dirtyNote.hidden = false; refreshButtons(); }
+    var live = document.getElementById('mm-live');
+    function labelOf(li) { var el = li.querySelector(':scope > .mm-row .mm-label'); return el ? el.textContent.trim() : ''; }
+    // Umumkan posisi baru untuk pembaca layar, mis. "Jaminan Mahasiswa: di Pretes Reguler, posisi 9 dari 9".
+    function announce(li) {
+        if (!live) return;
+        var siblings = rows(li.parentNode);
+        var parent = li.parentNode.closest('li.mm-node');
+        live.textContent = labelOf(li) + ': ' + (parent ? 'di ' + labelOf(parent) + ', ' : '') + 'posisi ' + (siblings.indexOf(li) + 1) + ' dari ' + siblings.length + '.';
+    }
     function rows(list) { return Array.prototype.filter.call(list.children, function (el) { return el.matches('li.mm-node'); }); }
     function isLocked(li) { return li && li.hasAttribute('data-locked'); }
     function listFor(key) {
@@ -208,7 +227,10 @@ $renderLink = static function (string $key, string $parentKey) use ($layoutLinks
         }
         markDirty();
         btn.focus();
+        refreshButtons();
+        if (btn.disabled) (li.querySelector(':scope > .mm-row [data-mv]:not([disabled])') || btn).focus();
         flash(li);
+        announce(li);
     });
 
     tree.addEventListener('change', function (e) {
@@ -221,6 +243,10 @@ $renderLink = static function (string $key, string $parentKey) use ($layoutLinks
         target.appendChild(li);
         markDirty();
         flash(li);
+        // Fokus ke ↑ item yang dipindah agar posisinya bisa langsung disesuaikan dengan keyboard.
+        var up = li.querySelector(':scope > .mm-row [data-mv="up"]');
+        (up && !up.disabled ? up : select).focus();
+        announce(li);
     });
 
     // ── Seret-lepas (pegangan ⠿) ──
@@ -241,6 +267,7 @@ $renderLink = static function (string $key, string $parentKey) use ($layoutLinks
         dragged.classList.remove('mm-dragging');
         dragged.removeAttribute('draggable');
         flash(dragged);
+        announce(dragged);
         dragged = null;
     });
     function targetList(el) {

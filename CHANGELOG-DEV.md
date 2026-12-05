@@ -1,3 +1,67 @@
+## 2026-12-05 23:49:18 +0700 — Perbaikan audit Manajemen Menu lanjutan: HP, fokus modal, urutan, pratinjau
+
+**ID:** MENU-MANAJEMEN-AUDIT-LANJUT · **Parent Git:** 833197a.
+
+**Perubahan dan alasan:** Sisa temuan audit UI/UX halaman Manajemen Menu (temuan #3, #5, #8–#15), atas instruksi pengguna "Lanjut perbaiki".
+
+- **HP (#3, #12):**
+  - Di layar ≤ 640 px, setiap baris tabel aturan tampil sebagai kartu berlabel ("Aturan bawaan" / "Aturan berlaku") dengan tombol Ubah selebar penuh. Sebelumnya tabel 545 px di wadah 261 px menyembunyikan tombol Ubah di luar layar.
+  - Tab role/tampilan, tombol modal, tombol ×, serta ↑/↓ dan *Pindah ke…* minimal 44 px.
+- **Modal (#5, #14):**
+  - Fokus terkunci di dalam modal (Tab/Shift+Tab berputar), dan konten di belakangnya dibuat `inert`. Dialog dan toast `app.js` dikecualikan.
+  - Isi modal dimuat dari `?partial=1` yang hanya mengirim formulir, tidak lagi seluruh halaman. Isi modal dipindah ke `includes/menu-rule-editor-view.php`, yang dipakai bersama oleh halaman dan permintaan parsial.
+- **Tab Urutan (#8, #9):**
+  - Setelah ↑/↓, *Pindah ke…*, atau seret-lepas, posisi baru diumumkan lewat region `aria-live`, mis. "Jaminan Mahasiswa: di Pretes Reguler, posisi 9 dari 9."
+  - Setelah *Pindah ke…*, fokus pindah ke tombol ↑ item tersebut.
+  - Di layar sentuh (`pointer: coarse`), pegangan seret disembunyikan dan diganti petunjuk memakai ↑/↓ dan *Pindah ke…*.
+- **Pratinjau (#10, #11):**
+  - Tautan "👁️ Pratinjau menu" di atas tabel.
+  - Daftar menu sidebar di pratinjau mengikuti susunan yang berlaku (urutan dan nama grup dari tab Urutan).
+  - Catatan bahwa centang kondisi diabaikan bila NIM/username diisi.
+- **Kontras dan redaksi (#13, #15):**
+  - Tombol × modal memakai `#64748b` (sebelumnya 2,56:1).
+  - Penjelasan kolom "Jenis" (Data pengguna / Data beranda / Turunan) di modal.
+  - Lencana "Bawaan" menjadi "Mengikuti bawaan".
+  - Item terkunci diberi keterangan "Dikunci: selalu tampil".
+  - Intro halaman menyebut tab Urutan & Grup Sidebar.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `admin/manajemen-menu.php` — 2026-12-05 23:46:04 WIB:
+  - baris 189–194: mode `?partial=1`;
+  - baris 231 dan 235–250: CSS (warna ×, ringkasan, `mm-sr-only`, kartu HP, target 44 px);
+  - baris 259: intro;
+  - baris 284–285: ringkasan dan tautan pratinjau;
+  - baris 290: include view modal;
+  - baris 313–326: label sel, keterangan terkunci, "Mengikuti bawaan";
+  - baris 352–353: catatan NIM;
+  - baris 368–380: pratinjau mengikuti susunan;
+  - baris 428–449 dan 466–502: `inert` latar, fetch parsial, kunci fokus.
+- `includes/menu-rule-editor-view.php` (baru) — 2026-12-05 23:45:20 WIB, baris 1–81: isi modal "Ubah aturan" (dipindah dari halaman) dan penjelasan kolom Jenis.
+- `includes/menu-layout-editor-view.php` — 2026-12-05 23:46:19 WIB:
+  - baris 85–92: CSS layar sentuh;
+  - baris 111: petunjuk layar sentuh;
+  - baris 166–167: status perubahan dan region `aria-live`;
+  - baris 183–191: fungsi pengumuman;
+  - baris 230–233 dan 246–249: fokus dan pengumuman setelah ↑/↓ dan *Pindah ke…*;
+  - baris 270: pengumuman setelah seret.
+- `tests/menu-manajemen-test.php` — 2026-12-05 23:49:18 WIB:
+  - baris 119: fixture view modal;
+  - baris 246–258: modal parsial, parsial tanpa item, label sel, redaksi, tautan pratinjau, catatan NIM, item terkunci;
+  - baris 336–340: region pengumuman/petunjuk sentuh dan pratinjau sesuai susunan tersimpan.
+
+**Verifikasi:**
+- `php -l` lulus.
+- `tests/menu-manajemen-test.php`, `menu-rules-test.php`, dan `menu-layout-test.php` lulus.
+- Seluruh tes PHP: 35 gagal, sama persis dengan sebelum perubahan (kegagalan lama).
+- Perbandingan HTML sidebar pada 9.720 skenario: 0 berbeda.
+- Uji browser lewat salinan lokal (SQLite, CSS, `app.js`, jQuery/DataTables situs):
+  - **1280×800:** modal parsial 37 ms / 24,5 KB (sebelumnya 130–180 ms / 57 KB); latar inert; fokus awal ke pilihan aturan; 60× Tab tetap di modal; Shift+Tab dari elemen pertama ke tombol Batal; Esc menutup modal, melepas inert, dan mengembalikan fokus ke tombol Ubah; tabel desktop tetap.
+  - **375×812:** tanpa gulir mendatar; tabel kartu dengan tombol Ubah 44 px di dalam layar; 0 target di bawah 44 px.
+  - **Tab Urutan:** pegangan tersembunyi dan petunjuk tampil; fokus dan pengumuman setelah *Pindah ke…* dan ↑ benar.
+- `git diff --check` lulus.
+- Belum diuji dengan login admin di situs produksi, maupun dengan pembaca layar sungguhan.
+
 ## 2026-12-05 23:39:34 +0700 — Perbaikan audit Manajemen Menu: kondisi per mode/area dan umpan balik simpan
 
 **ID:** MENU-MANAJEMEN-AUDIT-3 · **Parent Git:** 4b7e345.
