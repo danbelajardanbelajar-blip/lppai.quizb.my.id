@@ -13,22 +13,24 @@ assert(file_exists($cssFile), "assets/css/style.css harus ada");
 assert(file_exists($jsFile), "assets/js/app.js harus ada");
 
 $sidebar = file_get_contents($sidebarFile);
+// Grup per role disusun di includes/menu-layout.php lalu digambar menuLayoutRender().
+$layout = file_get_contents($root . '/includes/menu-layout.php');
 $css = file_get_contents($cssFile);
 $js = file_get_contents($jsFile);
 
 echo "=== 1. Verifikasi Elemen & Struktur Sidebar Accordion ===\n";
 assert(strpos($sidebar, 'class="nav-group') !== false, "[FAIL] Sidebar harus mendefinisikan .nav-group");
-assert(strpos($sidebar, 'class="nav-group-toggle') !== false, "[FAIL] Sidebar harus memiliki tombol .nav-group-toggle");
-assert(strpos($sidebar, 'class="nav-badge"') !== false, "[FAIL] Sidebar harus memiliki badge counter pada group");
-assert(strpos($sidebar, 'class="chevron"') !== false, "[FAIL] Sidebar harus memiliki chevron indikator");
-assert(strpos($sidebar, 'class="nav-group-content"') !== false, "[FAIL] Sidebar harus memiliki .nav-group-content");
-assert(strpos($sidebar, 'data-group="admin-pretes"') !== false, "[FAIL] Group admin-pretes harus ada");
-assert(strpos($sidebar, 'data-group="admin-tutorial"') !== false, "[FAIL] Group admin-tutorial harus ada");
-assert(strpos($sidebar, 'data-group="admin-sertifikat"') !== false, "[FAIL] Group admin-sertifikat harus ada");
-assert(strpos($sidebar, 'data-group="admin-keuangan"') !== false, "[FAIL] Group admin-keuangan harus ada");
-assert(strpos($sidebar, 'data-group="admin-pengguna"') !== false, "[FAIL] Group admin-pengguna harus ada");
-assert(strpos($sidebar, 'data-group="admin-administrasi"') !== false, "[FAIL] Group admin-administrasi harus ada");
-assert(strpos($sidebar, 'data-group="admin-sistem"') !== false, "[FAIL] Group admin-sistem harus ada");
+assert(strpos($sidebar . $layout, 'class="nav-group-toggle') !== false, "[FAIL] Sidebar harus memiliki tombol .nav-group-toggle");
+assert(strpos($sidebar . $layout, 'class="nav-badge"') !== false, "[FAIL] Sidebar harus memiliki badge counter pada group");
+assert(strpos($sidebar . $layout, 'class="chevron"') !== false, "[FAIL] Sidebar harus memiliki chevron indikator");
+assert(strpos($sidebar . $layout, 'class="nav-group-content"') !== false, "[FAIL] Sidebar harus memiliki .nav-group-content");
+assert(strpos($layout, "$group('admin-pretes'") !== false, "[FAIL] Group admin-pretes harus ada");
+assert(strpos($layout, "$group('admin-tutorial'") !== false, "[FAIL] Group admin-tutorial harus ada");
+assert(strpos($layout, "$group('admin-sertifikat'") !== false, "[FAIL] Group admin-sertifikat harus ada");
+assert(strpos($layout, "$group('admin-keuangan'") !== false, "[FAIL] Group admin-keuangan harus ada");
+assert(strpos($layout, "$group('admin-pengguna'") !== false, "[FAIL] Group admin-pengguna harus ada");
+assert(strpos($layout, "$group('admin-administrasi'") !== false, "[FAIL] Group admin-administrasi harus ada");
+assert(strpos($layout, "$group('admin-sistem'") !== false, "[FAIL] Group admin-sistem harus ada");
 assert(strpos($sidebar, 'data-group="menu-informasi"') !== false, "[FAIL] Group menu-informasi harus ada");
 assert(strpos($sidebar, 'data-group="menu-akun"') !== false, "[FAIL] Group menu-akun harus ada");
 echo " [PASS] Struktur grup accordion tersedia.\n";

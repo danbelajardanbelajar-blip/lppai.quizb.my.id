@@ -16,6 +16,7 @@ mkdir($dir . '/includes', 0777, true);
 mkdir($dir . '/assets/js', 0777, true);
 copy(__DIR__ . '/../includes/sidebar.php', $dir . '/includes/sidebar.php');
 copy(__DIR__ . '/../includes/menu-rules.php', $dir . '/includes/menu-rules.php');
+copy(__DIR__ . '/../includes/menu-layout.php', $dir . '/includes/menu-layout.php');
 file_put_contents($dir . '/assets/js/sidebar-search.js', '');
 file_put_contents($dir . '/includes/tutorial-rpl-helper.php', '<?php require_once ' . var_export(realpath(__DIR__ . '/../includes/tutorial-rpl-helper.php'), true) . ';');
 file_put_contents($dir . '/includes/pretes-helper.php', <<<'PHP'

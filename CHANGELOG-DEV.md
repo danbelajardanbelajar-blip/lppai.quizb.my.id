@@ -1,3 +1,27 @@
+## 2026-12-05 22:43:26 +0700 — Sidebar digambar dari susunan menu berbasis data (fase A urutan menu)
+
+**ID:** MENU-SUSUNAN-FASE-A · **Parent Git:** 2261893.
+
+**Perubahan dan alasan:** Persiapan agar admin dapat mengatur urutan menu dan submenu, termasuk memindahkan menu antargrup (keputusan pengguna: "Boleh antar grup"). Sebelumnya menu admin, tutor, dan mahasiswa ditulis langsung sebagai HTML sekitar 650 baris di `includes/sidebar.php`, sehingga urutannya terikat pada posisi baris. Kini susunan tiap role didefinisikan sebagai data di `includes/menu-layout.php`: wadah berupa grup lipat atau bagian berlabel, berisi tautan atau submenu. Satu fungsi `menuLayoutRender()` menggambar HTML-nya. Status aktif tautan, grup terbuka, submenu terbuka, badge jumlah, serta penyembunyian grup/label/submenu kosong kini dihitung dari susunan, bukan dari daftar halaman per grup yang ditulis manual. Markup tautan mengikuti wadahnya (di grup, di bawah label, atau di submenu), sehingga tautan yang nanti dipindah tetap tampil wajar. Tampilan tidak berubah. Satu-satunya beda adalah panah submenu Absensi mahasiswa ikut berputar saat halaman absensi terbuka, sama dengan submenu admin. Grup Informasi & Bantuan dan Akun Saya tetap tertulis di sidebar, di bagian bawah. Penyimpanan urutan dan halaman pengaturannya menyusul di fase berikutnya.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/menu-layout.php` (baru) — 2026-12-05 22:38:39 WIB, baris 1–289: `menuLayoutLinks` tampilan 71 tautan (13–113), `menuLayoutSubmenus` (115–121), `menuLayoutDefault` susunan bawaan per role (123–168), `menuLayoutFor` (170–174), `menuLayoutEscape`, `menuLayoutLinkActive`, `menuLayoutLinkOpensGroup` (177–194), `menuLayoutRenderLink` (196–216), `menuLayoutRender` (223–289).
+- `includes/sidebar.php` — 2026-12-05 22:29:57 WIB: baris 35 memuat `menu-layout.php`; baris 64–69 menggantikan blok menu admin/tutor/mahasiswa (baris 78–728 versi sebelumnya) dengan `menuLayoutRender(menuLayoutFor(...))`; `$menuCountShown` dihapus karena badge dihitung di render.
+- `tests/menu-layout-test.php` (baru) — 2026-12-05 22:43:26 WIB, baris 1–90: tiap item sidebar tepat sekali di susunan role-nya; render grup, label, submenu, badge, status aktif/terbuka (termasuk bank soal CBT, Keuangan, halaman review CBT), dan item tersembunyi.
+- Tes yang membaca teks sumber sidebar diarahkan ke `menu-layout.php`, atau menyalinnya ke folder sementara. Waktu simpan 2026-12-05 22:37:02–22:37:32 WIB:
+  - `tests/pretes-components-test.php` baris 144–146;
+  - `tests/pretes-examiner-nim-test.php` baris 76;
+  - `tests/pretes-target-program-test.php` baris 98;
+  - `tests/absensi-pretes-integration-test.php` baris 6 dan 13;
+  - `tests/sidebar-accordion-compact-test.php` baris 16–17 dan 23–33;
+  - `tests/tutorial-rpl-tugas-test.php` baris 64;
+  - `tests/tutorial-rekap-absensi-test.php` baris 18;
+  - `tests/tutorial-rpl-sidebar-pretes-test.php` baris 19;
+  - `tests/tutorial-rpl-student-status-test.php` baris 108 dan 118.
+
+**Verifikasi:** `php -l` lulus. Perbandingan HTML sidebar lama (commit 2261893) dan baru pada 9.720 skenario: role admin/tutor/mahasiswa × 40 kombinasi acak tampil/sembunyi dan fakta × 27 halaman × 6 parameter URL (`cbt_bank`, `program`, `view`). Hasilnya 0 berbeda, baik setelah normalisasi spasi/urutan kelas maupun tanpa men-decode entitas. Uji mutasi membuktikan pembanding menangkap perbedaan (54 skenario terdeteksi). `tests/menu-layout-test.php`, `menu-rules-test.php`, dan `menu-manajemen-test.php` lulus. Seluruh tes PHP: 35 gagal, sama persis dengan sebelum perubahan (kegagalan lama), tanpa regresi. `git diff --check` lulus.
+
 ## 2026-12-05 04:33:03 +0700 — Modal aturan menu tepat di tengah layar
 
 **ID:** MENU-MANAJEMEN-MODAL-POSISI · **Parent Git:** d734352.

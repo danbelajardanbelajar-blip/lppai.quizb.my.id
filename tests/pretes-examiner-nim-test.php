@@ -73,7 +73,7 @@ $check($pdo->query('SELECT dosen_penguji_nim FROM pretes_registrations WHERE id 
 $root = dirname(__DIR__);
 $sidebar = file_get_contents("$root/includes/sidebar.php");
 $menuRulesSrc = file_get_contents("$root/includes/menu-rules.php");
-$check(str_contains($menuRulesSrc, 'pretesExaminerIsScheduled(') && str_contains($menuRulesSrc, "'dosen.sidebar.pretes'") && str_contains($sidebar, "<?php if (\$menuShow('dosen.sidebar.pretes')): ?>"), 'Menu pretes dosen hanya untuk penguji terjadwal');
+$check(str_contains($menuRulesSrc, 'pretesExaminerIsScheduled(') && str_contains($menuRulesSrc, "'dosen.sidebar.pretes'") && str_contains($sidebar, 'menuLayoutRender(') && str_contains(file_get_contents("$root/includes/menu-layout.php"), "'dosen.sidebar.pretes' => ["), 'Menu pretes dosen hanya untuk penguji terjadwal');
 $check(str_contains(file_get_contents("$root/dosen/pretes.php"), 'pretesExaminerGate(getDBConnection(), getCurrentUser());'), 'Halaman penilaian dosen bergerbang');
 $check(str_contains(file_get_contents("$root/dosen/pretes-rekap-nilai.php"), 'pretesExaminerGate(getDBConnection(), getCurrentUser(), true);'), 'Rekap dosen bergerbang (riwayat diizinkan)');
 $check(str_contains(file_get_contents("$root/includes/pretes-panel.php"), "AND pr.dosen_penguji_nim = ?"), 'Panel penilaian memfilter via NIM');

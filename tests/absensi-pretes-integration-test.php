@@ -3,14 +3,14 @@
  * Test: Absensi Pretes Standalone Page & Legacy Redirect
  */
 
-$sidebarCode = file_get_contents(__DIR__ . '/../includes/sidebar.php');
+$sidebarCode = file_get_contents(__DIR__ . '/../includes/sidebar.php') . file_get_contents(__DIR__ . '/../includes/menu-layout.php');
 $dashboardCode = file_get_contents(__DIR__ . '/../pages/dashboard.php');
 $absensiCode = file_get_contents(__DIR__ . '/../absensi-pretes.php');
 
 // Test 1: Sidebar does not contain dashboard.php?scan=pretes and has single absensi link (in bottom submenu)
 assert(strpos($sidebarCode, 'dashboard.php?scan=pretes') === false, "Sidebar still contains dashboard.php?scan=pretes");
 assert(strpos($sidebarCode, 'Scan Absensi Pretes') === false, "Sidebar still has duplicate Scan Absensi Pretes in top menu");
-assert(substr_count($sidebarCode, '<a href="<?= BASE_URL ?>/absensi-pretes.php"') === 1, "Expected exactly 1 absensi-pretes link tag in sidebar");
+assert(substr_count($sidebarCode, "'href' => '/absensi-pretes.php'") === 1, "Expected exactly 1 absensi-pretes link in sidebar");
 echo "[PASS] Sidebar navigation is clean and points to single absensi-pretes.php in submenu.\n";
 
 // Test 2: Legacy redirect in pages/dashboard.php

@@ -141,8 +141,9 @@ $check(str_contains($render(['program' => 'xx']), 'Program Reguler'), 'Program t
 @unlink($stub); @unlink($page);
 
 // Integrasi menu & pemakaian program
-$sidebar = file_get_contents("$root/includes/sidebar.php");
-$check(str_contains($sidebar, '/admin/pretes-tugas.php') && str_contains($sidebar, "'pretes-tugas.php'"), 'Menu Kelola Tugas Pretes di sidebar admin');
+$sidebarLayout = file_get_contents("$root/includes/menu-layout.php");
+$check(str_contains($sidebarLayout, "'admin.sidebar.pretes_tugas' => ['icon' => '📋', 'href' => '/admin/pretes-tugas.php']")
+    && str_contains($sidebarLayout, "'pretes_tugas', 'pretes_cbt'"), 'Menu Kelola Tugas Pretes di sidebar admin (grup Pretes Reguler)');
 $panel = file_get_contents("$root/includes/pretes-panel.php");
 $check(str_contains($panel, 'pretesValidateScores($_POST[\'scores\'] ?? null, $regProgram)') && str_contains($panel, 'array_merge($oldScores, $validated)'), 'Panel nilai: validasi per program & nilai lama dipertahankan');
 $check(str_contains(file_get_contents("$root/admin/pretes-rekap-nilai.php"), 'getPretesStatusLulus($scores, $rowProgram)'), 'Rekap: status per program');

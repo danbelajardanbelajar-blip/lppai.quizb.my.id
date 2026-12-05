@@ -95,7 +95,7 @@ tpAssert(!str_contains($jadwalSrc, "OR periode LIKE '%2026%'") && !str_contains(
 
 $sidebarSrc = file_get_contents($root . '/includes/sidebar.php');
 $menuRulesSrc = file_get_contents($root . '/includes/menu-rules.php');
-tpAssert(str_contains($menuRulesSrc, "'shouldShowDaftarPretesToStudent'") && str_contains($sidebarSrc, "\$menuShow('mhs.sidebar.pretes_daftar')"), 'includes/sidebar.php must gate Daftar Pretes link via shouldShowDaftarPretesToStudent() (through menu-rules.php).', $errors);
+tpAssert(str_contains($menuRulesSrc, "'shouldShowDaftarPretesToStudent'") && str_contains($sidebarSrc, 'menuLayoutRender(') && str_contains(file_get_contents($root . '/includes/menu-layout.php'), "'mhs.sidebar.pretes_daftar' => ["), 'includes/sidebar.php must gate Daftar Pretes link via shouldShowDaftarPretesToStudent() (through menu-rules.php).', $errors);
 
 $dashboardSrc = file_get_contents($root . '/pages/dashboard.php');
 tpAssert(str_contains($dashboardSrc, '$isEligibleActivePretes'), 'pages/dashboard.php must filter pendaftaran_pretes announcements by target eligibility.', $errors);

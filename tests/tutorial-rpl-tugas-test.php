@@ -61,7 +61,7 @@ tutorialRplTaskDelete($pdo, $lastId);
 assert(count(tutorialRplTaskRows($pdo, true)) === $defaultCount, 'Hapus tugas berhasil');
 
 // 8. Verifikasi sidebar & halaman admin tersedia
-$sidebar = file_get_contents(__DIR__ . '/../includes/sidebar.php');
+$sidebar = file_get_contents(__DIR__ . '/../includes/menu-layout.php');
 assert(str_contains($sidebar, 'tutorial-rpl-tugas.php'), 'Sidebar memuat link tutorial-rpl-tugas.php');
 $adminPage = file_get_contents(__DIR__ . '/../admin/tutorial-rpl-tugas.php');
 assert(str_contains($adminPage, 'Kelola Tugas Tutorial RPL'), 'Halaman admin/tutorial-rpl-tugas.php tersedia');
