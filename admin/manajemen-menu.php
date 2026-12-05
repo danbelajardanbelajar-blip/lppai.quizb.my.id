@@ -9,6 +9,7 @@ define('PAGE_TITLE', 'Manajemen Menu');
 require_once __DIR__ . '/../includes/auth.php';
 requireAdmin();
 require_once __DIR__ . '/../includes/menu-rules.php';
+require_once __DIR__ . '/../includes/menu-layout.php';
 
 $pdo = getDBConnection();
 $admin = getCurrentUser();
@@ -19,6 +20,7 @@ $partLabels = ['all' => 'Wajib', 'any' => 'Salah satu', 'none' => 'Kecuali'];
 
 $role = (string)($_GET['role'] ?? 'mahasiswa');
 if (!isset($roleLabels[$role])) $role = 'mahasiswa';
+$view = ($_GET['view'] ?? '') === 'urutan' ? 'urutan' : 'aturan';
 $items = menuRuleItems();
 $pageUrl = static fn(array $params = []): string => BASE_URL . '/admin/manajemen-menu.php' . ($params ? '?' . http_build_query($params) : '');
 
@@ -29,6 +31,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrf((string)($_POST['csrf_token'] ?? ''))) {
         http_response_code(403);
         $formErrors[] = 'Sesi tidak valid. Muat ulang halaman lalu coba lagi.';
+    } elseif (in_array((string)($_POST['action'] ?? ''), ['save_layout', 'reset_layout'], true)) {
+        // ── Simpan / kembalikan susunan (urutan & grup) satu role ──
+        $action = (string)$_POST['action'];
+        $layoutRole = (string)($_POST['role'] ?? '');
+        $view = 'urutan';
+        if (!isset($roleLabels[$layoutRole])) {
+            $formErrors[] = 'Role tidak dikenal.';
+        } elseif ($action === 'reset_layout') {
+            menuLayoutReset($pdo, $layoutRole);
+        } else {
+            $formErrors = menuLayoutSave($pdo, $layoutRole, json_decode((string)($_POST['layout'] ?? ''), true), (int)($admin['id'] ?? 0));
+        }
+        if (!$formErrors) {
+            if (function_exists('recordClickLog')) {
+                recordClickLog([
+                    'user_id' => $admin['id'] ?? null,
+                    'username' => $admin['username'] ?? null,
+                    'nama_lengkap' => $admin['nama_lengkap'] ?? null,
+                    'role' => 'admin',
+                    'element_type' => 'menu_layout',
+                    'element_text' => 'Susunan menu ' . $roleLabels[$layoutRole] . ': ' . ($action === 'reset_layout' ? 'dikembalikan ke bawaan' : 'disimpan'),
+                    'page_url' => '/admin/manajemen-menu.php',
+                    'page_title' => PAGE_TITLE,
+                ]);
+            }
+            header('Location: ' . $pageUrl(['role' => $layoutRole, 'view' => 'urutan', 'status' => $action === 'reset_layout' ? 'layout_reset' : 'layout_saved']));
+            exit;
+        }
+        http_response_code(422);
+        if (isset($roleLabels[$layoutRole])) $role = $layoutRole;
     } else {
         $itemKey = (string)($_POST['item_key'] ?? '');
         $action = (string)($_POST['action'] ?? '');
@@ -135,7 +167,8 @@ if (isset($_GET['preview'])) {
 }
 $previewFacts = (array)($_GET['f'] ?? []);
 
-$statusMessages = ['saved' => 'Aturan disimpan.', 'reset' => 'Aturan dikembalikan ke bawaan.'];
+$statusMessages = ['saved' => 'Aturan disimpan.', 'reset' => 'Aturan dikembalikan ke bawaan.',
+    'layout_saved' => 'Susunan menu disimpan.', 'layout_reset' => 'Susunan menu dikembalikan ke bawaan.'];
 $status = (string)($_GET['status'] ?? '');
 $statusItem = (string)($_GET['item'] ?? '');
 
@@ -154,6 +187,9 @@ include __DIR__ . '/../includes/header.php';
 .mm-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px; }
 .mm-tabs a { padding:8px 16px; border-radius:999px; border:1px solid #cbd5e1; background:#fff; color:#334155; text-decoration:none; font-weight:600; font-size:14px; }
 .mm-tabs a.active { background:var(--primary); border-color:var(--primary); color:#fff; }
+.mm-views { display:flex; gap:4px; border-bottom:2px solid #e2e8f0; margin:-4px 0 16px; flex-wrap:wrap; }
+.mm-views a { padding:9px 14px; color:#475569; text-decoration:none; font-weight:600; font-size:14px; border-bottom:3px solid transparent; margin-bottom:-2px; }
+.mm-views a.active { color:var(--primary); border-bottom-color:var(--primary); }
 .mm-table { width:100%; border-collapse:collapse; font-size:14px; }
 .mm-table th, .mm-table td { padding:10px 12px; border-bottom:1px solid #e2e8f0; text-align:left; vertical-align:top; }
 .mm-table th { background:#f8fafc; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:#475569; }
@@ -200,9 +236,16 @@ body.mm-modal-open { overflow:hidden; }
 
 <nav class="mm-tabs" aria-label="Pilih role">
     <?php foreach ($roleLabels as $roleKey => $roleLabel): ?>
-    <a href="<?= sanitize($pageUrl(['role' => $roleKey])) ?>" class="<?= $roleKey === $role ? 'active' : '' ?>" <?= $roleKey === $role ? 'aria-current="page"' : '' ?>><?= sanitize($roleLabel) ?></a>
+    <a href="<?= sanitize($pageUrl(['role' => $roleKey] + ($view === 'urutan' ? ['view' => 'urutan'] : []))) ?>" class="<?= $roleKey === $role ? 'active' : '' ?>" <?= $roleKey === $role ? 'aria-current="page"' : '' ?>><?= sanitize($roleLabel) ?></a>
     <?php endforeach; ?>
 </nav>
+<nav class="mm-views" aria-label="Pilih pengaturan">
+    <a href="<?= sanitize($pageUrl(['role' => $role])) ?>" class="<?= $view === 'aturan' ? 'active' : '' ?>" <?= $view === 'aturan' ? 'aria-current="page"' : '' ?>>👁️ Tampil / Sembunyi</a>
+    <a href="<?= sanitize($pageUrl(['role' => $role, 'view' => 'urutan'])) ?>" class="<?= $view === 'urutan' ? 'active' : '' ?>" <?= $view === 'urutan' ? 'aria-current="page"' : '' ?>>↕️ Urutan &amp; Grup Sidebar</a>
+</nav>
+<?php if ($view === 'urutan'): ?>
+<?php include __DIR__ . '/../includes/menu-layout-editor-view.php'; ?>
+<?php else: ?>
 <p class="mm-rule" style="margin:-8px 0 16px;"><?= $customCount ? '<span class="badge badge-warning">' . $customCount . ' aturan tersimpan</span> untuk role ini; baris bergaris jingga memakai aturan tersimpan.' : 'Semua item role ini mengikuti aturan bawaan.' ?></p>
 
 <!-- Modal ubah aturan: diisi dari server bila ?edit=…, atau dimuat lewat fetch saat tombol Ubah diklik. -->
@@ -367,6 +410,7 @@ body.mm-modal-open { overflow:hidden; }
         <?php endif; ?>
     </div>
 </div>
+<?php endif; ?>
 
 <script>
 (function () {

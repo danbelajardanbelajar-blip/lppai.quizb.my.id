@@ -1,3 +1,47 @@
+## 2026-12-05 22:57:04 +0700 — Admin dapat mengatur urutan & grup menu sidebar (fase B–C urutan menu)
+
+**ID:** MENU-SUSUNAN-FASE-BC · **Parent Git:** 9c00fb6.
+
+**Perubahan dan alasan:** Atas permintaan pengguna, admin kini dapat mengatur posisi menu dan submenu sidebar per role (Admin, Tutor, Mahasiswa), termasuk memindahkan menu antargrup (keputusan pengguna: "Boleh antar grup"). Halaman Manajemen Menu punya tab baru **Urutan & Grup Sidebar**. Isinya pohon wadah (grup lipat/label) → menu → submenu, yang bisa diatur dengan tombol ↑/↓, pilihan *Pindah ke…*, atau seret-lepas lewat pegangan ⠿. Perubahan disimpan sekaligus dengan *Simpan Susunan*. Ada juga *Kembalikan ke Susunan Bawaan* (dengan konfirmasi) dan *Batalkan Perubahan*, ditambah peringatan bila ada perubahan yang belum disimpan. Menu yang tidak berada di letak bawaannya diberi tanda "asal: …", dan menu yang sedang disembunyikan diberi tanda "disembunyikan".
+
+Susunan disimpan per role di tabel baru `menu_layouts` (dibuat saat simpan pertama), dalam bentuk kunci saja. Label, ikon, dan jenis wadah selalu diambil dari kode.
+- **Saat menyimpan (validasi ketat):** setiap wadah, submenu, dan menu role itu harus ada tepat sekali; submenu tidak boleh bersarang; menu role lain ditolak; wadah Dashboard dan tautan dashboard tetap paling atas.
+- **Saat membaca (penggabungan longgar):** kunci asing atau ganda diabaikan; wadah atau menu baru dari kode masuk ke letak bawaannya; tabel tidak ada atau JSON rusak berarti susunan bawaan dipakai, sehingga menu tidak pernah hilang diam-diam.
+
+Grup tanpa menu tampil tetap tidak muncul di sidebar. Informasi & Bantuan dan Akun Saya tetap di bawah. Label tidak dapat diubah (keputusan sebelumnya), dan tampil/sembunyi tetap di tab *Tampil / Sembunyi*. Setiap simpan/reset dicatat ke log aktivitas (`element_type` = menu_layout). Penanda aktif tautan kini tidak bergantung pada `menuActive()` global: pemetaan halaman ekspor peserta dipindah ke `activePages`, sehingga render benar untuk halaman yang diberikan.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/menu-layout.php` — 2026-12-05 22:51:33 WIB:
+  - `activePages` untuk tautan peserta pretes (baris 27, 34, 91);
+  - `menuLayoutEnsureTable` (174), `menuLayoutStored` (184), `menuLayoutDefaultIndex` (199), `menuLayoutCompact` (219), `menuLayoutValidate` (231), `menuLayoutMerge` (287), `menuLayoutFor` membaca susunan tersimpan (383), `menuLayoutSave` (391), `menuLayoutReset` (411);
+  - `menuLayoutLinkActive` tanpa `menuActive()`.
+- `includes/menu-layout-editor-view.php` (baru) — 2026-12-05 22:52:52 WIB, baris 1–300: pohon susunan, kontrol ↑/↓/Pindah ke…, CSS termasuk layar HP, skrip seret-lepas dan serialisasi.
+- `admin/manajemen-menu.php` — 2026-12-05 22:47:04 WIB:
+  - baris 12 memuat `menu-layout.php`; baris 23 parameter `view`;
+  - baris 34–66 POST `save_layout`/`reset_layout` (CSRF, 422, log, pengalihan);
+  - baris 170–171 pesan status;
+  - baris 242–248 dan 314 tab *Tampil / Sembunyi* | *Urutan & Grup Sidebar*; tab role mempertahankan tab yang aktif.
+- `tests/menu-layout-test.php` — 2026-12-05 22:57:04 WIB: baris 86–135 penggabungan susunan tersimpan (dashboard kembali ke atas, kunci asing/ganda/role lain diabaikan, wadah dan menu baru masuk letak bawaan, hasil selalu sah) dan validasi ketat.
+- `tests/menu-manajemen-test.php` — 2026-12-05 22:53:16 WIB:
+  - baris 9 dan 116–117: fixture `menu-layout.php` dan view editor;
+  - baris 226–289 tab Urutan: tampilan, tanpa CSRF 403 tanpa membuat tabel, simpan 302, log, susunan berlaku dan render sidebar (grup pindah urutan, menu pindah grup, badge/grup terbuka), tanda asal, lima jenis susunan tidak sah 422, role tidak dikenal, susunan tutor, reset per role, pesan sukses.
+
+**Verifikasi:**
+- `php -l` lulus untuk semua file.
+- `tests/menu-layout-test.php`, `tests/menu-manajemen-test.php`, dan `tests/menu-rules-test.php` lulus.
+- Perbandingan HTML sidebar dengan versi sebelum fase A pada 9.720 skenario (tanpa susunan tersimpan): 0 berbeda. Perbandingan ini sempat menangkap penanda aktif "Peserta & Jadwal Pretes" mahasiswa di halaman ekspor, yang lalu diperbaiki lewat `activePages`.
+- Seluruh tes PHP: 35 gagal, sama persis dengan sebelum perubahan (kegagalan lama).
+- Uji browser lewat server PHP lokal (SQLite, CSS situs):
+  - ↑ berhenti di bawah wadah terkunci;
+  - *Pindah ke…* memindahkan menu antargrup, dan submenu hanya bisa dipindah ke wadah;
+  - seret-lepas memindahkan menu ke grup lain, tapi tidak bisa melewati dashboard;
+  - simpan → pesan sukses, susunan dan tanda asal tetap setelah dimuat ulang;
+  - reset → kembali ke bawaan;
+  - layar 375 px tanpa gulir mendatar.
+- `git diff --check` lulus.
+- Belum diuji dengan login admin di situs produksi.
+
 ## 2026-12-05 22:43:26 +0700 — Sidebar digambar dari susunan menu berbasis data (fase A urutan menu)
 
 **ID:** MENU-SUSUNAN-FASE-A · **Parent Git:** 2261893.

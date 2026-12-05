@@ -6,6 +6,7 @@
  * - Halaman admin/manajemen-menu.php lewat proses PHP terpisah: role, CSRF, simpan, tolak, pratinjau, escape.
  */
 require_once __DIR__ . '/../includes/menu-rules.php';
+require_once __DIR__ . '/../includes/menu-layout.php';
 ini_set('error_log', sys_get_temp_dir() . '/menu-manajemen-test.log');
 
 $failures = [];
@@ -113,6 +114,8 @@ try {
     // ── 3. Halaman admin lewat proses terpisah ────────────────────────────────
     copy(__DIR__ . '/../admin/manajemen-menu.php', $dir . '/admin/manajemen-menu.php');
     file_put_contents($dir . '/includes/menu-rules.php', '<?php require_once ' . var_export(realpath(__DIR__ . '/../includes/menu-rules.php'), true) . ';');
+    file_put_contents($dir . '/includes/menu-layout.php', '<?php require_once ' . var_export(realpath(__DIR__ . '/../includes/menu-layout.php'), true) . ';');
+    file_put_contents($dir . '/includes/menu-layout-editor-view.php', '<?php include ' . var_export(realpath(__DIR__ . '/../includes/menu-layout-editor-view.php'), true) . ';');
     file_put_contents($dir . '/includes/header.php', '<!doctype html><html lang="id"><body><main>');
     file_put_contents($dir . '/includes/footer.php', '</main></body></html>');
     file_put_contents($dir . '/includes/auth.php', <<<'PHP'
@@ -219,6 +222,71 @@ PHP
     // Peringatan/galat PHP tampil di stderr dan menggagalkan request (display_errors=stderr).
     $res = $request(['get' => ['role' => 'mahasiswa', 'status' => 'saved', 'item' => 'mhs.card.stat_pretes']]);
     $check(str_contains($res['html'], 'Aturan disimpan.') && str_contains($res['html'], '(Pretes Terdaftar &amp; Status Pretes)'), 'Pesan sukses setelah pengalihan');
+
+    // ── 4. Susunan (urutan & grup) ───────────────────────────────────────────
+    $layoutRows = static fn() => $pdo->query("SELECT role, layout_json FROM menu_layouts ORDER BY role")->fetchAll();
+    $res = $request(['get' => ['role' => 'admin', 'view' => 'urutan']]);
+    $check($res['status'] === 200 && str_contains($res['html'], 'id="mm-tree"') && str_contains($res['html'], 'data-key="admin-utama" data-locked')
+        && str_contains($res['html'], 'data-key="admin.submenu.tutorial_peserta"') && str_contains($res['html'], 'Susunan bawaan')
+        && str_contains($res['html'], 'aria-current="page">↕️ Urutan'), 'Tab Urutan menampilkan pohon susunan bawaan dengan wadah terkunci');
+    $check(!str_contains($res['html'], 'id="ubah-aturan"'), 'Tab Urutan tidak memuat tabel aturan');
+
+    $layout = menuLayoutCompact(menuLayoutDefault('admin'));
+    $moveUsers = static function (array $layout): array {
+        foreach ($layout as &$container) $container['children'] = array_values(array_filter($container['children'], static fn($child) => $child !== 'admin.sidebar.users'));
+        unset($container);
+        $sistem = array_search('admin-sistem', array_column($layout, 'key'), true);
+        array_unshift($layout[$sistem]['children'], 'admin.sidebar.users');
+        $item = array_splice($layout, $sistem, 1);
+        array_splice($layout, 1, 0, $item); // Sistem tepat setelah Menu Utama
+        return $layout;
+    };
+    $newLayout = $moveUsers($layout);
+    $res = $request(['method' => 'POST', 'post' => ['action' => 'save_layout', 'role' => 'admin', 'layout' => json_encode($newLayout)]]);
+    $check($res['status'] === 403 && !$pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE name = 'menu_layouts'")->fetchColumn(), 'Simpan susunan tanpa CSRF ditolak, tabel belum dibuat');
+    $res = $request(['method' => 'POST', 'post' => ['csrf_token' => 'valid', 'action' => 'save_layout', 'role' => 'admin', 'layout' => json_encode($newLayout)]]);
+    $check($res['status'] === 302 && count($layoutRows()) === 1 && json_decode($layoutRows()[0]['layout_json'], true) === $newLayout, 'Susunan admin disimpan apa adanya');
+    $log = @file_get_contents($dir . '/click-log.jsonl') ?: '';
+    $check(str_contains($log, 'menu_layout') && str_contains($log, 'Susunan menu Admin'), 'Perubahan susunan dicatat ke log aktivitas');
+
+    $adminLayout = menuLayoutFor($pdo, 'admin');
+    $check(array_column($adminLayout, 'key')[1] === 'admin-sistem' && $adminLayout[1]['children'][0] === 'admin.sidebar.users' && $adminLayout[1]['label'] === 'Sistem & Pengumuman', 'Susunan berlaku memakai urutan tersimpan dan label dari kode');
+    $html = menuLayoutRender($adminLayout, static fn() => true, 'users.php');
+    $check(strpos($html, 'data-group="admin-sistem"') < strpos($html, 'data-group="admin-pretes"')
+        && preg_match('~class="nav-group open" data-group="admin-sistem">.*?<span class="nav-badge">5</span>.*?href="/admin/users.php" class="page-nav active"~s', $html) === 1
+        && preg_match('~data-group="admin-pengguna">.*?<span class="nav-badge">3</span>~s', $html) === 1 && substr_count($html, '/admin/users.php') === 1,
+        'Sidebar mengikuti susunan: grup pindah urutan, menu pindah grup, badge & grup terbuka menyesuaikan');
+    $res = $request(['get' => ['role' => 'admin', 'view' => 'urutan']]);
+    $check(str_contains($res['html'], 'Susunan tersimpan') && str_contains($res['html'], 'asal: Pengguna &amp; Fasilitas') && str_contains($res['html'], 'Kembalikan ke Susunan Bawaan'), 'Tab Urutan menandai susunan tersimpan dan letak asal menu');
+
+    $before = $layoutRows();
+    $invalid = [
+        'menu hilang' => array_map(static fn($c) => $c['key'] === 'admin-keuangan' ? ['key' => $c['key'], 'children' => []] : $c, $newLayout),
+        'wadah terkunci dipindah' => array_merge(array_slice($newLayout, 1, 1), array_slice($newLayout, 0, 1), array_slice($newLayout, 2)),
+        'menu role lain' => array_map(static fn($c) => $c['key'] === 'admin-keuangan' ? ['key' => $c['key'], 'children' => array_merge($c['children'], ['mhs.sidebar.dashboard'])] : $c, $newLayout),
+        'submenu bersarang' => array_map(static fn($c) => $c['key'] === 'admin-tutorial' ? ['key' => $c['key'], 'children' => array_map(static fn($x) => is_array($x) ? ['key' => $x['key'], 'children' => [['key' => 'admin.submenu.tutorial_peserta', 'children' => []]]] : $x, $c['children'])] : $c, $newLayout),
+    ];
+    foreach ($invalid as $label => $bad) {
+        $res = $request(['method' => 'POST', 'post' => ['csrf_token' => 'valid', 'action' => 'save_layout', 'role' => 'admin', 'layout' => json_encode($bad)]]);
+        $check($res['status'] === 422 && $layoutRows() === $before && str_contains($res['html'], 'alert-danger') && str_contains($res['html'], 'id="mm-tree"'), "Susunan tidak sah ditolak (422): $label");
+    }
+    $res = $request(['method' => 'POST', 'post' => ['csrf_token' => 'valid', 'action' => 'save_layout', 'role' => 'admin', 'layout' => '{rusak']]);
+    $check($res['status'] === 422 && $layoutRows() === $before, 'JSON susunan rusak ditolak');
+    $res = $request(['method' => 'POST', 'post' => ['csrf_token' => 'valid', 'action' => 'save_layout', 'role' => 'tamu', 'layout' => json_encode($newLayout)]]);
+    $check($res['status'] === 422 && $layoutRows() === $before, 'Role tidak dikenal ditolak');
+
+    // Tutor: menu pretes dipindah ke bawah dashboard (label Dashboard), Akademik tetap ada.
+    $dosen = menuLayoutCompact(menuLayoutDefault('dosen'));
+    $dosen[0]['children'][] = 'dosen.sidebar.pretes';
+    $dosen[1]['children'] = array_values(array_diff($dosen[1]['children'], ['dosen.sidebar.pretes']));
+    $res = $request(['method' => 'POST', 'post' => ['csrf_token' => 'valid', 'action' => 'save_layout', 'role' => 'dosen', 'layout' => json_encode($dosen)]]);
+    $html = menuLayoutRender(menuLayoutFor($pdo, 'dosen'), static fn() => true, 'kelas.php');
+    $check($res['status'] === 302 && preg_match('~menu-label">Dashboard</div>.*?dosen/dashboard\.php.*?dosen/pretes\.php.*?menu-label">Akademik</div>~s', $html) === 1, 'Susunan tutor: menu dipindah ke label lain');
+
+    $res = $request(['method' => 'POST', 'post' => ['csrf_token' => 'valid', 'action' => 'reset_layout', 'role' => 'admin']]);
+    $check($res['status'] === 302 && array_column($layoutRows(), 'role') === ['dosen'] && menuLayoutFor($pdo, 'admin') === menuLayoutDefault('admin'), 'Kembalikan susunan admin ke bawaan, role lain tetap');
+    $res = $request(['get' => ['role' => 'admin', 'view' => 'urutan', 'status' => 'layout_reset']]);
+    $check(str_contains($res['html'], 'Susunan menu dikembalikan ke bawaan.') && str_contains($res['html'], 'Susunan bawaan'), 'Pesan sukses reset susunan');
 } catch (Throwable $error) {
     $failures[] = 'Pengecualian: ' . $error->getMessage() . ' @' . $error->getFile() . ':' . $error->getLine();
 } finally {
@@ -232,4 +300,4 @@ if ($failures) {
     echo "FAIL:\n - " . implode("\n - ", $failures) . "\n";
     exit(1);
 }
-echo "PASS: manajemen menu (aturan tersimpan, validasi & kunci, sidebar/badge/grup, halaman admin: role, CSRF, simpan, tolak, reset, pratinjau, log, escape).\n";
+echo "PASS: manajemen menu (aturan tersimpan, validasi & kunci, sidebar/badge/grup, halaman admin: role, CSRF, simpan, tolak, reset, pratinjau, log, escape; tab Urutan: simpan, tolak, reset susunan).\n";

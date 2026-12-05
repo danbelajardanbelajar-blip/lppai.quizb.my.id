@@ -83,8 +83,56 @@ $html = $render('mahasiswa', 'absensi-tutorial.php');
 $check(str_contains($html, '<div class="menu-label">Absensi</div>') && str_contains($html, 'submenu-toggle active') && str_contains($html, 'href="/b/absensi-tutorial.php" class="page-nav active"')
     && str_contains($html, 'Info &amp; Kelas RPL') && str_contains($html, '>Scan Pengambilan Sertifikat</span>'), 'Menu mahasiswa: submenu Absensi aktif dan label tampilan');
 
+// ── 3. Gabung susunan tersimpan & validasi ──────────────────────────────────
+foreach (MENU_RULE_ROLES as $role) {
+    $compact = menuLayoutCompact(menuLayoutDefault($role));
+    $merged = menuLayoutMerge($role, $compact);
+    $check($merged['layout'] === menuLayoutDefault($role) && !$merged['adjusted'] && menuLayoutValidate($role, $compact) === [], "Susunan bawaan $role sah dan kembali utuh");
+}
+$check(menuLayoutMerge('admin', null) === ['layout' => menuLayoutDefault('admin'), 'adjusted' => false], 'Tanpa susunan tersimpan memakai bawaan');
+$check(menuLayoutMerge('admin', false)['adjusted'] === true && menuLayoutMerge('admin', false)['layout'] === menuLayoutDefault('admin'), 'Susunan tersimpan rusak memakai bawaan dan ditandai');
+
+// Susunan tersimpan lama/sebagian: dashboard dipindah, kunci asing & ganda, wadah dan menu baru dari kode.
+$stored = [
+    ['key' => 'admin-sistem', 'children' => ['admin.sidebar.manajemen_menu', 'admin.sidebar.dashboard', 'admin.sidebar.tutorial_rekap_absensi', 'x.tidak_ada', 'mhs.sidebar.dashboard']],
+    ['key' => 'admin-pretes', 'children' => [['key' => 'admin.submenu.tutorial_peserta', 'children' => ['admin.sidebar.tutorial_data_pendaftar']], 'admin.sidebar.pretes_cbt', 'admin.sidebar.pretes_cbt']],
+    ['key' => 'wadah-lama', 'children' => ['admin.sidebar.users']],
+];
+$merged = menuLayoutMerge('admin', $stored);
+$keys = array_column($merged['layout'], 'key');
+$byKey = array_column($merged['layout'], 'children', 'key');
+$flat = [];
+array_walk_recursive($byKey, static function ($value, $index) use (&$flat) { if ($index !== 'key') $flat[] = $value; });
+$check($merged['adjusted'] && $keys[0] === 'admin-utama' && $byKey['admin-utama'] === ['admin.sidebar.dashboard'], 'Wadah terkunci & dashboard dikembalikan ke atas');
+$check(array_slice($keys, 1, 3) === ['admin-sistem', 'admin-pretes', 'admin-pretes-rpl'] && count($keys) === 10, 'Urutan wadah tersimpan dipertahankan; wadah yang belum ada masuk setelah wadah bawaan sebelumnya');
+$check($byKey['admin-sistem'][0] === 'admin.sidebar.manajemen_menu' && $byKey['admin-sistem'][1] === 'admin.sidebar.tutorial_rekap_absensi'
+    && $byKey['admin-pretes'][0]['children'][0] === 'admin.sidebar.tutorial_data_pendaftar' && count($byKey['admin-pretes'][0]['children']) === 4, 'Menu pindahan dipertahankan; menu yang belum ada masuk ke induk bawaannya (termasuk submenu yang sudah dipindah)');
+$check(count($flat) === count(array_unique($flat)) && !in_array('x.tidak_ada', $flat, true) && !in_array('mhs.sidebar.dashboard', $flat, true)
+    && count($flat) === 48, 'Kunci asing, milik role lain, dan ganda diabaikan; 48 menu admin lengkap');
+$check(menuLayoutValidate('admin', menuLayoutCompact($merged['layout'])) === [], 'Hasil gabungan selalu lolos validasi ketat');
+
+$valid = menuLayoutCompact(menuLayoutDefault('mahasiswa'));
+$moved = $valid;
+$moved[1]['children'][] = 'mhs.sidebar.absensi_tutorial';                       // submenu → bagian Pretes
+$moved[4]['children'][0]['children'] = ['mhs.sidebar.absensi_pretes', 'mhs.sidebar.absensi_alkhidmah'];
+$moved[2]['children'][] = $moved[4]['children'][0];                              // submenu Absensi → bagian RPL
+$moved[4]['children'] = [];
+$check(menuLayoutValidate('mahasiswa', $moved) === [], 'Menu dan submenu boleh pindah antarbagian; bagian boleh kosong');
+$errorsFor = static fn($layout) => implode(' | ', menuLayoutValidate('mahasiswa', $layout));
+$swap = $valid; [$swap[0], $swap[1]] = [$swap[1], $swap[0]];
+$check(str_contains($errorsFor($swap), 'paling atas'), 'Wadah terkunci tidak boleh dipindah');
+$dash = $valid; $dash[0]['children'] = []; $dash[1]['children'][] = 'mhs.sidebar.dashboard';
+$check(str_contains($errorsFor($dash), 'dashboard'), 'Dashboard tidak boleh keluar dari atas');
+$dup = $valid; $dup[2]['children'][] = 'mhs.sidebar.pretes_hasil';
+$check(str_contains($errorsFor($dup), 'lebih dari sekali'), 'Menu ganda ditolak');
+$miss = $valid; array_pop($miss[3]['children']);
+$check(str_contains($errorsFor($miss), 'belum memuat semua'), 'Menu yang hilang ditolak');
+$nest = $valid; $nest[4]['children'][0]['children'][] = ['key' => 'mhs.submenu.absensi', 'children' => []];
+$check($errorsFor($nest) !== '', 'Submenu di dalam submenu ditolak');
+$check(menuLayoutValidate('mahasiswa', 'x') !== [] && menuLayoutValidate('mahasiswa', ['a' => 1]) !== [] && menuLayoutValidate('dosen', $valid) !== [], 'Format salah dan susunan role lain ditolak');
+
 if ($failures) {
     echo "FAIL:\n - " . implode("\n - ", $failures) . "\n";
     exit(1);
 }
-echo "PASS: susunan menu (katalog tiap role, render grup/label/submenu, badge, status aktif & terbuka, item tersembunyi).\n";
+echo "PASS: susunan menu (katalog tiap role, render grup/label/submenu, badge, status aktif & terbuka, item tersembunyi, gabung susunan tersimpan, validasi ketat).\n";

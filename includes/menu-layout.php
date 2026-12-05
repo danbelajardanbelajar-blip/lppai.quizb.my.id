@@ -12,7 +12,7 @@ require_once __DIR__ . '/menu-rules.php';
 
 /**
  * Tampilan setiap tautan sidebar.
- * page = file untuk penanda aktif (menuActive); active = penanda aktif khusus;
+ * page = file untuk penanda aktif; activePages = file lain yang juga menandai aktif; active = penanda aktif khusus;
  * groupPages = halaman lain yang membuka grup induknya; activeOpensGroup = false bila
  * penanda aktif khusus tidak ikut membuka grup; noSpa = tautan tanpa kelas page-nav + data-no-spa;
  * html = teks label dalam HTML bila berbeda dari label biasa. Label dan href berasal dari kode,
@@ -29,7 +29,7 @@ function menuLayoutLinks(): array {
         'admin.sidebar.pretes_pengaturan_tutor' => ['icon' => '🧑‍🏫', 'href' => '/admin/pretes-pengaturan-tutor.php'],
         'admin.sidebar.pretes_dosen' => ['icon' => '👨‍🏫', 'href' => '/admin/pretes-dosen.php'],
         'admin.sidebar.pretes_jadwal' => ['icon' => '📅', 'href' => '/admin/pretes-jadwal.php'],
-        'admin.sidebar.pretes_peserta' => ['icon' => '👥', 'href' => '/admin/pretes-peserta.php'],
+        'admin.sidebar.pretes_peserta' => ['icon' => '👥', 'href' => '/admin/pretes-peserta.php', 'activePages' => ['pretes-peserta-export.php']],
         'admin.sidebar.pretes_nilai' => ['icon' => '📚', 'href' => '/admin/pretes-nilai.php', 'noSpa' => true],
         'admin.sidebar.pretes_tugas' => ['icon' => '📋', 'href' => '/admin/pretes-tugas.php'],
         'admin.sidebar.pretes_cbt' => ['icon' => '🧩', 'href' => '/pretes-ujian.php?cbt_bank=1', 'active' => $isCbt(false), 'noSpa' => true],
@@ -37,7 +37,7 @@ function menuLayoutLinks(): array {
         'admin.sidebar.pretes_rpl_pengaturan_tutor' => ['icon' => '🧑‍🏫', 'href' => '/admin/pretes-rpl-pengaturan-tutor.php'],
         'admin.sidebar.pretes_rpl_dosen' => ['icon' => '👨‍🏫', 'href' => '/admin/pretes-rpl-dosen.php'],
         'admin.sidebar.pretes_rpl_jadwal' => ['icon' => '📅', 'href' => '/admin/pretes-rpl-jadwal.php'],
-        'admin.sidebar.pretes_rpl_peserta' => ['icon' => '👥', 'href' => '/admin/pretes-rpl-peserta.php'],
+        'admin.sidebar.pretes_rpl_peserta' => ['icon' => '👥', 'href' => '/admin/pretes-rpl-peserta.php', 'activePages' => ['pretes-rpl-peserta-export.php']],
         'admin.sidebar.pretes_rpl_nilai' => ['icon' => '📚', 'href' => '/admin/pretes-rpl-nilai.php', 'noSpa' => true],
         'admin.sidebar.pretes_rpl_tugas' => ['icon' => '📋', 'href' => '/admin/pretes-rpl-tugas.php'],
         'admin.sidebar.pretes_rpl_cbt' => ['icon' => '🧩', 'href' => '/pretes-ujian.php?cbt_bank=1&program=rpl', 'active' => $isCbt(true), 'noSpa' => true,
@@ -88,7 +88,7 @@ function menuLayoutLinks(): array {
         // ── Mahasiswa ──
         'mhs.sidebar.dashboard' => ['icon' => '🏠', 'href' => '/dashboard.php'],
         'mhs.sidebar.pretes_daftar' => ['icon' => '✍️', 'href' => '/pretes-daftar.php'],
-        'mhs.sidebar.pretes_peserta' => ['icon' => '📋', 'href' => '/pretes-peserta.php'],
+        'mhs.sidebar.pretes_peserta' => ['icon' => '📋', 'href' => '/pretes-peserta.php', 'activePages' => ['pretes-peserta-export.php']],
         'mhs.sidebar.pretes_hasil' => ['icon' => '📊', 'href' => '/pretes-hasil.php'],
         'mhs.sidebar.pretes_sertifikat' => ['icon' => '📷', 'href' => '/ambil-sertifikat.php', 'label' => 'Scan Pengambilan Sertifikat'],
         'mhs.sidebar.rpl_info' => ['icon' => '🌐', 'href' => '/tutorial-rpl.php', 'html' => 'Info &amp; Kelas RPL'],
@@ -167,9 +167,253 @@ function menuLayoutDefault(string $role): array {
     ];
 }
 
-/** Susunan yang berlaku untuk role (Fase A: susunan bawaan). */
+// ── Susunan tersimpan (tabel menu_layouts) ─────────────────────────────────
+// Satu baris per role; layout_json = [{"key": wadah, "children": [tautan | {"key": submenu, "children": [tautan…]}]}].
+// Tanpa baris = susunan bawaan. Label, ikon, dan jenis wadah selalu diambil dari kode.
+
+function menuLayoutEnsureTable(PDO $pdo): void {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS menu_layouts (
+        role VARCHAR(20) NOT NULL PRIMARY KEY,
+        layout_json TEXT NOT NULL,
+        updated_by INT NULL,
+        updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP
+    )");
+}
+
+/** Susunan tersimpan mentah untuk role; null bila tidak ada, tabel belum ada, atau gagal dibaca. */
+function menuLayoutStored(?PDO $db, string $role) {
+    if (!$db) return null;
+    try {
+        $stmt = $db->prepare('SELECT layout_json FROM menu_layouts WHERE role = ?');
+        $stmt->execute([$role]);
+        $json = $stmt->fetchColumn();
+    } catch (Throwable $error) {
+        return null;
+    }
+    if ($json === false || $json === null) return null;
+    $decoded = json_decode((string)$json, true);
+    return is_array($decoded) ? $decoded : false;
+}
+
+/** Peta bantu susunan bawaan: wadah per kunci, induk bawaan tiap tautan/submenu. */
+function menuLayoutDefaultIndex(string $role): array {
+    $containers = [];
+    $parentOf = [];
+    $submenuChildren = [];
+    foreach (menuLayoutDefault($role) as $index => $container) {
+        $containers[$container['key']] = $container + ['index' => $index];
+        foreach ($container['children'] as $child) {
+            if (is_array($child)) {
+                $parentOf[$child['key']] = $container['key'];
+                $submenuChildren[$child['key']] = $child['children'];
+                foreach ($child['children'] as $key) $parentOf[$key] = $child['key'];
+            } else {
+                $parentOf[$child] = $container['key'];
+            }
+        }
+    }
+    return ['containers' => $containers, 'parentOf' => $parentOf, 'submenus' => $submenuChildren];
+}
+
+/** Bentuk ringkas untuk disimpan: hanya kunci dan anak. */
+function menuLayoutCompact(array $layout): array {
+    return array_map(static fn(array $container) => [
+        'key' => $container['key'],
+        'children' => array_map(static fn($child) => is_array($child) ? ['key' => $child['key'], 'children' => array_values($child['children'])] : $child, $container['children']),
+    ], $layout);
+}
+
+/**
+ * Validasi ketat susunan dari formulir: setiap wadah, submenu, dan tautan role ini tepat sekali;
+ * submenu hanya di dalam wadah; wadah terkunci tetap paling atas dengan tautan pertamanya di depan.
+ * @return string[] pesan galat (kosong = sah)
+ */
+function menuLayoutValidate(string $role, $layout): array {
+    if (!is_array($layout) || !array_is_list($layout)) return ['Format susunan tidak sah.'];
+    $index = menuLayoutDefaultIndex($role);
+    $links = menuLayoutLinks();
+    $submenus = menuLayoutSubmenus();
+    $errors = [];
+    $seen = [];
+    $isLink = static fn($key) => is_string($key) && isset($links[$key]) && $links[$key]['role'] === $role;
+    foreach ($layout as $position => $container) {
+        $key = is_array($container) ? ($container['key'] ?? null) : null;
+        if (!is_string($key) || !isset($index['containers'][$key]) || !is_array($container['children'] ?? null) || !array_is_list($container['children'])) {
+            $errors[] = 'Wadah menu tidak dikenal atau formatnya salah.';
+            continue;
+        }
+        if (isset($seen[$key])) $errors[] = 'Wadah menu muncul lebih dari sekali.';
+        $seen[$key] = true;
+        $default = $index['containers'][$key];
+        if (!empty($default['locked'])) {
+            if ($position !== 0) $errors[] = '"' . $default['label'] . '" harus tetap paling atas.';
+            $first = $default['children'][0] ?? null;
+            if ($first !== null && ($container['children'][0] ?? null) !== $first) $errors[] = 'Tautan dashboard harus tetap paling atas.';
+        }
+        foreach ($container['children'] as $child) {
+            if (is_array($child)) {
+                $submenuKey = $child['key'] ?? null;
+                if (!is_string($submenuKey) || ($submenus[$submenuKey]['role'] ?? '') !== $role || !is_array($child['children'] ?? null) || !array_is_list($child['children'])) {
+                    $errors[] = 'Submenu tidak dikenal atau formatnya salah.';
+                    continue;
+                }
+                if (isset($seen[$submenuKey])) $errors[] = 'Submenu muncul lebih dari sekali.';
+                $seen[$submenuKey] = true;
+                foreach ($child['children'] as $linkKey) {
+                    if (!$isLink($linkKey)) { $errors[] = 'Isi submenu hanya boleh tautan menu role ini.'; continue; }
+                    if (isset($seen[$linkKey])) $errors[] = 'Tautan menu muncul lebih dari sekali.';
+                    $seen[$linkKey] = true;
+                }
+                continue;
+            }
+            if (!$isLink($child)) { $errors[] = 'Tautan menu tidak dikenal untuk role ini.'; continue; }
+            if (isset($seen[$child])) $errors[] = 'Tautan menu muncul lebih dari sekali.';
+            $seen[$child] = true;
+        }
+    }
+    if (!$errors) {
+        $expected = array_merge(array_keys($index['containers']), array_keys($index['parentOf']));
+        if (array_diff($expected, array_keys($seen))) $errors[] = 'Susunan belum memuat semua menu. Muat ulang halaman lalu coba lagi.';
+    }
+    return array_values(array_unique($errors));
+}
+
+/**
+ * Gabungkan susunan tersimpan dengan katalog di kode (dipakai saat membaca, longgar):
+ * kunci yang tidak dikenal/ganda diabaikan; wadah, submenu, dan tautan baru dari kode
+ * masuk ke posisi bawaannya; wadah terkunci dan tautan pertamanya dikembalikan ke atas.
+ * @return array{layout: array, adjusted: bool}
+ */
+function menuLayoutMerge(string $role, $stored): array {
+    $default = menuLayoutDefault($role);
+    if (!is_array($stored)) return ['layout' => $default, 'adjusted' => $stored !== null];
+    $index = menuLayoutDefaultIndex($role);
+    $links = menuLayoutLinks();
+    $submenus = menuLayoutSubmenus();
+    $seen = [];
+    $result = [];
+    foreach ($stored as $container) {
+        $key = is_array($container) ? ($container['key'] ?? null) : null;
+        if (!is_string($key) || !isset($index['containers'][$key]) || isset($seen[$key])) continue;
+        $seen[$key] = true;
+        $children = [];
+        foreach ((array)($container['children'] ?? []) as $child) {
+            if (is_array($child)) {
+                $submenuKey = $child['key'] ?? null;
+                if (!is_string($submenuKey) || ($submenus[$submenuKey]['role'] ?? '') !== $role || isset($seen[$submenuKey])) continue;
+                $seen[$submenuKey] = true;
+                $submenuLinks = [];
+                foreach ((array)($child['children'] ?? []) as $linkKey) {
+                    if (is_string($linkKey) && ($links[$linkKey]['role'] ?? '') === $role && !isset($seen[$linkKey])) {
+                        $seen[$linkKey] = true;
+                        $submenuLinks[] = $linkKey;
+                    }
+                }
+                $children[] = ['key' => $submenuKey, 'children' => $submenuLinks];
+            } elseif (is_string($child) && ($links[$child]['role'] ?? '') === $role && !isset($seen[$child])) {
+                $seen[$child] = true;
+                $children[] = $child;
+            }
+        }
+        $result[$key] = $children;
+    }
+    // Wadah baru dari kode: sisipkan setelah wadah bawaan sebelumnya.
+    $ordered = [];
+    $previous = null;
+    foreach ($default as $container) {
+        if (!isset($result[$container['key']])) {
+            $result[$container['key']] = [];
+            $ordered[$container['key']] = $previous;
+        }
+        $previous = $container['key'];
+    }
+    $keys = array_keys(array_diff_key($result, $ordered));
+    foreach ($ordered as $key => $after) {
+        $position = $after === null ? 0 : array_search($after, $keys, true) + 1;
+        array_splice($keys, $position === false ? count($keys) : $position, 0, [$key]);
+    }
+    // Submenu dan tautan baru dari kode: masuk ke induk bawaannya.
+    $findSubmenu = static function (array &$result, string $submenuKey): ?array {
+        foreach ($result as $containerKey => $children) {
+            foreach ($children as $position => $child) {
+                if (is_array($child) && $child['key'] === $submenuKey) return [$containerKey, $position];
+            }
+        }
+        return null;
+    };
+    foreach ($index['parentOf'] as $itemKey => $parentKey) {
+        if (isset($seen[$itemKey])) continue;
+        $seen[$itemKey] = true;
+        if (isset($index['submenus'][$itemKey])) {
+            $result[$parentKey][] = ['key' => $itemKey, 'children' => []];
+            continue;
+        }
+        if (isset($index['submenus'][$parentKey]) && ($found = $findSubmenu($result, $parentKey))) {
+            $result[$found[0]][$found[1]]['children'][] = $itemKey;
+        } else {
+            $result[isset($index['containers'][$parentKey]) ? $parentKey : $index['parentOf'][$parentKey]][] = $itemKey;
+        }
+    }
+    // Wadah terkunci paling atas, tautan pertamanya di depan.
+    foreach ($index['containers'] as $key => $container) {
+        if (empty($container['locked'])) continue;
+        $keys = array_merge([$key], array_values(array_diff($keys, [$key])));
+        $first = $container['children'][0] ?? null;
+        if (is_string($first)) {
+            foreach ($result as $containerKey => $children) {
+                $result[$containerKey] = array_values(array_filter($children, static fn($child) => $child !== $first));
+                foreach ($result[$containerKey] as $position => $child) {
+                    if (is_array($child)) $result[$containerKey][$position]['children'] = array_values(array_diff($child['children'], [$first]));
+                }
+            }
+            array_unshift($result[$key], $first);
+        }
+    }
+    $layout = [];
+    foreach ($keys as $key) {
+        $layout[] = array_replace($index['containers'][$key], ['children' => $result[$key]]);
+    }
+    foreach ($layout as &$container) unset($container['index']);
+    unset($container);
+    $adjusted = menuLayoutCompact($layout) !== $stored;
+    return ['layout' => $layout, 'adjusted' => $adjusted];
+}
+
+/** Susunan yang berlaku untuk role: tersimpan (digabung dengan katalog) atau bawaan. */
 function menuLayoutFor(?PDO $db, string $role): array {
-    return menuLayoutDefault($role);
+    return menuLayoutMerge($role, menuLayoutStored($db, $role))['layout'];
+}
+
+/**
+ * Simpan susunan satu role (validasi ketat).
+ * @return string[] pesan galat (kosong = tersimpan)
+ */
+function menuLayoutSave(PDO $pdo, string $role, $layout, int $adminId): array {
+    if (!in_array($role, MENU_RULE_ROLES, true)) return ['Role tidak dikenal.'];
+    $errors = menuLayoutValidate($role, $layout);
+    if ($errors) return $errors;
+    $json = json_encode(menuLayoutCompact($layout), JSON_UNESCAPED_UNICODE);
+    menuLayoutEnsureTable($pdo);
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('DELETE FROM menu_layouts WHERE role = ?')->execute([$role]);
+        $pdo->prepare('INSERT INTO menu_layouts (role, layout_json, updated_by, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)')
+            ->execute([$role, $json, $adminId ?: null]);
+        $pdo->commit();
+    } catch (Throwable $error) {
+        $pdo->rollBack();
+        throw $error;
+    }
+    return [];
+}
+
+/** Kembalikan susunan role ke bawaan (hapus baris tersimpan). */
+function menuLayoutReset(PDO $pdo, string $role): void {
+    try {
+        $pdo->prepare('DELETE FROM menu_layouts WHERE role = ?')->execute([$role]);
+    } catch (Throwable $error) {
+        // Tabel belum ada: sudah memakai susunan bawaan.
+    }
 }
 
 // ── Render ──────────────────────────────────────────────────────────────────
@@ -182,8 +426,7 @@ function menuLayoutEscape(string $text): string {
 /** Tautan aktif di halaman ini? */
 function menuLayoutLinkActive(array $link, string $currentPage): bool {
     if (isset($link['active'])) return (bool)($link['active'])();
-    if (function_exists('menuActive')) return menuActive($link['page']) === 'active';
-    return $currentPage === $link['page'];
+    return $currentPage === $link['page'] || in_array($currentPage, $link['activePages'] ?? [], true);
 }
 
 /** Tautan membuat grup induknya terbuka? (dihitung juga untuk tautan tersembunyi, seperti sebelumnya) */
