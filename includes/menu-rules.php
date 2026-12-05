@@ -374,10 +374,41 @@ function menuRuleConditionsForRole(string $role): array {
 }
 
 /**
+ * Kondisi yang hanya dihitung di halaman beranda (fakta 'page', atau turunan yang memakainya).
+ * Di halaman lain nilainya selalu tidak terpenuhi, sehingga tidak cocok untuk menu sidebar.
+ */
+function menuRuleConditionIsPageOnly(string $key, array $seen = []): bool {
+    $condition = menuRuleConditions()[$key] ?? null;
+    if ($condition === null) return false;
+    if (!empty($condition['page'])) return true;
+    if (!isset($condition['rule']) || isset($seen[$key])) return false;
+    $seen[$key] = true;
+    $uses = static function ($rule) use (&$uses, $seen): bool {
+        if (is_string($rule)) return menuRuleConditionIsPageOnly($rule, $seen);
+        if (!is_array($rule)) return false;
+        foreach (['all', 'any', 'none'] as $part) {
+            foreach ($rule[$part] ?? [] as $entry) {
+                if ($uses($entry)) return true;
+            }
+        }
+        return false;
+    };
+    return $uses($condition['rule']);
+}
+
+/** Kondisi yang boleh dipakai satu area: menu sidebar tanpa kondisi khusus beranda. */
+function menuRuleConditionsForArea(string $role, string $area): array {
+    $conditions = menuRuleConditionsForRole($role);
+    if ($area !== 'sidebar') return $conditions;
+    return array_filter($conditions, static fn($condition, $key) => !menuRuleConditionIsPageOnly($key), ARRAY_FILTER_USE_BOTH);
+}
+
+/**
  * Validasi aturan bersyarat dari formulir: {all, any, none} berisi kunci kondisi role yang sama.
+ * Untuk menu sidebar ($area = 'sidebar'), kondisi khusus beranda ditolak.
  * @return string[] pesan galat (kosong = sah)
  */
-function menuRuleValidate(string $role, $rule): array {
+function menuRuleValidate(string $role, $rule, string $area = ''): array {
     if (!is_array($rule)) return ['Format aturan tidak sah.'];
     $errors = [];
     $allowed = menuRuleConditionsForRole($role);
@@ -394,6 +425,10 @@ function menuRuleValidate(string $role, $rule): array {
         foreach ($keys as $key) {
             if (!is_string($key) || !isset($allowed[$key])) {
                 $errors[] = 'Kondisi tidak dikenal untuk role ini: ' . (is_string($key) ? $key : '?');
+                continue;
+            }
+            if ($area === 'sidebar' && menuRuleConditionIsPageOnly($key)) {
+                $errors[] = 'Kondisi "' . $allowed[$key]['label'] . '" hanya dihitung di halaman beranda, sehingga tidak dapat dipakai untuk menu sidebar.';
                 continue;
             }
             $total++;
@@ -429,7 +464,7 @@ function menuRuleEffective(string $itemKey, array $overrides): array {
         case 'sembunyi':
             return ['mode' => 'sembunyi', 'rule' => [], 'source' => 'tersimpan', 'invalid' => false];
         case 'bersyarat':
-            if (is_array($override['rule']) && !menuRuleValidate($item['role'], $override['rule'])) {
+            if (is_array($override['rule']) && !menuRuleValidate($item['role'], $override['rule'], $item['area'])) {
                 return ['mode' => 'bersyarat', 'rule' => $override['rule'], 'source' => 'tersimpan', 'invalid' => false];
             }
             break;
@@ -451,7 +486,7 @@ function menuRuleSave(PDO $pdo, string $itemKey, string $mode, array $rule, int 
     $json = null;
     if ($mode === 'bersyarat') {
         $rule = menuRuleNormalize($rule);
-        $errors = menuRuleValidate($item['role'], $rule);
+        $errors = menuRuleValidate($item['role'], $rule, $item['area']);
         if ($errors) return $errors;
         $json = json_encode($rule, JSON_UNESCAPED_UNICODE);
     }

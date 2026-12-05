@@ -69,6 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach ((array)($_POST['cond'] ?? []) as $conditionKey => $part) {
             if (is_string($conditionKey) && is_string($part) && isset($rule[$part])) $rule[$part][] = $conditionKey;
         }
+        $hadOverride = isset(menuRuleOverrides($pdo)[$itemKey]);
         if (!in_array($action, ['save', 'reset'], true)) {
             $formErrors[] = 'Aksi tidak dikenal.';
         } else {
@@ -89,7 +90,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
             }
             $targetRole = $items[$itemKey]['role'] ?? $role;
-            header('Location: ' . $pageUrl(['role' => $targetRole, 'status' => $mode === 'bawaan' ? 'reset' : 'saved', 'item' => $itemKey]));
+            $savedStatus = $mode !== 'bawaan' ? 'saved' : ($hadOverride ? 'reset' : 'unchanged');
+            // Kembali ke baris yang diubah (disorot lewat :target), bukan ke atas halaman.
+            header('Location: ' . $pageUrl(['role' => $targetRole, 'status' => $savedStatus, 'item' => $itemKey]) . '#mm-item-' . rawurlencode($itemKey));
             exit;
         }
         if (http_response_code() === 200) http_response_code(422);
@@ -130,7 +133,8 @@ if ($editItem) {
         $startRule = $effective['mode'] === 'bersyarat' ? $effective['rule'] : $flatRule($editItem['rule']);
         $editState = ['mode' => $effective['source'] === 'tersimpan' ? $effective['mode'] : 'bawaan', 'rule' => $startRule ?? []];
     }
-    $conditions = menuRuleConditionsForRole($role);
+    // Menu sidebar tidak boleh memakai kondisi yang hanya dihitung di beranda.
+    $conditions = menuRuleConditionsForArea($role, $editItem['area']);
 }
 
 // ── Pratinjau ────────────────────────────────────────────────────────────────
@@ -168,6 +172,7 @@ if (isset($_GET['preview'])) {
 $previewFacts = (array)($_GET['f'] ?? []);
 
 $statusMessages = ['saved' => 'Aturan disimpan.', 'reset' => 'Aturan dikembalikan ke bawaan.',
+    'unchanged' => 'Tidak ada perubahan: item ini sudah mengikuti aturan bawaan.',
     'layout_saved' => 'Susunan menu disimpan.', 'layout_reset' => 'Susunan menu dikembalikan ke bawaan.'];
 $status = (string)($_GET['status'] ?? '');
 $statusItem = (string)($_GET['item'] ?? '');
@@ -202,6 +207,13 @@ include __DIR__ . '/../includes/header.php';
 .mm-kind { font-size:11px; color:#64748b; }
 .mm-modes label { display:block; margin:6px 0; cursor:pointer; }
 .mm-actions { display:flex; gap:10px; flex-wrap:wrap; }
+.mm-modal .mm-actions { position:sticky; bottom:-24px; background:#fff; margin:0 -26px -24px; padding:12px 26px 16px; border-top:1px solid #e2e8f0; z-index:1; }
+.mm-cond-section[hidden] { display:none; }
+.mm-mode-disabled { color:#94a3b8; cursor:not-allowed !important; }
+.mm-table tr { scroll-margin-top:90px; }
+.mm-row-saved td { animation:mmRowSaved 3s ease; }
+@keyframes mmRowSaved { 0%, 40% { background:#fef3c7; } 100% { background:transparent; } }
+.mm-saved-note { margin-top:4px; font-size:12px; font-weight:600; color:#047857; }
 .mm-actions .btn { width:auto; }
 .mm-preview-list { columns:2 260px; margin:8px 0 0; padding-left:18px; font-size:14px; }
 .mm-facts { columns:2 280px; font-size:13.5px; margin:8px 0 14px; }
@@ -228,10 +240,10 @@ body.mm-modal-open { overflow:hidden; }
 </div>
 
 <?php if (isset($statusMessages[$status])): ?>
-<div class="alert alert-success" role="status"><?= sanitize($statusMessages[$status]) ?> <?= isset($items[$statusItem]) ? '(' . sanitize($items[$statusItem]['label']) . ')' : '' ?></div>
+<div class="alert <?= $status === 'unchanged' ? 'alert-info' : 'alert-success' ?> keep-alert" role="status"><?= sanitize($statusMessages[$status]) ?> <?= isset($items[$statusItem]) ? '(' . sanitize($items[$statusItem]['label']) . ')' : '' ?></div>
 <?php endif; ?>
 <?php if ($formErrors && !$editItem): ?>
-<div class="alert alert-danger" role="alert"><?php foreach ($formErrors as $error): ?><div><?= sanitize($error) ?></div><?php endforeach; ?></div>
+<div class="alert alert-danger keep-alert" role="alert"><?php foreach ($formErrors as $error): ?><div><?= sanitize($error) ?></div><?php endforeach; ?></div>
 <?php endif; ?>
 
 <nav class="mm-tabs" aria-label="Pilih role">
@@ -257,11 +269,11 @@ body.mm-modal-open { overflow:hidden; }
             <a href="<?= sanitize($pageUrl(['role' => $role])) ?>" class="mm-modal-close" data-mm-close aria-label="Tutup">&times;</a>
         </div>
         <?php if ($formErrors): ?>
-        <div class="alert alert-danger" role="alert"><?php foreach ($formErrors as $error): ?><div><?= sanitize($error) ?></div><?php endforeach; ?></div>
+        <div class="alert alert-danger keep-alert" role="alert" id="ubah-aturan-galat" tabindex="-1"><?php foreach ($formErrors as $error): ?><div><?= sanitize($error) ?></div><?php endforeach; ?></div>
         <?php endif; ?>
         <p class="mm-rule"><strong>Aturan bawaan:</strong> <?= sanitize(menuRuleDescribe($editItem['rule'])) ?></p>
         <?php if ($editLocked): ?>
-            <div class="alert alert-info">🔒 Item ini dikunci dan selalu tampil agar admin tidak kehilangan akses ke halaman pengaturan.</div>
+            <div class="alert alert-info keep-alert">🔒 Item ini dikunci dan selalu tampil agar admin tidak kehilangan akses ke halaman pengaturan.</div>
             <a href="<?= sanitize($pageUrl(['role' => $role])) ?>" class="btn btn-secondary" style="width:auto;" data-mm-close>Kembali</a>
         <?php else: ?>
         <form method="post" action="<?= sanitize($pageUrl(['role' => $role])) ?>" data-no-spa>
@@ -269,13 +281,22 @@ body.mm-modal-open { overflow:hidden; }
             <input type="hidden" name="item_key" value="<?= sanitize($editKey) ?>">
             <fieldset class="mm-modes" style="border:0;padding:0;margin:0 0 8px;">
                 <legend style="font-weight:700;margin-bottom:4px;">Aturan</legend>
-                <?php foreach (MENU_RULE_MODES as $modeKey => $modeLabel): ?>
-                <label><input type="radio" name="mode" value="<?= $modeKey ?>" <?= ($editState['mode'] ?? 'bawaan') === $modeKey ? 'checked' : '' ?>> <?= sanitize($modeLabel) ?></label>
+                <?php foreach (MENU_RULE_MODES as $modeKey => $modeLabel):
+                    $modeDisabled = $modeKey === 'bersyarat' && !$conditions && ($editState['mode'] ?? '') !== 'bersyarat'; ?>
+                <label<?= $modeDisabled ? ' class="mm-mode-disabled"' : '' ?>><input type="radio" name="mode" value="<?= $modeKey ?>" <?= ($editState['mode'] ?? 'bawaan') === $modeKey ? 'checked' : '' ?><?= $modeDisabled ? ' disabled' : '' ?>> <?= sanitize($modeLabel) ?></label>
                 <?php endforeach; ?>
+                <?php if (!$conditions): ?>
+                <p class="mm-rule" style="margin:4px 0 0;">Belum ada kondisi yang dapat dipakai untuk menu ini, sehingga pilihan "Tampil bila kondisi terpenuhi" tidak tersedia.</p>
+                <?php endif; ?>
             </fieldset>
-            <p class="mm-rule" style="margin:0;">Untuk <strong>Tampil bila kondisi terpenuhi</strong>, tentukan peran tiap kondisi:
+            <?php if ($conditions): ?>
+            <div class="mm-cond-section" data-mm-conditions<?= ($editState['mode'] ?? '') !== 'bersyarat' ? ' hidden' : '' ?>>
+            <p class="mm-rule" style="margin:0;">Tentukan peran tiap kondisi:
                 <strong>Wajib</strong> = semua harus terpenuhi, <strong>Salah satu</strong> = minimal satu terpenuhi,
-                <strong>Kecuali</strong> = item disembunyikan bila kondisi ini terpenuhi. Pilihan ini diabaikan untuk aturan lain.</p>
+                <strong>Kecuali</strong> = item disembunyikan bila kondisi ini terpenuhi. Kondisi tanpa peran (—) tidak dipakai.</p>
+            <?php if ($editItem['area'] === 'sidebar'): ?>
+            <p class="mm-rule" style="margin:6px 0 0;">Kondisi yang hanya dihitung di halaman beranda tidak tersedia untuk menu sidebar.</p>
+            <?php endif; ?>
             <?php if ($flatRule($editItem['rule']) === null && ($editState['mode'] ?? '') !== 'bersyarat'): ?>
             <p class="mm-rule" style="color:#b45309;">Aturan bawaan item ini memakai kondisi bersarang, sehingga isian di bawah dimulai kosong.</p>
             <?php endif; ?>
@@ -304,6 +325,8 @@ body.mm-modal-open { overflow:hidden; }
                 <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
+            <?php endif; ?>
             <div class="mm-actions">
                 <button type="submit" name="action" value="save" class="btn btn-primary">💾 Simpan Aturan</button>
                 <button type="submit" name="action" value="reset" class="btn btn-warning">↺ Kembalikan ke Bawaan</button>
@@ -331,8 +354,10 @@ body.mm-modal-open { overflow:hidden; }
                         $locked = in_array($key, MENU_RULE_LOCKED, true);
                         $custom = $effective['source'] === 'tersimpan';
                     ?>
-                    <tr class="<?= $custom ? 'mm-row-custom' : '' ?>" data-item="<?= sanitize($key) ?>">
-                        <td><strong><?= sanitize($item['label']) ?></strong><?= $locked ? ' 🔒' : '' ?></td>
+                    <?php $justSaved = $statusItem === $key && isset($statusMessages[$status]); ?>
+                    <tr id="mm-item-<?= sanitize($key) ?>" class="<?= trim(($custom ? 'mm-row-custom' : '') . ($justSaved ? ' mm-row-saved' : '')) ?>" data-item="<?= sanitize($key) ?>">
+                        <td><strong><?= sanitize($item['label']) ?></strong><?= $locked ? ' 🔒' : '' ?>
+                            <?php if ($justSaved): ?><div class="mm-saved-note" role="status"><?= $status === 'unchanged' ? 'ℹ️ Tidak ada perubahan' : '✓ Baru disimpan' ?></div><?php endif; ?></td>
                         <td class="mm-rule"><?= sanitize(menuRuleDescribe($item['rule'])) ?></td>
                         <td class="mm-rule">
                             <?php if ($custom): ?>
@@ -377,7 +402,7 @@ body.mm-modal-open { overflow:hidden; }
         </form>
 
         <?php if ($previewNotice): ?>
-        <div class="alert alert-warning" style="margin-top:14px;"><?= sanitize($previewNotice) ?></div>
+        <div class="alert alert-warning keep-alert" style="margin-top:14px;"><?= sanitize($previewNotice) ?></div>
         <?php endif; ?>
         <?php if ($preview): $ctx = $preview['ctx']; ?>
         <div id="hasil-pratinjau" style="margin-top:18px;">
@@ -423,9 +448,17 @@ body.mm-modal-open { overflow:hidden; }
     var lastTrigger = null;
 
     function focusFirst() {
-        var el = body.querySelector('input[name="mode"]:checked, input, select, a, button');
+        // Urutan prioritas: pesan galat, pilihan aturan yang terpilih, lalu isian pertama.
+        var el = body.querySelector('#ubah-aturan-galat') || body.querySelector('input[name="mode"]:checked')
+            || body.querySelector('input:not([type=hidden]), select, button');
         if (el) el.focus();
     }
+    // Tabel kondisi hanya untuk "Tampil bila kondisi terpenuhi".
+    body.addEventListener('change', function (e) {
+        if (!e.target.matches('input[name="mode"]')) return;
+        var section = body.querySelector('[data-mm-conditions]');
+        if (section) section.hidden = e.target.value !== 'bersyarat';
+    });
     function openModal() {
         modal.classList.add('show');
         document.body.classList.add('mm-modal-open');

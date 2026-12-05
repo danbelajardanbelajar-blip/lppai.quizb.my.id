@@ -1,3 +1,49 @@
+## 2026-12-05 23:39:34 +0700 — Perbaikan audit Manajemen Menu: kondisi per mode/area dan umpan balik simpan
+
+**ID:** MENU-MANAJEMEN-AUDIT-3 · **Parent Git:** 4b7e345.
+
+**Perubahan dan alasan:** Tiga perbaikan teratas hasil audit UI/UX halaman Manajemen Menu, atas instruksi pengguna "Kerjakan 3 teratas".
+
+1. **Kondisi hanya untuk mode bersyarat; tombol aksi menempel.** Sebelumnya kondisi bisa diubah walau mode "Ikuti aturan bawaan", lalu perubahan itu dibuang diam-diam dengan pesan "dikembalikan ke bawaan". Selain itu, tombol Simpan berada di bawah 24 baris kondisi (isi modal 1.596 px).
+   - Tabel kondisi kini tersembunyi kecuali mode "Tampil bila kondisi terpenuhi" dipilih, dan muncul seketika saat mode itu dipilih.
+   - Tombol aksi menempel di bawah modal.
+   - Bila item tidak punya aturan tersimpan dan disimpan sebagai bawaan, pesan menjadi "Tidak ada perubahan: item ini sudah mengikuti aturan bawaan."
+   - Pilihan bersyarat dinonaktifkan, dengan penjelasan, bila tidak ada kondisi yang dapat dipakai (mis. menu sidebar admin).
+2. **Kondisi khusus beranda tidak bisa dipakai menu sidebar.** Kondisi "Data beranda" hanya dihitung di halaman beranda. Bila dipakai untuk menu sidebar, menu itu tampil di beranda tapi hilang di halaman lain (terverifikasi dengan skrip). Kondisi seperti itu (fakta `page`, atau turunan yang memakainya) kini tidak ditampilkan di modal menu sidebar dan ditolak oleh validasi. Aturan sidebar lama yang memakainya dianggap tidak sah dan kembali ke bawaan. Kartu beranda tetap boleh memakainya.
+3. **Umpan balik simpan dan galat yang tetap terlihat.**
+   - Setelah simpan, halaman langsung ke baris yang diubah (`#mm-item-…`), baris disorot, dan diberi tanda "✓ Baru disimpan" atau "ℹ️ Tidak ada perubahan".
+   - Pesan status, galat, info item terkunci, dan peringatan pratinjau diberi kelas `keep-alert`. Tanpa itu, `app.js` mengubahnya menjadi dialog yang harus ditutup lalu menghapusnya.
+   - Galat validasi kini tetap di atas formulir di dalam modal dan mendapat fokus.
+   - Fokus awal modal kini ke pilihan aturan yang terpilih, bukan tombol ×.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/menu-rules.php` — 2026-12-05 23:37:35 WIB: baris 376–405 `menuRuleConditionIsPageOnly` dan `menuRuleConditionsForArea`; baris 408 dan 430–433 parameter `$area` serta penolakan kondisi beranda di `menuRuleValidate`; baris 467 dan 489 `menuRuleEffective`/`menuRuleSave` meneruskan area item.
+- `admin/manajemen-menu.php` — 2026-12-05 23:38:16 WIB:
+  - baris 72 dan 93–95: status `unchanged` dan pengalihan ke baris;
+  - baris 136–137: kondisi modal per area;
+  - baris 175: pesan status;
+  - baris 210–216: CSS (aksi menempel, sorotan baris);
+  - baris 243, 246, 272, 276 dan 405: `keep-alert`;
+  - baris 284–299 dan 328–329: pilihan mode dan bagian kondisi;
+  - baris 357–360: id dan tanda baris;
+  - baris 451–461: fokus awal dan tampil/sembunyi kondisi.
+- `tests/menu-manajemen-test.php` — 2026-12-05 23:39:34 WIB, baris 226–257: kondisi beranda ditolak untuk sidebar dan boleh untuk kartu, aturan lama tidak sah, deteksi turunan, modal (kondisi tersembunyi/tampil, tanpa kondisi beranda, pilihan bersyarat nonaktif), galat 422 tetap di modal, simpan bawaan tanpa perubahan, pesan dan tanda baris.
+
+**Verifikasi:**
+- `php -l` lulus.
+- `tests/menu-manajemen-test.php`, `menu-rules-test.php`, dan `menu-layout-test.php` lulus.
+- Seluruh tes PHP: 35 gagal, sama persis dengan sebelum perubahan (kegagalan lama).
+- Perbandingan HTML sidebar pada 9.720 skenario: 0 berbeda.
+- Uji browser lewat salinan lokal (SQLite, CSS, `app.js`, jQuery/DataTables situs):
+  - 1280×800: modal mode bawaan 296 px (sebelumnya 1.596 px), tabel kondisi muncul saat bersyarat dipilih tanpa kondisi beranda, dan tombol aksi tetap terlihat saat digulir;
+  - simpan mengarah ke baris (berada di layar, disorot, ada tanda) tanpa dialog penghalang;
+  - galat "Pilih minimal satu kondisi…" tetap di modal dan mendapat fokus;
+  - Kembalikan ke Bawaan pada item tanpa aturan menampilkan "Tidak ada perubahan";
+  - 375×812: modal mode bawaan 419 px tanpa gulir.
+- `git diff --check` lulus.
+- Belum diuji dengan login admin di situs produksi.
+
 ## 2026-12-05 22:57:04 +0700 — Admin dapat mengatur urutan & grup menu sidebar (fase B–C urutan menu)
 
 **ID:** MENU-SUSUNAN-FASE-BC · **Parent Git:** 9c00fb6.

@@ -223,6 +223,38 @@ PHP
     $res = $request(['get' => ['role' => 'mahasiswa', 'status' => 'saved', 'item' => 'mhs.card.stat_pretes']]);
     $check(str_contains($res['html'], 'Aturan disimpan.') && str_contains($res['html'], '(Pretes Terdaftar &amp; Status Pretes)'), 'Pesan sukses setelah pengalihan');
 
+    // ── Audit UI: kondisi hanya untuk mode bersyarat, kondisi beranda bukan untuk sidebar, umpan balik ──
+    $check(menuRuleSave($pdo, 'mhs.sidebar.absensi_alkhidmah', 'bersyarat', ['all' => ['beranda_jadwal_alkhidmah']], 1) !== []
+        && menuRuleSave($pdo, 'mhs.sidebar.absensi_alkhidmah', 'bersyarat', ['all' => ['menu_pretes_tampil'], 'none' => ['beranda_tryout_dibuka']], 1) !== []
+        && !isset(menuRuleOverrides($pdo)['mhs.sidebar.absensi_alkhidmah']), 'Menu sidebar menolak kondisi khusus beranda');
+    $check(menuRuleSave($pdo, 'mhs.card.jadwal_alkhidmah', 'bersyarat', ['all' => ['beranda_jadwal_alkhidmah']], 1) === [], 'Kartu beranda tetap boleh memakai kondisi beranda');
+    menuRuleSave($pdo, 'mhs.card.jadwal_alkhidmah', 'bawaan', [], 1);
+    $stale = ['mhs.sidebar.absensi_alkhidmah' => ['mode' => 'bersyarat', 'rule' => ['all' => ['beranda_jadwal_alkhidmah']], 'updated_by' => 1, 'updated_at' => null]];
+    $check(menuRuleEffective('mhs.sidebar.absensi_alkhidmah', $stale)['invalid'] === true, 'Aturan sidebar lama yang memakai kondisi beranda dianggap tidak sah (memakai bawaan)');
+    $check(menuRuleConditionIsPageOnly('beranda_tryout_dibuka') && !menuRuleConditionIsPageOnly('menu_tutorial_tampil') && !menuRuleConditionIsPageOnly('pretes_aktif'), 'Deteksi kondisi khusus beranda');
+
+    $res = $request(['get' => ['role' => 'mahasiswa', 'edit' => 'mhs.sidebar.tutorial_info']]);
+    $check(preg_match('~<div class="mm-cond-section" data-mm-conditions hidden>~', $res['html']) === 1 && !str_contains($res['html'], 'name="cond[beranda_')
+        && str_contains($res['html'], 'name="cond[pretes_aktif]"') && str_contains($res['html'], 'tidak tersedia untuk menu sidebar'), 'Modal sidebar: tabel kondisi tersembunyi untuk mode bawaan, tanpa kondisi beranda');
+    $res = $request(['get' => ['role' => 'mahasiswa', 'edit' => 'mhs.card.stat_pretes']]);
+    $check(preg_match('~<div class="mm-cond-section" data-mm-conditions>~', $res['html']) === 1 && str_contains($res['html'], 'name="cond[beranda_tryout_dibuka]"'), 'Modal kartu bersyarat: tabel kondisi tampil, termasuk kondisi beranda');
+    $res = $request(['get' => ['role' => 'admin', 'edit' => 'admin.sidebar.users']]);
+    $check(preg_match('~value="bersyarat"\s*disabled~', $res['html']) === 1 && !str_contains($res['html'], 'class="mm-cond-section"') && str_contains($res['html'], 'Belum ada kondisi yang dapat dipakai'), 'Menu tanpa kondisi: pilihan bersyarat dinonaktifkan dengan penjelasan');
+    $check(str_contains($res['html'], 'class="mm-actions"'), 'Tombol aksi modal tersedia');
+
+    $res = $request(['method' => 'POST', 'post' => ['csrf_token' => 'valid', 'action' => 'save', 'item_key' => 'mhs.sidebar.absensi_alkhidmah', 'mode' => 'bersyarat', 'cond' => ['beranda_jadwal_alkhidmah' => 'all']]]);
+    $check($res['status'] === 422 && str_contains($res['html'], 'hanya dihitung di halaman beranda') && str_contains($res['html'], 'class="alert alert-danger keep-alert" role="alert" id="ubah-aturan-galat"')
+        && preg_match('~<div class="mm-cond-section" data-mm-conditions>~', $res['html']) === 1, 'Galat kondisi beranda tampil tetap di modal, tabel kondisi tetap terbuka');
+    $rowsBefore = $rows();
+    $res = $request(['method' => 'POST', 'post' => ['csrf_token' => 'valid', 'action' => 'save', 'item_key' => 'mhs.sidebar.tutorial_info', 'mode' => 'bawaan', 'cond' => ['pretes_aktif' => 'none']]]);
+    $check($res['status'] === 302 && $rows() === $rowsBefore, 'Mode bawaan tanpa aturan tersimpan: tidak ada yang berubah');
+    $res = $request(['get' => ['role' => 'mahasiswa', 'status' => 'unchanged', 'item' => 'mhs.sidebar.tutorial_info']]);
+    $check(str_contains($res['html'], 'class="alert alert-info keep-alert" role="status">Tidak ada perubahan: item ini sudah mengikuti aturan bawaan.')
+        && preg_match('~id="mm-item-mhs\.sidebar\.tutorial_info" class="mm-row-saved".*?Tidak ada perubahan~s', $res['html']) === 1, 'Pesan "tidak ada perubahan" dan baris ditandai');
+    $res = $request(['get' => ['role' => 'mahasiswa', 'status' => 'saved', 'item' => 'mhs.card.stat_pretes']]);
+    $check(str_contains($res['html'], 'class="alert alert-success keep-alert"') && preg_match('~id="mm-item-mhs\.card\.stat_pretes" class="mm-row-custom mm-row-saved".*?✓ Baru disimpan~s', $res['html']) === 1
+        && substr_count($res['html'], 'mm-row-saved"') === 1, 'Baris yang baru disimpan disorot dan diberi tanda');
+
     // ── 4. Susunan (urutan & grup) ───────────────────────────────────────────
     $layoutRows = static fn() => $pdo->query("SELECT role, layout_json FROM menu_layouts ORDER BY role")->fetchAll();
     $res = $request(['get' => ['role' => 'admin', 'view' => 'urutan']]);
@@ -300,4 +332,4 @@ if ($failures) {
     echo "FAIL:\n - " . implode("\n - ", $failures) . "\n";
     exit(1);
 }
-echo "PASS: manajemen menu (aturan tersimpan, validasi & kunci, sidebar/badge/grup, halaman admin: role, CSRF, simpan, tolak, reset, pratinjau, log, escape; tab Urutan: simpan, tolak, reset susunan).\n";
+echo "PASS: manajemen menu (aturan tersimpan, validasi & kunci, sidebar/badge/grup, halaman admin: role, CSRF, simpan, tolak, reset, pratinjau, log, escape; tab Urutan: simpan, tolak, reset susunan; kondisi per mode/area, umpan balik baris).\n";
