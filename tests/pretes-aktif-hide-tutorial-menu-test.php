@@ -67,6 +67,8 @@ $pdo->exec("
     );
     INSERT INTO master_gelombang (id, nama_gelombang, tahun_ajaran, semester, gelombang, created_at, status)
     VALUES (1, 'Gelombang 1', '2026/2027', 'Ganjil', 'gel1', '2026-11-06', 'aktif');
+    CREATE TABLE announcements (id INTEGER PRIMARY KEY, tipe TEXT, is_active INTEGER);
+    INSERT INTO announcements (id, tipe, is_active) VALUES (1, 'pendaftaran_gel1', 1);
 ");
 
 // Setup Periode Pretes Aktif 2026/2027

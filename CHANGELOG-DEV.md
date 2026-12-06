@@ -1,3 +1,43 @@
+## 2026-12-06 14:09:30 +0700 — Menu & halaman pendaftaran pretes/tutorial: bebas saat dibuka, tidak salah program, lulus dibebaskan
+
+**ID:** MENU-PENDAFTARAN-PROGRAM · **Parent Git:** e528cff.
+
+**Perubahan dan alasan:** Perbaikan temuan inspeksi #2, dengan aturan dari pengguna (2026-12-06): mahasiswa diberi kesempatan mendaftar pretes dan tutorial secara bebas selama periodenya dibuka; tidak boleh sampai mendaftar program yang salah (RPL ↔ Reguler); mahasiswa yang sudah lulus pretes menurut kriteria programnya (Reguler: CBT dan praktik, RPL: hanya CBT) tidak bisa mendaftar tutorial. Sebelumnya menu pendaftaran hanya tampil bagi yang **sudah pernah mendaftar**, sehingga mahasiswa baru tidak melihatnya.
+
+Menu sidebar (`includes/menu-rules.php`):
+- **Daftar Pretes:** tampil bila pendaftaran pretes dibuka untuk programnya (periode Semua/RPL/Reguler), belum lulus pretes, dan belum terdaftar di periode itu. Tidak lagi menunggu pernah mendaftar.
+- **Pendaftaran Tutorial (Reguler):** tampil bila pendaftaran dibuka (gelombang aktif belum diplot **dan ada pengumuman aktif**), bukan RPL, belum lulus pretes/tutorial, belum terdaftar tahun ajaran sekarang, dan tidak sedang tahap pretes.
+- **Daftar Tutorial RPL:** tampil bila program RPL, periode RPL dibuka dalam jadwal (sebelumnya tidak dicek), belum lulus pretes, belum lulus/terdaftar RPL.
+- Kondisi baru: `pendaftaran_rpl_dibuka`, `pretes_terdaftar_periode_aktif`, `lulus_tutorial`, `tutorial_peserta_periode_ini`; `pendaftaran_tutorial_dibuka` kini ikut mensyaratkan pengumuman.
+
+Penjaga halaman (server, berlaku juga untuk POST):
+- `pages/tutorial-pendaftaran.php`: akun bukan mahasiswa, **mahasiswa RPL** (diarahkan ke Daftar Tutorial RPL), dan yang **sudah lulus tutorial** ditolak (403) dengan kartu penjelasan. Sebelumnya halaman ini tidak memeriksa program sama sekali: data produksi memuat **11 mahasiswa RPL yang terdaftar Tutorial Reguler 2025-2026**.
+- Pemeriksaan "sudah daftar gelombang ini" dan status daftar kini hanya membaca pendaftaran **tahun ajaran sekarang**. Sebelumnya pendaftaran gelombang yang sama di tahun lalu menutup formulir sehingga mahasiswa yang belum lulus tidak bisa mendaftar lagi.
+- CBT Reguler (`tutorialRegulerGetStudentMembership`): mahasiswa RPL tidak punya keanggotaan reguler. Beranda: mahasiswa RPL tidak melihat kartu Kelas Tutorial/CBT Reguler.
+- Halaman pretes dan Daftar Tutorial RPL tidak diubah, karena sudah menjaga program (periode `target_program`, `jenis_program` RPL, bukti kelulusan pretes).
+
+Yang sengaja tidak diubah dan perlu diketahui: tahap pretes yang masih berjalan tetap menunda pendaftaran tutorial Reguler (aturan halaman yang sudah ada); `rpl_terdaftar` tetap bermakna "pernah terdaftar/anggota kelas RPL", sehingga 118 anggota kelas RPL tanpa baris pendaftaran tidak ditawari menu daftar RPL; Daftar Pretes belum dijaga di halaman terhadap mahasiswa yang sudah lulus pretes (hanya disembunyikan di menu).
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/menu-rules.php` — 2026-12-06 14:09:06 WIB: baris 31–35 katalog kondisi baru; 147–162 aturan tiga menu pendaftaran; 580–600 fakta `pendaftaran_rpl_dibuka`, `pretes_terdaftar_periode_aktif`, `lulus_tutorial`, `tutorial_peserta_periode_ini` (dengan pemeriksaan agar berkas periode tidak dimuat dua kali).
+- `includes/tutorial-membership.php` — 2026-12-06 10:54:51 WIB: baris 131–182 `tutorialWaveKey`, `tutorialRegisteredInWave`, `tutorialStudentPassedTutorial`, `tutorialRegulerRegistrationBlock`; 264–280 `tutorialRegistrationPeriodOpen` mensyaratkan pengumuman.
+- `includes/tutorial-rpl-helper.php` — 2026-12-06 10:54:51 WIB, baris 1631–1634: mahasiswa RPL tidak punya keanggotaan CBT Reguler.
+- `pages/tutorial-pendaftaran.php` — 2026-12-06 14:07:16 WIB: baris 19–24 penjaga; 181–185 pemeriksaan gelombang tahun ajaran sekarang; 255–258 dan 277–283 status daftar tahun ajaran sekarang.
+- `includes/tutorial-registration-blocked.php` (baru) — 2026-12-06 10:55:03 WIB, baris 1–24: kartu penjelasan.
+- `pages/dashboard.php` — 2026-12-06 14:09:30 WIB, baris 180–183: mahasiswa RPL tanpa kartu Tutorial Reguler.
+- `tests/tutorial-registration-rules-test.php` (baru) — 2026-12-06 14:08:05 WIB, baris 1–103.
+- `tests/menu-rules-test.php` — 2026-12-06 10:55:46 WIB: bagian 1b (aturan baru, 16.000+ kombinasi) dan pengecualian rumus lama untuk tiga menu.
+- Tes yang mengikuti aturan baru (14:08:20–14:09:30 WIB): `mahasiswa-unregistered-hide-menu-test.php`, `pretes-aktif-hide-tutorial-menu-test.php` (pengumuman pendaftaran), `tutorial-rpl-sidebar-pretes-test.php`, `tutorial-rpl-structure-test.php` (periode RPL dibuka), `tutorial-rpl-student-status-test.php`, `dashboard-cbt-submitted-test.php` (Test 6 RPL).
+
+**Verifikasi:**
+- `php -l` lulus untuk file yang diubah.
+- `tests/tutorial-registration-rules-test.php` dan `menu-rules-test.php` lulus.
+- Seluruh 147 tes PHP: 35 gagal, sama persis dengan sebelum perubahan (kegagalan lama).
+- Uji halaman lokal (SQLite, router meniru `.htaccess`): mahasiswa RPL, GET dan POST pendaftaran reguler ditolak (403, kartu "bukan untuk RPL"); lulusan ditolak (403); mahasiswa reguler baru berhasil mendaftar; mahasiswa belum lulus tahun lalu berhasil mendaftar dan pendaftaran kedua ditolak.
+- `git diff --check` lulus.
+- Belum diuji dengan login nyata di situs produksi.
+
 ## 2026-12-06 09:04:17 +0700 — Beranda & CBT Tutorial Reguler hanya untuk periode sekarang dan peserta mengulang
 
 **ID:** TUTORIAL-TAHUN-AJARAN · **Parent Git:** c2fd8f9.

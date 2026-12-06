@@ -1628,6 +1628,10 @@ if (!function_exists('tutorialRegulerGetStudentMembership')) {
         require_once __DIR__ . '/tutorial-membership.php';
         try {
             require_once __DIR__ . '/pretes-helper.php';
+            // Mahasiswa RPL tidak boleh memakai pendaftaran Tutorial Reguler (salah program).
+            $stmtProgram = $pdo->prepare('SELECT jenis_program FROM users WHERE id = ?');
+            $stmtProgram->execute([$userId]);
+            if (strtoupper(trim((string)$stmtProgram->fetchColumn())) === 'RPL') return null;
             $passedPretes = (bool)isUserLulusPretes($pdo, $userId); // lulus pretes = bebas tutorial
             $eligibility = tutorialRegistrationEligibility(
                 tutorialStudentRegistrations($pdo, $userId), tutorialCurrentAcademicYear($pdo), $passedPretes);

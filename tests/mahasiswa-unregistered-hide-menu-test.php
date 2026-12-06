@@ -143,8 +143,9 @@ if (!function_exists('getDBConnection')) {
 
 // Uji Mahasiswa Belum Terdaftar Akun Aktif
 $htmlMhs10 = renderSidebarTest($pdo, $mhsUnregisteredActive);
-assert(strpos($htmlMhs10, '<div class="menu-label">Pretes</div>') === false, "[FAIL] Menu Pretes harus disembunyikan untuk mhs belum daftar (aktif)");
-assert(strpos($htmlMhs10, 'pretes-daftar.php') === false, "[FAIL] Link pretes-daftar harus disembunyikan");
+// Pendaftaran pretes dibuka untuk programnya: mahasiswa belum daftar boleh mendaftar (menu Daftar Pretes saja).
+assert(strpos($htmlMhs10, '<div class="menu-label">Pretes</div>') !== false, "[FAIL] Menu Pretes (Daftar Pretes) harus tampil untuk mhs belum daftar saat pendaftaran dibuka");
+assert(strpos($htmlMhs10, 'pretes-daftar.php') !== false, "[FAIL] Link pretes-daftar harus tampil saat pendaftaran dibuka");
 assert(strpos($htmlMhs10, 'pretes-peserta.php') === false, "[FAIL] Link pretes-peserta harus disembunyikan");
 assert(strpos($htmlMhs10, 'pretes-hasil.php') === false, "[FAIL] Link pretes-hasil harus disembunyikan");
 assert(strpos($htmlMhs10, '<div class="menu-label">Tutorial</div>') === false, "[FAIL] Menu Tutorial harus disembunyikan untuk mhs belum daftar (aktif)");
@@ -152,11 +153,11 @@ assert(strpos($htmlMhs10, 'tutorial-pendaftaran.php') === false, "[FAIL] Link tu
 assert(strpos($htmlMhs10, 'tutorial-info.php') === false, "[FAIL] Link tutorial-info harus disembunyikan");
 assert(strpos($htmlMhs10, '<div class="menu-label">Absensi</div>') === false, "[FAIL] Menu Absensi harus disembunyikan untuk mhs belum daftar (aktif)");
 assert(strpos($htmlMhs10, 'Dashboard') !== false, "[FAIL] Menu Dashboard harus tetap tampil");
-echo " [PASS] Mahasiswa tidak terdaftar (akun aktif): Menu Pretes, Menu Tutorial, dan Menu Absensi tersembunyi 100%.\n";
+echo " [PASS] Mahasiswa tidak terdaftar (akun aktif): hanya Daftar Pretes (pendaftaran dibuka); Peserta/Hasil, Tutorial, dan Absensi tersembunyi.\n";
 
 // Uji Mahasiswa Belum Terdaftar Akun Non-Aktif
 $htmlMhs11 = renderSidebarTest($pdo, $mhsUnregisteredInactive);
-assert(strpos($htmlMhs11, '<div class="menu-label">Pretes</div>') === false, "[FAIL] Menu Pretes harus disembunyikan untuk mhs belum daftar (non-aktif)");
+assert(strpos($htmlMhs11, '<div class="menu-label">Pretes</div>') !== false && strpos($htmlMhs11, 'pretes-peserta.php') === false, "[FAIL] Mhs belum daftar (non-aktif): hanya Daftar Pretes yang tampil");
 assert(strpos($htmlMhs11, '<div class="menu-label">Tutorial</div>') === false, "[FAIL] Menu Tutorial harus disembunyikan untuk mhs belum daftar (non-aktif)");
 assert(strpos($htmlMhs11, '<div class="menu-label">Absensi</div>') === false, "[FAIL] Menu Absensi harus disembunyikan untuk mhs belum daftar (non-aktif)");
 echo " [PASS] Mahasiswa tidak terdaftar (akun non-aktif): Menu Pretes, Menu Tutorial, dan Menu Absensi tersembunyi 100%.\n";
@@ -164,7 +165,7 @@ echo " [PASS] Mahasiswa tidak terdaftar (akun non-aktif): Menu Pretes, Menu Tuto
 echo "\n=== 3. Validasi Rendering Sidebar untuk Mahasiswa Terdaftar Tutorial Saja ===\n";
 
 $htmlMhs20 = renderSidebarTest($pdo, $mhsTutorialOnly);
-assert(strpos($htmlMhs20, '<div class="menu-label">Pretes</div>') === false, "[FAIL] Mahasiswa tutorial tidak boleh melihat menu pretes");
+assert(strpos($htmlMhs20, 'pretes-peserta.php') === false && strpos($htmlMhs20, 'pretes-hasil.php') === false, "[FAIL] Mahasiswa tutorial tidak boleh melihat menu peserta/hasil pretes");
 assert(strpos($htmlMhs20, '<div class="menu-label">Tutorial</div>') !== false, "[FAIL] Mahasiswa tutorial harus melihat menu tutorial");
 assert(strpos($htmlMhs20, 'tutorial-info.php') !== false, "[FAIL] Mahasiswa tutorial harus melihat tutorial-info.php");
 assert(strpos($htmlMhs20, 'absensi-tutorial.php') !== false, "[FAIL] Mahasiswa tutorial harus melihat absensi-tutorial.php");
@@ -172,7 +173,7 @@ assert(strpos($htmlMhs20, 'absensi-pretes.php') === false, "[FAIL] Mahasiswa tut
 echo " [PASS] Mahasiswa hanya terdaftar tutorial: Menu Pretes tersembunyi, Menu Tutorial & Absensi Tutorial tampil normal.\n";
 
 $htmlMhs21 = renderSidebarTest($pdo, $mhsTutorialOld);
-assert(strpos($htmlMhs21, '<div class="menu-label">Pretes</div>') === false, "[FAIL] Mahasiswa tutorial lampau tidak boleh melihat menu pretes");
+assert(strpos($htmlMhs21, 'pretes-peserta.php') === false && strpos($htmlMhs21, 'pretes-hasil.php') === false, "[FAIL] Mahasiswa tutorial lampau tidak boleh melihat menu peserta/hasil pretes");
 assert(strpos($htmlMhs21, '<div class="menu-label">Tutorial</div>') !== false, "[FAIL] Mahasiswa tutorial lampau harus melihat menu tutorial");
 echo " [PASS] Mahasiswa tutorial lampau: Menu Pretes tersembunyi, Menu Tutorial tampil normal.\n";
 

@@ -112,9 +112,11 @@ trAssert(str_contains($rulesSrc, 'strtoupper(trim((string)($user[\'jenis_program
 trAssert(!menuRuleVisible('mhs.sidebar.tutorial_info', $rplCtx(['tutorial_terdaftar' => true, 'pretes_terdaftar' => true])), 'Sidebar mengecualikan menu Tutorial Reguler untuk mahasiswa RPL', $errors);
 trAssert(str_contains($rulesSrc, 'tutorialRplIsUserLulus($pdo, $userId)'), 'Sidebar memeriksa status kelulusan Tutorial RPL', $errors);
 trAssert(str_contains($rulesSrc, 'tutorialRplIsUserRegistered($pdo, $userId)'), 'Sidebar memeriksa status pendaftaran Tutorial RPL', $errors);
-trAssert(menuRuleVisible('mhs.sidebar.rpl_daftar', $rplCtx([]))
-    && !menuRuleVisible('mhs.sidebar.rpl_daftar', $rplCtx(['rpl_terdaftar' => true]))
-    && !menuRuleVisible('mhs.sidebar.rpl_daftar', $rplCtx(['rpl_lulus' => true]))
+trAssert(menuRuleVisible('mhs.sidebar.rpl_daftar', $rplCtx(['pendaftaran_rpl_dibuka' => true]))
+    && !menuRuleVisible('mhs.sidebar.rpl_daftar', $rplCtx([]))
+    && !menuRuleVisible('mhs.sidebar.rpl_daftar', $rplCtx(['pendaftaran_rpl_dibuka' => true, 'rpl_terdaftar' => true]))
+    && !menuRuleVisible('mhs.sidebar.rpl_daftar', $rplCtx(['pendaftaran_rpl_dibuka' => true, 'rpl_lulus' => true]))
+    && !menuRuleVisible('mhs.sidebar.rpl_daftar', $rplCtx(['pendaftaran_rpl_dibuka' => true, 'lulus_pretes' => true]))
     && str_contains($sidebarSrc, "'mhs.sidebar.rpl_daftar' => [") && str_contains($sidebarSrc, 'tutorial-rpl-daftar.php'), 'Sidebar menyembunyikan link Daftar Tutorial RPL jika sudah daftar atau sudah lulus', $errors);
 
 echo "\n=== TEST 5: Pretes Tidak Lulus Mengarah ke Pendaftaran Pretes Tanpa Remedial ===\n";

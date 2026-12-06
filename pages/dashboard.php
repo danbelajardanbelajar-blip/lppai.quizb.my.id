@@ -177,8 +177,10 @@ if (!$hidePretesAnnouncements && !$isPretesLulus && !$isCbtSubmitted) {
 $tutorialAcademicNow = tutorialCurrentAcademicYear($pdo);
 $tutorialEligibility = tutorialRegistrationEligibility(
     tutorialStudentRegistrations($pdo, (int)$user['id']), $tutorialAcademicNow, (bool)$isPretesLulus);
-$tutorialRegs = $tutorialEligibility['eligible'];
-$isRepeatingTutorial = $tutorialEligibility['repeat'] !== null;
+// Mahasiswa RPL tidak memakai pendaftaran Tutorial Reguler (salah program): kartu & CBT Reguler tidak tampil.
+$isRplAccount = strtoupper(trim((string)($user['jenis_program'] ?? ''))) === 'RPL';
+$tutorialRegs = $isRplAccount ? [] : $tutorialEligibility['eligible'];
+$isRepeatingTutorial = !$isRplAccount && $tutorialEligibility['repeat'] !== null;
 
 require_once __DIR__ . '/../includes/announcement-helper.php';
 ensureAnnouncementTargetColumns($pdo);

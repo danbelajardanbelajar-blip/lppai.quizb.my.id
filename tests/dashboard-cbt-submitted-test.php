@@ -439,6 +439,13 @@ $current = $renderDashboard($tutorialStudent(603, '2026 - 2027', 'terdaftar', nu
 $check(str_contains($current, 'Kelas Tutorial Saya') && !str_contains($current, 'tutorial-repeat-notice') && str_contains($current, 'dashboard-tutorial-reguler-cbt'),
     'Test 6: Peserta 2026-2027 (tulisan berspasi) tampil tanpa keterangan mengulang');
 
+$rplWithRegulerRow = $tutorialStudent(604, '2026-2027', 'terdaftar', null);
+$rplWithRegulerRow['jenis_program'] = 'RPL';
+$pdoFixture->exec("UPDATE users SET jenis_program = 'RPL' WHERE id = 604");
+$rplHtml = $renderDashboard($rplWithRegulerRow);
+$check(!str_contains($rplHtml, 'Kelas Tutorial Saya') && !str_contains($rplHtml, 'dashboard-tutorial-reguler-cbt'),
+    'Test 6: Mahasiswa RPL tidak melihat kartu Tutorial Reguler walau ada pendaftaran reguler (salah program)');
+
 // Bersihkan direktori sementara
 try {
     $it = new RecursiveDirectoryIterator($temporary, RecursiveIteratorIterator::CHILD_FIRST);

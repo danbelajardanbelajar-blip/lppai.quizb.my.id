@@ -91,6 +91,11 @@ $check = function(bool $condition, string $label) use (&$failures) {
 
 echo "=== TEST 1: Skema & Helper Tutorial RPL ===\n";
 ensureTutorialRplTables($pdoFixture);
+require_once __DIR__ . '/../includes/tutorial-rpl-periods.php';
+ensureTutorialRplPeriodTable($pdoFixture);
+// Periode pendaftaran Tutorial RPL yang sedang dibuka (menu Daftar Tutorial RPL hanya tampil saat dibuka).
+$pdoFixture->exec("INSERT INTO tutorial_rpl_registration_periods (id, nama, gelombang, opens_at, closes_at, quota, active_slot, created_by, updated_by, created_at, updated_at)
+    VALUES (1, 'RPL', 'Gelombang 1', '2000-01-01 00:00:00', '2999-01-01 00:00:00', 50, 1, 1, 1, '2026-11-01 00:00:00', '2026-11-01 00:00:00')");
 
 // Pastikan tabel terbentuk
 $tables = $pdoFixture->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN);

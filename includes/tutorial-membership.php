@@ -128,6 +128,58 @@ function tutorialStudentRegistrations(PDO $pdo, int $userId): array {
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
+/** Gelombang ("gel 1", "gel1", "Gel1") disamakan menjadi "gel1". */
+function tutorialWaveKey($value): string {
+    return strtolower(str_replace(' ', '', trim((string)$value)));
+}
+
+/** Apakah salah satu pendaftaran periode sekarang ($eligibility['current']) memakai gelombang ini. */
+function tutorialRegisteredInWave(array $currentRegistrations, string $wave): bool {
+    $wave = tutorialWaveKey($wave);
+    foreach ($currentRegistrations as $registration) {
+        $registrationWave = tutorialWaveKey(($registration['gelombang'] ?? '') ?: ($registration['kelas_gelombang'] ?? ''));
+        if ($registrationWave === '') $registrationWave = tutorialWaveKey($registration['tipe_nilai'] ?? '');
+        if ($registrationWave === $wave) return true;
+    }
+    return false;
+}
+
+/** Pernah dinyatakan lulus Tutorial Reguler (status lulus / bernomor sertifikat) pada pendaftaran tutorial mana pun. */
+function tutorialStudentPassedTutorial(array $registrations): bool {
+    foreach ($registrations as $registration) {
+        if (!tutorialRegistrationIsPretes($registration) && tutorialRegistrationPassed($registration)) return true;
+    }
+    return false;
+}
+
+/**
+ * Penjaga halaman Pendaftaran Tutorial Reguler. null = boleh melanjutkan; selain itu penjelasan untuk
+ * mahasiswa: akun bukan mahasiswa, program RPL (harus mendaftar lewat Tutorial RPL), atau sudah lulus tutorial.
+ * Kelulusan pretes ditangani halaman sendiri.
+ * @return array{reason:string, icon:string, title:string, message:string, link:string, label:string}|null
+ */
+function tutorialRegulerRegistrationBlock(PDO $pdo, ?array $user): ?array {
+    if (!$user || ($user['role'] ?? '') !== 'mahasiswa') {
+        return ['reason' => 'not_student', 'icon' => '🔒', 'title' => 'Hanya untuk Mahasiswa',
+            'message' => 'Pendaftaran tutorial hanya tersedia untuk akun mahasiswa.', 'link' => '/dashboard.php', 'label' => 'Kembali ke Dashboard'];
+    }
+    if (strtoupper(trim((string)($user['jenis_program'] ?? ''))) === 'RPL') {
+        return ['reason' => 'wrong_program', 'icon' => '↪️', 'title' => 'Pendaftaran Ini Bukan untuk Program RPL',
+            'message' => 'Anda terdaftar sebagai mahasiswa program RPL. Pendaftaran Tutorial Reguler tidak berlaku untuk Anda; gunakan halaman Daftar Tutorial RPL.',
+            'link' => '/tutorial-rpl-daftar.php', 'label' => 'Buka Daftar Tutorial RPL'];
+    }
+    try {
+        if (tutorialStudentPassedTutorial(tutorialStudentRegistrations($pdo, (int)($user['id'] ?? 0)))) {
+            return ['reason' => 'passed_tutorial', 'icon' => '🎓', 'title' => 'Anda Sudah Lulus Tutorial',
+                'message' => 'Anda telah dinyatakan lulus Tutorial LPPAI sehingga tidak perlu mendaftar lagi.',
+                'link' => '/tutorial-info.php', 'label' => 'Lihat Info Tutorial'];
+        }
+    } catch (Throwable $error) {
+        error_log('tutorialRegulerRegistrationBlock: ' . $error->getMessage());
+    }
+    return null;
+}
+
 function studentHasActiveTutorialRegistration(PDO $pdo, ?array $user): bool {
     if (!$user || ($user['role'] ?? '') !== 'mahasiswa' || (int)($user['id'] ?? 0) < 1) return false;
     try {
@@ -209,7 +261,9 @@ if (!function_exists('studentHasTutorialRegistration')) {
 
 if (!function_exists('tutorialRegistrationPeriodOpen')) {
     /**
-     * Mengembalikan true jika ada gelombang pendaftaran tutorial aktif yang belum di-plotting.
+     * Mengembalikan true jika pendaftaran Tutorial Reguler benar-benar dibuka: ada gelombang aktif
+     * yang belum di-plotting DAN pengumuman pendaftaran gelombang itu aktif (halaman pendaftaran
+     * menolak pendaftaran tanpa pengumuman aktif).
      */
     function tutorialRegistrationPeriodOpen(PDO $pdo): bool {
         try {
@@ -218,7 +272,12 @@ if (!function_exists('tutorialRegistrationPeriodOpen')) {
                 return false;
             }
             require_once __DIR__ . '/tutorial-registration.php';
-            return !tutorialRegistrationHasPlotting($pdo, $activeGel);
+            if (tutorialRegistrationHasPlotting($pdo, $activeGel)) {
+                return false;
+            }
+            $stmt = $pdo->prepare("SELECT 1 FROM announcements WHERE tipe = ? AND is_active = 1 LIMIT 1");
+            $stmt->execute(['pendaftaran_' . trim((string)($activeGel['gelombang'] ?? ''))]);
+            return (bool)$stmt->fetchColumn();
         } catch (Throwable $e) {
             return false;
         }

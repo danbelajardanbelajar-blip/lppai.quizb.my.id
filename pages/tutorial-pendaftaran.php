@@ -16,6 +16,12 @@ $user = getCurrentUser();
 $pdo = getDBConnection();
 require_once __DIR__ . '/../includes/tutorial-registration.php';
 require_once __DIR__ . '/../includes/tutorial-membership.php';
+// Penjaga salah program / bukan mahasiswa / sudah lulus tutorial (berlaku juga untuk POST).
+$block = tutorialRegulerRegistrationBlock($pdo, $user);
+if ($block) {
+    require __DIR__ . '/../includes/tutorial-registration-blocked.php';
+    exit;
+}
 $active_gel = $pdo->query("SELECT * FROM master_gelombang WHERE status = 'aktif' ORDER BY created_at DESC, id DESC LIMIT 1")->fetch();
 if ($active_gel && tutorialRegistrationHasPlotting($pdo, $active_gel)) {
     require __DIR__ . '/../includes/tutorial-registration-closed.php';
@@ -172,14 +178,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['gelombang'])) {
                         $message = "Maaf, kuota untuk hari $hari_pilihan sudah penuh.";
                         $msgType = 'danger';
                     } else {
-                        // Cek apakah sudah daftar di gelombang ini (cek dari kolom gelombang atau fallback ke class)
-                        $stmtReg = $pdo->prepare("
-                            SELECT tr.id FROM tutorial_registrations tr
-                            LEFT JOIN tutorial_classes tc ON tr.tutorial_class_id = tc.id
-                            WHERE tr.user_id = ? AND (tr.gelombang = ? OR tc.gelombang = ?)
-                        ");
-                        $stmtReg->execute([$user['id'], $gelombang, $gelombang]);
-                        if ($stmtReg->fetch()) {
+                        // Sudah daftar di gelombang ini pada periode (tahun ajaran) sekarang? Pendaftaran tahun
+                        // ajaran lalu tidak menghalangi (mahasiswa yang belum lulus boleh mendaftar lagi).
+                        $registeredNow = tutorialRegistrationEligibility(
+                            tutorialStudentRegistrations($pdo, (int)$user['id']), tutorialCurrentAcademicYear($pdo))['current'];
+                        if (tutorialRegisteredInWave($registeredNow, $gelombang)) {
                             $message = 'Anda sudah terdaftar di gelombang ini.';
                             $msgType = 'warning';
                         } else {
@@ -249,6 +252,10 @@ include __DIR__ . '/../includes/header.php';
 
 <?php
 $adaBuka = false;
+// Hanya pendaftaran tahun ajaran sekarang yang dianggap "sudah daftar"; pendaftaran tahun lalu
+// (mahasiswa yang belum lulus) tidak menutup formulir pendaftaran periode ini.
+$currentRegistrationIds = array_map('intval', array_column(tutorialRegistrationEligibility(
+    tutorialStudentRegistrations($pdo, (int)$user['id']), tutorialCurrentAcademicYear($pdo))['current'], 'id'));
 foreach ($gelombangs as $gelKey => $g):
     // Cek pengumuman aktif
     $stmtAnn = $pdo->prepare("SELECT * FROM announcements WHERE tipe = ? AND is_active = 1 ORDER BY created_at DESC LIMIT 1");
@@ -267,10 +274,13 @@ foreach ($gelombangs as $gelKey => $g):
         FROM tutorial_registrations tr
         LEFT JOIN tutorial_classes tc ON tr.tutorial_class_id = tc.id
         WHERE tr.user_id = ? AND (tr.gelombang = ? OR tc.gelombang = ?)
-        ORDER BY tr.created_at DESC LIMIT 1
+        ORDER BY tr.created_at DESC
     ");
     $stmtReg->execute([$user['id'], $gelKey, $gelKey]);
-    $sudahDaftar = $stmtReg->fetch();
+    $sudahDaftar = false;
+    foreach ($stmtReg->fetchAll() as $candidate) {
+        if (in_array((int)$candidate['id'], $currentRegistrationIds, true)) { $sudahDaftar = $candidate; break; }
+    }
 
     if (($announcement || $sudahDaftar) && (!$isLulusPretes || $sudahDaftar)): // Tampilkan hanya jika ada pengumuman buka ATAU sudah pernah daftar
 ?>

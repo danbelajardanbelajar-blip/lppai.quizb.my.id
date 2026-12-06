@@ -28,7 +28,11 @@ function menuRuleConditions(): array {
         'sertifikat_pretes_tersedia'  => ['role' => 'mahasiswa', 'label' => 'Pengambilan sertifikat pretes tersedia'],
         'tutorial_terdaftar'          => ['role' => 'mahasiswa', 'label' => 'Terdaftar tutorial'],
         'tutorial_aktif'              => ['role' => 'mahasiswa', 'label' => 'Terjadwal tutorial (periode tutorial aktif)'],
-        'pendaftaran_tutorial_dibuka' => ['role' => 'mahasiswa', 'label' => 'Pendaftaran tutorial dibuka'],
+        'pendaftaran_tutorial_dibuka' => ['role' => 'mahasiswa', 'label' => 'Pendaftaran Tutorial Reguler dibuka (gelombang aktif belum diplot & ada pengumuman)'],
+        'pendaftaran_rpl_dibuka'      => ['role' => 'mahasiswa', 'label' => 'Pendaftaran Tutorial RPL dibuka (periode aktif, dalam jadwal)'],
+        'pretes_terdaftar_periode_aktif' => ['role' => 'mahasiswa', 'label' => 'Sudah terdaftar pada periode pretes yang sedang dibuka'],
+        'lulus_tutorial'              => ['role' => 'mahasiswa', 'label' => 'Pernah lulus Tutorial Reguler (status lulus / bersertifikat)'],
+        'tutorial_peserta_periode_ini' => ['role' => 'mahasiswa', 'label' => 'Sudah terdaftar Tutorial Reguler pada tahun ajaran sekarang'],
         'sertifikat_tutorial_tersedia'=> ['role' => 'mahasiswa', 'label' => 'Scan pengambilan sertifikat tutorial tersedia'],
         'program_rpl'                 => ['role' => 'mahasiswa', 'label' => 'Mahasiswa program RPL'],
         'rpl_terdaftar'               => ['role' => 'mahasiswa', 'label' => 'Terdaftar Tutorial RPL'],
@@ -140,17 +144,22 @@ function menuRuleItems(): array {
     $items = [
         // ── Mahasiswa: sidebar ────────────────────────────────────────────────
         'mhs.sidebar.dashboard'           => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Dashboard', 'label' => 'Dashboard', 'rule' => $always],
+        // Pendaftaran terbuka bebas selama periode dibuka untuk programnya (Semua/RPL/Reguler); tidak
+        // menunggu sudah pernah mendaftar. Sembunyi bila sudah lulus pretes atau sudah terdaftar di periode itu.
         'mhs.sidebar.pretes_daftar'       => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Pretes', 'label' => 'Daftar Pretes',
-            'rule' => ['all' => ['menu_pretes_tampil', 'daftar_pretes_dibuka'], 'none' => ['lulus_pretes']]],
+            'rule' => ['all' => ['daftar_pretes_dibuka'], 'none' => ['lulus_pretes', 'pretes_terdaftar_periode_aktif']]],
         'mhs.sidebar.pretes_peserta'      => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Pretes', 'label' => 'Peserta & Jadwal Pretes', 'rule' => 'menu_pretes_tampil'],
         'mhs.sidebar.pretes_hasil'        => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Pretes', 'label' => 'Hasil Pretes', 'rule' => 'menu_pretes_tampil'],
         'mhs.sidebar.pretes_sertifikat'   => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Pretes', 'label' => 'Scan Pengambilan Sertifikat (Pretes)',
             'rule' => ['all' => ['lulus_pretes', 'menu_pretes_tampil', ['none' => ['menu_tutorial_tampil']], 'sertifikat_pretes_tersedia']]],
         'mhs.sidebar.rpl_info'            => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial RPL', 'label' => 'Info & Kelas RPL', 'rule' => 'program_rpl'],
+        // Hanya mahasiswa RPL, saat periode RPL dibuka; bebas dari tutorial bila sudah lulus pretes (kriteria RPL: CBT).
         'mhs.sidebar.rpl_daftar'          => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial RPL', 'label' => 'Daftar Tutorial RPL',
-            'rule' => ['all' => ['program_rpl'], 'none' => ['rpl_lulus', 'rpl_terdaftar']]],
+            'rule' => ['all' => ['program_rpl', 'pendaftaran_rpl_dibuka'], 'none' => ['rpl_lulus', 'rpl_terdaftar', 'lulus_pretes']]],
+        // Tutorial Reguler: bebas saat dibuka, tanpa menunggu pernah mendaftar pretes. Tidak untuk RPL (salah program),
+        // yang sudah lulus pretes (kriteria Reguler: CBT & praktik) atau tutorial, atau sudah terdaftar tahun ajaran ini.
         'mhs.sidebar.tutorial_pendaftaran'=> ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Pendaftaran Tutorial',
-            'rule' => ['all' => ['menu_tutorial_tampil', ['none' => ['tutorial_aktif']], 'pendaftaran_tutorial_dibuka']]],
+            'rule' => ['all' => ['pendaftaran_tutorial_dibuka'], 'none' => ['program_rpl', 'lulus_pretes', 'lulus_tutorial', 'tutorial_aktif', 'tutorial_peserta_periode_ini', 'sedang_pretes']]],
         'mhs.sidebar.tutorial_info'       => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Info Tutorial', 'rule' => 'menu_tutorial_tampil'],
         'mhs.sidebar.tutorial_rincian_nilai' => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Rincian Nilai', 'rule' => 'menu_tutorial_tampil'],
         'mhs.sidebar.tutorial_kelulusan'  => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Kelulusan Tutorial', 'rule' => 'menu_tutorial_tampil'],
@@ -568,6 +577,27 @@ function menuRuleContext(?PDO $db, ?array $user, ?string $roleOverride = null): 
         'tutorial_terdaftar' => $call('studentHasTutorialRegistration', [$user]),
         'tutorial_aktif' => $call('studentHasActiveTutorialRegistration', [$user]),
         'pendaftaran_tutorial_dibuka' => $call('tutorialRegistrationPeriodOpen', []),
+        'pendaftaran_rpl_dibuka' => $withDb(static function (PDO $pdo) use ($isRpl, $rplHelper) {
+            if (!$isRpl) return false;
+            $rplHelper();
+            if (!function_exists('tutorialRplActivePeriod')) require_once __DIR__ . '/tutorial-rpl-periods.php';
+            $period = tutorialRplActivePeriod($pdo);
+            return $period !== null && tutorialRplRegistrationWindow(null, tutorialRplPeriodPolicy($period)) === 'open';
+        }),
+        'pretes_terdaftar_periode_aktif' => $withDb(static function (PDO $pdo) use ($user, $userId) {
+            $period = getActivePretesPeriod($pdo, pretesProgramKey($user['jenis_program'] ?? ''));
+            if (!$period || trim((string)($period['periode'] ?? '')) === '') return false;
+            $stmt = $pdo->prepare('SELECT 1 FROM pretes_registrations WHERE user_id = ? AND periode = ? LIMIT 1');
+            $stmt->execute([$userId, $period['periode']]);
+            return (bool)$stmt->fetchColumn();
+        }),
+        'lulus_tutorial' => $withDb(static function (PDO $pdo) use ($userId) {
+            return tutorialStudentPassedTutorial(tutorialStudentRegistrations($pdo, $userId));
+        }),
+        'tutorial_peserta_periode_ini' => $withDb(static function (PDO $pdo) use ($isRpl, $userId) {
+            if ($isRpl) return false;
+            return (bool)tutorialRegistrationEligibility(tutorialStudentRegistrations($pdo, $userId), tutorialCurrentAcademicYear($pdo))['current'];
+        }),
         'sertifikat_tutorial_tersedia' => $call('studentCanAccessCertificateScan', [$user]),
         'program_rpl' => $isRpl,
         'rpl_terdaftar' => $withDb(static function (PDO $pdo) use ($isRpl, $userId, $rplHelper) {

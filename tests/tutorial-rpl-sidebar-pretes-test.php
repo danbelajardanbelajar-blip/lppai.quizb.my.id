@@ -11,6 +11,8 @@ $pdo->exec("INSERT INTO tutorial_rpl_classes(id,nama_kelompok,is_active) VALUES(
     INSERT INTO tutorial_rpl_members(class_id,user_id,status_lulus) VALUES
     (1,11,'proses'),(1,12,'tidak_lulus'),(2,13,'lulus'),(2,14,'proses');");
 $pdo->exec("INSERT INTO tutorial_rpl_registrations(period_id,user_id,registered_by,channel,hari_pilihan,registered_at,evidence_json) VALUES(1,10,10,'mandiri','Senin',CURRENT_TIMESTAMP,'{}')");
+// Periode pendaftaran Tutorial RPL yang sedang dibuka (menu Daftar Tutorial RPL hanya tampil saat dibuka).
+$pdo->exec("INSERT INTO tutorial_rpl_registration_periods(id,nama,gelombang,opens_at,closes_at,quota,active_slot,created_by,updated_by,created_at,updated_at) VALUES(1,'RPL','Gelombang 1','2000-01-01 00:00:00','2999-01-01 00:00:00',50,1,1,1,'2026-11-01 00:00:00','2026-11-01 00:00:00')");
 $dir = sys_get_temp_dir() . '/rpl-sidebar-' . bin2hex(random_bytes(6));
 mkdir($dir . '/includes', 0777, true);
 mkdir($dir . '/assets/js', 0777, true);
@@ -47,7 +49,8 @@ try {
     $before=$pdo->query('SELECT * FROM tutorial_rpl_members ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
     foreach ([10=>'daftar menunggu kelas',11=>'proses',12=>'tidak lulus',13=>'lulus di kelas arsip',14=>'riwayat kelas arsip'] as $id=>$state) {
         $html=$render($id,'RPL');
-        foreach (['pretes-daftar.php','pretes-peserta.php','pretes-hasil.php','absensi-pretes.php'] as $url) {
+        // Daftar Pretes kini bebas selama pendaftaran pretes dibuka; menu peserta/hasil/absensi tetap tersembunyi.
+        foreach (['pretes-peserta.php','pretes-hasil.php','absensi-pretes.php'] as $url) {
             sidebarCheck(!str_contains($html,'href="/'.$url.'"'),'Menu pretes masih tampil untuk '.$state.': '.$url);
         }
         sidebarCheck(str_contains($html,'href="/tutorial-rpl.php"'),'Info & Kelas RPL hilang: '.$state);
