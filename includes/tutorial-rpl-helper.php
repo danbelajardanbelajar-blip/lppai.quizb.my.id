@@ -1619,25 +1619,34 @@ if (!function_exists('tutorialRplCbtGetSession')) {
  */
 if (!function_exists('tutorialRegulerGetStudentMembership')) {
     /**
-     * Mengambil data keanggotaan / registrasi Tutorial Reguler milik mahasiswa.
+     * Keanggotaan Tutorial Reguler yang berlaku untuk periode sekarang: pendaftaran tahun ajaran aktif,
+     * atau pendaftaran tahun ajaran sebelumnya yang belum lulus (mengulang). Selain itu null, sehingga
+     * halaman & API CBT menolak. Lihat tutorialRegistrationEligibility() di tutorial-membership.php.
      */
     function tutorialRegulerGetStudentMembership(PDO $pdo, int $userId): ?array {
         if ($userId <= 0) return null;
+        require_once __DIR__ . '/tutorial-membership.php';
         try {
-            $stmt = $pdo->prepare("
-                SELECT tr.*, COALESCE(tr.tutorial_class_id, 0) AS class_id,
-                       tc.nama_kelas AS nama_kelompok, tc.dosen_pengampu AS dosen_nama,
-                       tc.hari, tc.jam, tc.ruangan
-                FROM tutorial_registrations tr
-                LEFT JOIN tutorial_classes tc ON tc.id = tr.tutorial_class_id
-                WHERE tr.user_id = ?
-                ORDER BY (tr.tutorial_class_id IS NOT NULL AND tr.tutorial_class_id > 0) DESC, tr.id DESC
-                LIMIT 1
-            ");
-            $stmt->execute([$userId]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            return $row ?: null;
+            require_once __DIR__ . '/pretes-helper.php';
+            $passedPretes = (bool)isUserLulusPretes($pdo, $userId); // lulus pretes = bebas tutorial
+            $eligibility = tutorialRegistrationEligibility(
+                tutorialStudentRegistrations($pdo, $userId), tutorialCurrentAcademicYear($pdo), $passedPretes);
+            $rows = array_values(array_filter($eligibility['eligible'],
+                static fn($r) => strtolower(trim((string)($r['status'] ?? ''))) !== 'mengundurkan_diri'));
+            if (!$rows) return null;
+            // Utamakan pendaftaran yang sudah punya kelas; selebihnya yang terbaru.
+            $withClass = array_values(array_filter($rows, static fn($r) => (int)($r['tutorial_class_id'] ?? 0) > 0));
+            $row = $withClass[0] ?? $rows[0];
+            return $row + [
+                'class_id' => (int)($row['tutorial_class_id'] ?? 0),
+                'nama_kelompok' => $row['nama_kelas'] ?? null,
+                'dosen_nama' => $row['kelas_dosen_pengampu'] ?? null,
+                'hari' => $row['kelas_hari'] ?? null,
+                'jam' => $row['kelas_jam'] ?? null,
+                'ruangan' => $row['kelas_ruangan'] ?? null,
+            ];
         } catch (Throwable $e) {
+            error_log('tutorialRegulerGetStudentMembership: ' . $e->getMessage());
             return null;
         }
     }

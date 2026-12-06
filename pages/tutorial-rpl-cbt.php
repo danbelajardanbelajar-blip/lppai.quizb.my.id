@@ -50,6 +50,7 @@ $pdo = getDBConnection();
 
 require_once __DIR__ . '/../includes/pretes-helper.php';
 require_once __DIR__ . '/../includes/tutorial-rpl-cbt-engine.php';
+require_once __DIR__ . '/../includes/tutorial-membership.php';
 ensurePretesProctoringTables($pdo);
 ensureTutorialRplCbtProctoringTables($pdo);
 
@@ -336,6 +337,9 @@ include __DIR__ . '/../includes/header.php';
         <h3 style="margin:0 0 8px; font-weight:800; color:#0f172a;">Anda Belum Terdaftar pada <?= $isRegulerCbt ? 'Kelas Tutorial Reguler' : 'Kelompok Tutorial RPL' ?> yang Aktif</h3>
         <p style="color:#64748b; font-size:14px; max-width:520px; margin:0 auto 20px; line-height:1.5;">
             Ujian Tulis <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> (CBT) hanya dapat diakses oleh mahasiswa yang sudah terdaftar pada <?= $isRegulerCbt ? 'Tutorial Reguler' : 'kelompok Tutorial RPL Online' ?>.
+            <?php if ($isRegulerCbt): $cbtYear = tutorialCurrentAcademicYear($pdo)['year']; ?>
+            Peserta yang dilayani: pendaftar tutorial tahun ajaran <?= $cbtYear ?>/<?= $cbtYear + 1 ?>, atau mahasiswa tahun ajaran <?= $cbtYear - 1 ?>/<?= $cbtYear ?> yang belum lulus.
+            <?php endif; ?>
         </p>
         <a href="<?= BASE_URL . $cbtBackUrl ?>" class="btn btn-primary" style="padding:10px 24px; font-weight:700; border-radius:10px;">
             👉 <?= htmlspecialchars($cbtBackLabel, ENT_QUOTES, 'UTF-8') ?>

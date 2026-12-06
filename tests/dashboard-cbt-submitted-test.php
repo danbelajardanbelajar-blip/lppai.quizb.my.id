@@ -154,6 +154,7 @@ CREATE TABLE pretes_schedules (
 CREATE TABLE master_gelombang (
     id INTEGER PRIMARY KEY,
     nama_gelombang TEXT,
+    tahun_ajaran TEXT,
     status TEXT DEFAULT 'nonaktif',
     is_active INTEGER DEFAULT 1
 );
@@ -193,6 +194,7 @@ CREATE TABLE tutorial_registrations (
     jam TEXT,
     ruangan TEXT,
     nilai_akhir REAL,
+    nomor_sertifikat TEXT,
     status TEXT,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
@@ -201,6 +203,7 @@ CREATE TABLE tutorial_classes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nama_kelas TEXT,
     gelombang TEXT,
+    semester TEXT,
     hari TEXT,
     jam TEXT,
     ruangan TEXT,
@@ -413,6 +416,28 @@ $check(!str_contains($nonFriday, $scanLink), 'Test 5: Tanggal terjadwal di luar 
 $pdoFixture->exec("DELETE FROM alkhidmah_jadwal_peserta WHERE user_id = 104");
 $withoutAssignment = $renderDashboard($regulerUser, '2027-01-01');
 $check(str_contains($withoutAssignment, 'Isi Absensi Sekarang'), 'Test 5: Pengingat umum Jumat awal bulan berlaku untuk mahasiswa tanpa jadwal');
+
+echo "
+=== TEST 6: Kartu tutorial hanya untuk periode sekarang & peserta mengulang ===
+";
+$pdoFixture->exec("INSERT INTO master_gelombang (id, nama_gelombang, tahun_ajaran, status) VALUES (900, 'Gel 1', '2026-2027', 'aktif')");
+$tutorialStudent = static function (int $id, string $year, string $status, ?string $certificate) use ($pdoFixture): array {
+    $user = ['id' => $id, 'nama_lengkap' => 'Mahasiswa ' . $id, 'nim' => '2025' . $id, 'username' => '2025' . $id, 'role' => 'mahasiswa',
+        'jenis_program' => 'Reguler', 'program_studi' => 'PAI', 'fakultas' => 'Tarbiyah'];
+    $pdoFixture->prepare("INSERT INTO users VALUES (?, ?, ?, ?, ?, ?, ?, ?)")->execute(array_values($user));
+    $pdoFixture->prepare("INSERT INTO tutorial_registrations (user_id, tahun_ajaran, tipe_nilai, gelombang, hari_pilihan, nomor_sertifikat, status) VALUES (?, ?, 'gel 1', 'gel1', 'Senin', ?, ?)")
+        ->execute([$id, $year, $certificate, $status]);
+    return $user;
+};
+$alumni = $renderDashboard($tutorialStudent(601, '2025-2026', 'lulus', '15/LPPAI'));
+$check(!str_contains($alumni, 'Kelas Tutorial Saya') && !str_contains($alumni, 'dashboard-tutorial-reguler-cbt') && !str_contains($alumni, 'Pilihan Hari Tutorial'),
+    'Test 6: Lulusan 2025-2026 tidak dianggap peserta periode 2026-2027');
+$repeater = $renderDashboard($tutorialStudent(602, '2025-2026', 'terdaftar', null));
+$check(str_contains($repeater, 'Kelas Tutorial Saya') && str_contains($repeater, 'tutorial-repeat-notice') && str_contains($repeater, 'peserta mengulang') && str_contains($repeater, 'dashboard-tutorial-reguler-cbt'),
+    'Test 6: Belum lulus 2025-2026 tampil sebagai peserta mengulang');
+$current = $renderDashboard($tutorialStudent(603, '2026 - 2027', 'terdaftar', null));
+$check(str_contains($current, 'Kelas Tutorial Saya') && !str_contains($current, 'tutorial-repeat-notice') && str_contains($current, 'dashboard-tutorial-reguler-cbt'),
+    'Test 6: Peserta 2026-2027 (tulisan berspasi) tampil tanpa keterangan mengulang');
 
 // Bersihkan direktori sementara
 try {

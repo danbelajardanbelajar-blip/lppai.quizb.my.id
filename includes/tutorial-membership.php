@@ -37,6 +37,97 @@ function tutorialRegistrationsActiveFor(array $registrations, array $periods): b
     return false;
 }
 
+// ── Kelayakan per tahun ajaran (beranda & CBT Tutorial Reguler) ──────────────
+// Peserta periode sekarang = pendaftaran pada tahun ajaran aktif (master_gelombang), semua gelombang.
+// Peserta mengulang = belum punya pendaftaran tahun aktif, pendaftaran tahun ajaran sebelumnya belum
+// lulus, dan belum pernah lulus. Tulisan tahun ("2026-2027", "2026 - 2027", "2026/2027") disamakan.
+
+/** Tahun awal tahun ajaran dari teks, mis. "2025 - 2026" → 2025; null bila tidak terbaca. */
+function tutorialAcademicYear($value): ?int {
+    return preg_match('~(20\d{2})\s*[-/]\s*20\d{2}~', (string)$value, $m) ? (int)$m[1] : null;
+}
+
+/**
+ * Tahun ajaran yang berlaku: dari gelombang berstatus aktif; bila tidak ada yang aktif, tahun ajaran
+ * terbaru di master_gelombang; bila tabel kosong, dari tanggal (tahun ajaran mulai Agustus).
+ * @return array{year:int, opened_at:?string}
+ */
+function tutorialCurrentAcademicYear(PDO $pdo, ?int $now = null): array {
+    try {
+        $periods = $pdo->query('SELECT * FROM master_gelombang ORDER BY id DESC')->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $error) {
+        $periods = [];
+    }
+    $active = array_values(array_filter($periods, static fn($p) => ($p['status'] ?? '') === 'aktif'));
+    $best = null;
+    foreach ($active ?: $periods as $period) {
+        $year = tutorialAcademicYear($period['tahun_ajaran'] ?? '');
+        if ($year === null) continue;
+        if ($best === null || $year > $best['year']) $best = ['year' => $year, 'opened_at' => $active ? ($period['created_at'] ?? null) : null];
+    }
+    if ($best) return $best;
+    $now ??= time();
+    return ['year' => (int)date('Y', $now) - ((int)date('n', $now) >= 8 ? 0 : 1), 'opened_at' => null];
+}
+
+/** Pendaftaran (apa pun jenisnya) yang menandakan sudah lulus: status lulus atau bernomor sertifikat. */
+function tutorialRegistrationPassed(array $registration): bool {
+    return strtolower(trim((string)($registration['status'] ?? ''))) === 'lulus'
+        || trim((string)($registration['nomor_sertifikat'] ?? '')) !== '';
+}
+
+/** Tahun ajaran satu pendaftaran; data lama tanpa tahun dinilai dari semester kelas / tanggal daftar. */
+function tutorialRegistrationYear(array $registration, array $current): ?int {
+    $year = tutorialAcademicYear($registration['tahun_ajaran'] ?? '') ?? tutorialAcademicYear($registration['class_semester'] ?? '');
+    if ($year !== null) return $year;
+    $created = strtotime((string)($registration['created_at'] ?? ''));
+    $opened = strtotime((string)($current['opened_at'] ?? ''));
+    return ($created && $opened && $created >= $opened) ? $current['year'] : null;
+}
+
+/**
+ * Pilah pendaftaran satu mahasiswa.
+ * @param array $registrations semua pendaftaran milik satu mahasiswa, terbaru dulu (id DESC)
+ * @param array $current hasil tutorialCurrentAcademicYear()
+ * @return array{eligible:array, recent:array, current:array, repeat:?array, passed:bool}
+ *   eligible = yang berlaku untuk periode sekarang (ditandai 'kelayakan' berjalan|mengulang);
+ *   recent   = pendaftaran tahun ajaran sekarang & sebelumnya (untuk saringan pengumuman).
+ */
+function tutorialRegistrationEligibility(array $registrations, array $current, bool $passedPretes = false): array {
+    $passed = $passedPretes;
+    $now = $recent = $previous = [];
+    foreach ($registrations as $registration) {
+        if (tutorialRegistrationPassed($registration)) $passed = true;
+        if (tutorialRegistrationIsPretes($registration)) continue;
+        $year = tutorialRegistrationYear($registration, $current);
+        if ($year === null || $year < $current['year'] - 1) continue;
+        $recent[] = $registration;
+        if ($year >= $current['year']) $now[] = ['kelayakan' => 'berjalan'] + $registration;
+        else $previous[] = $registration;
+    }
+    $repeat = null;
+    if (!$now && !$passed && $previous) {
+        // Pendaftaran terbaru tahun lalu yang menentukan; mengundurkan diri tidak dianggap mengulang.
+        usort($previous, static fn($a, $b) => (int)$b['id'] <=> (int)$a['id']);
+        if (strtolower(trim((string)($previous[0]['status'] ?? ''))) !== 'mengundurkan_diri') {
+            $repeat = ['kelayakan' => 'mengulang'] + $previous[0];
+        }
+    }
+    return ['eligible' => $repeat ? [$repeat] : $now, 'recent' => $recent, 'current' => $now, 'repeat' => $repeat, 'passed' => $passed];
+}
+
+/** Semua pendaftaran tutorial satu mahasiswa beserta data kelasnya, terbaru dulu. */
+function tutorialStudentRegistrations(PDO $pdo, int $userId): array {
+    $stmt = $pdo->prepare('SELECT tr.*, tc.nama_kelas, tc.gelombang AS kelas_gelombang, tc.semester AS class_semester,
+            tc.hari AS kelas_hari, tc.jam AS kelas_jam, tc.ruangan AS kelas_ruangan, tc.dosen_pengampu AS kelas_dosen_pengampu
+        FROM tutorial_registrations tr
+        LEFT JOIN tutorial_classes tc ON tc.id = tr.tutorial_class_id
+        WHERE tr.user_id = ?
+        ORDER BY tr.id DESC');
+    $stmt->execute([$userId]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
 function studentHasActiveTutorialRegistration(PDO $pdo, ?array $user): bool {
     if (!$user || ($user['role'] ?? '') !== 'mahasiswa' || (int)($user['id'] ?? 0) < 1) return false;
     try {

@@ -1,3 +1,35 @@
+## 2026-12-06 09:04:17 +0700 — Beranda & CBT Tutorial Reguler hanya untuk periode sekarang dan peserta mengulang
+
+**ID:** TUTORIAL-TAHUN-AJARAN · **Parent Git:** c2fd8f9.
+
+**Perubahan dan alasan:** Perbaikan temuan inspeksi #1. Beranda memilih "pendaftaran tahun berjalan" dengan `tahun_ajaran LIKE '%2026%'`, sehingga "2025-2026" ikut dianggap tahun ini. Mereka melihat kartu kelas lama dan kartu CBT, dan halaman/API CBT memakai pendaftaran terbaru tanpa melihat tahun. Aturan baru (keputusan pengguna 2026-12-06: *mahasiswa tahun lalu yang belum lulus boleh mengikuti tutorial periode sekarang*):
+
+- **Periode sekarang:** pendaftaran pada tahun ajaran dari `master_gelombang` aktif (semua gelombang). Tanpa gelombang aktif: tahun ajaran terbaru; tabel kosong: dari tanggal (mulai Agustus).
+- **Peserta mengulang:** tidak punya pendaftaran periode sekarang, pendaftaran terbaru tahun ajaran **sebelumnya** belum lulus, tidak mengundurkan diri, belum pernah lulus (status `lulus` atau bernomor sertifikat pada pendaftaran mana pun) dan tidak lulus pretes.
+- Tulisan "2026-2027", "2026 - 2027", "2026/2027" disamakan; data tanpa tahun dinilai dari semester kelas, atau tanggal daftar setelah periode aktif dibuka.
+- Mahasiswa yang sudah mendaftar periode sekarang memakai pendaftaran barunya, bukan kelas lama.
+- Beranda menampilkan keterangan "peserta mengulang" pada kartu Kelas Tutorial Saya. Pesan "belum terdaftar" di halaman CBT menjelaskan siapa yang dilayani.
+- Keanggotaan CBT (halaman, API ujian, API pengawasan) memakai aturan yang sama sehingga selain itu ditolak. Tidak ada data yang diubah atau dihapus.
+
+Belum termasuk (temuan #2–#6): menu sidebar tutorial, menu pendaftaran, absensi. Filter `LIKE` tahun serupa di dashboard admin/dosen dan `api/index.php` juga belum diubah.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/tutorial-membership.php` — 2026-12-06 09:01:26 WIB, baris 40–130: `tutorialAcademicYear`, `tutorialCurrentAcademicYear`, `tutorialRegistrationPassed`, `tutorialRegistrationYear`, `tutorialRegistrationEligibility`, `tutorialStudentRegistrations`.
+- `includes/tutorial-rpl-helper.php` — 2026-12-06 09:01:58 WIB, baris 1622–1665: `tutorialRegulerGetStudentMembership` memakai kelayakan; pendaftaran berkelas diutamakan.
+- `pages/dashboard.php` — 2026-12-06 09:01:26 WIB: baris 175–181 mengganti query `LIKE`; 189–193 kelulusan dan gelombang terdaftar; 203 sasaran pengumuman; 788–790 keterangan peserta mengulang.
+- `pages/tutorial-rpl-cbt.php` — 2026-12-06 09:01:26 WIB: baris 53 memuat `tutorial-membership.php`; 340–342 penjelasan peserta yang dilayani.
+- `tests/tutorial-year-eligibility-test.php` (baru) — 2026-12-06 09:01:58 WIB, baris 1–91.
+- `tests/dashboard-cbt-submitted-test.php` — 2026-12-06 09:04:17 WIB: baris 157, 197, 206 kolom fixture; 420–441 Test 6 (lulusan lama, peserta mengulang, peserta periode sekarang).
+
+**Verifikasi:**
+- `php -l` lulus untuk file yang diubah.
+- `tests/tutorial-year-eligibility-test.php` lulus (tulisan tahun, lulus/sertifikat/pretes, mengulang, tidak lulus berspasi, daftar ulang, 2 tahun lalu, mengundurkan diri, tanpa tahun, pergantian tahun ajaran).
+- `tests/dashboard-cbt-submitted-test.php` lulus termasuk Test 6 (render beranda).
+- Seluruh 146 tes PHP: 35 gagal, sama persis dengan sebelum perubahan (kegagalan lama).
+- Uji CBT lokal (SQLite): lulusan 2025-2026 mendapat pesan "belum terdaftar" dan API 403; peserta belum lulus mendapat API 200.
+- `git diff --check` lulus.
+
 ## 2026-12-06 08:22:49 +0700 — CBT Tutorial resmi: centang "Perbolehkan mencoba kembali" di sesi ujian
 
 **ID:** TUTORIAL-CBT-COBA-LAGI · **Parent Git:** ba5c479.

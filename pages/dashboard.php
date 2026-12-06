@@ -172,19 +172,13 @@ if (!$hidePretesAnnouncements && !$isPretesLulus && !$isCbtSubmitted) {
     }
 }
 
-// Get tutorial registrations (gunakan LEFT JOIN agar pendaftar yang belum di-plotting kelas tetap muncul hari pilihannya)
-$stmt = $pdo->prepare("
-    SELECT tr.*, tc.nama_kelas, tc.gelombang as kelas_gelombang, tc.hari as kelas_hari, tc.jam as kelas_jam, tc.ruangan as kelas_ruangan, tc.dosen_pengampu as kelas_dosen_pengampu
-    FROM tutorial_registrations tr
-    LEFT JOIN tutorial_classes tc ON tr.tutorial_class_id = tc.id
-    WHERE tr.user_id = ? AND (tr.tahun_ajaran LIKE '%2026%' OR tr.tahun_ajaran LIKE '%2027%' OR tr.tahun_ajaran LIKE '%2028%' OR tr.tahun_ajaran LIKE '%2029%' OR tr.tahun_ajaran LIKE '%2030%')
-    ORDER BY tr.created_at DESC
-");
-$stmt->execute([$user['id']]);
-$tutorialRegs = array_values(array_filter(
-    $stmt->fetchAll(PDO::FETCH_ASSOC),
-    static fn(array $registration): bool => !tutorialRegistrationIsPretes($registration)
-));
+// Pendaftaran tutorial yang berlaku untuk periode sekarang: tahun ajaran aktif, atau (mengulang)
+// tahun ajaran sebelumnya yang belum lulus. Lihat tutorialRegistrationEligibility().
+$tutorialAcademicNow = tutorialCurrentAcademicYear($pdo);
+$tutorialEligibility = tutorialRegistrationEligibility(
+    tutorialStudentRegistrations($pdo, (int)$user['id']), $tutorialAcademicNow, (bool)$isPretesLulus);
+$tutorialRegs = $tutorialEligibility['eligible'];
+$isRepeatingTutorial = $tutorialEligibility['repeat'] !== null;
 
 require_once __DIR__ . '/../includes/announcement-helper.php';
 ensureAnnouncementTargetColumns($pdo);
@@ -192,13 +186,11 @@ ensureAnnouncementTargetColumns($pdo);
 $stmt = $pdo->query("SELECT * FROM announcements WHERE is_active = 1 ORDER BY created_at DESC LIMIT 20");
 $allAnnouncements = $stmt->fetchAll();
 
-// Cek status kelulusan dan gelombang terdaftar
-$isLulusTutorial = false;
+// Cek status kelulusan dan gelombang terdaftar. Kelulusan dilihat dari pendaftaran tahun ajaran
+// sekarang & sebelumnya; gelombang terdaftar hanya dari pendaftaran periode sekarang.
+$isLulusTutorial = (bool)array_filter($tutorialEligibility['recent'], 'tutorialRegistrationPassed');
 $registeredGels = [];
-foreach ($tutorialRegs as $reg) {
-    if (!empty($reg['nomor_sertifikat'])) {
-        $isLulusTutorial = true;
-    }
+foreach ($tutorialEligibility['current'] as $reg) {
     $gVal = $reg['gelombang'] ?: ($reg['kelas_gelombang'] ?? '');
     if ($gVal) {
         $registeredGels[] = $gVal; // 'gel1', 'gel2', 'mandiri'
@@ -208,7 +200,7 @@ foreach ($tutorialRegs as $reg) {
 $annContext = [
     'is_pretes_lulus'  => $isPretesLulus,
     'has_pretes_reg'   => ($pretesRegisteredActive > 0 || $pretesRegistered > 0 || !empty($myPretesReg) || !empty($pretesResult)),
-    'has_tutorial_reg' => !empty($tutorialRegs),
+    'has_tutorial_reg' => !empty($tutorialRegs) || $isLulusTutorial,
 ];
 
 $recentAnnouncements = [];
@@ -793,6 +785,9 @@ if ($showCard('mhs.card.cbt_tutorial_reguler')):
 <div class="card">
     <div class="card-header">📚 Kelas Tutorial Saya</div>
     <div class="card-body">
+        <?php if ($isRepeatingTutorial): ?>
+        <div class="alert alert-info keep-alert" id="tutorial-repeat-notice">Anda mengikuti tutorial periode <?= $tutorialAcademicNow['year'] ?>/<?= $tutorialAcademicNow['year'] + 1 ?> sebagai <strong>peserta mengulang</strong> karena pendaftaran tahun ajaran sebelumnya belum lulus. Data kelas di bawah berasal dari pendaftaran tersebut.</div>
+        <?php endif; ?>
         <div class="table-responsive">
             <table class="no-datatable">
                 <thead>
