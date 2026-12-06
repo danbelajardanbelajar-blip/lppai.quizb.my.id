@@ -131,8 +131,8 @@ $statusPill = static function (string $s) use ($e) {
 <td><?= $score($m['nilai_ujian_tulis'] !== null ? (float)$m['nilai_ujian_tulis'] : null) ?> / <?= $score($m['nilai_praktik'] !== null ? (float)$m['nilai_praktik'] : null) ?> / <strong><?= $score($m['nilai_akhir'] !== null ? (float)$m['nilai_akhir'] : null) ?></strong></td>
 <td><?= $statusPill((string)$m['status_lulus'] === 'proses' ? 'menunggu' : (string)$m['status_lulus']) ?></td></tr><?php endforeach; ?>
 </tbody></table></div><?php endif; ?>
-<?php if ($extra['rpl']['cbt']): ?><p style="margin:12px 0 6px;font-weight:700;font-size:13px;">CBT Tutorial RPL</p><div class="admin-profile-table"><table class="no-datatable"><thead><tr><th>Mulai</th><th>Selesai</th><th>Benar</th><th>Nilai</th></tr></thead><tbody>
-<?php foreach ($extra['rpl']['cbt'] as $c): ?><tr><td><?= $e(adminProfileExtraWib((int)$c['started_at'])) ?></td><td><?= $e(adminProfileExtraWib($c['submitted_at'] !== null ? (int)$c['submitted_at'] : null)) ?></td><td><?= $c['correct_count'] !== null ? (int)$c['correct_count'] . '/' . (int)$c['total_questions'] : '-' ?></td><td><strong><?= $score($c['score'] !== null ? (float)$c['score'] : null) ?></strong></td></tr><?php endforeach; ?>
+<?php if ($extra['rpl']['cbt']): ?><p style="margin:12px 0 6px;font-weight:700;font-size:13px;">CBT Tutorial RPL</p><div class="admin-profile-table"><table class="no-datatable"><thead><tr><th>Mulai</th><th>Percobaan</th><th>Selesai</th><th>Benar</th><th>Nilai</th></tr></thead><tbody>
+<?php foreach ($extra['rpl']['cbt'] as $c): ?><tr><td><?= $e(adminProfileExtraWib((int)$c['started_at'])) ?></td><td>ke-<?= max(1, (int)($c['attempt_no'] ?? 1)) ?><?= isset($c['archived_at']) ? ' (arsip)' : '' ?></td><td><?= $e(adminProfileExtraWib($c['submitted_at'] !== null ? (int)$c['submitted_at'] : null)) ?></td><td><?= $c['correct_count'] !== null ? (int)$c['correct_count'] . '/' . (int)$c['total_questions'] : '-' ?></td><td><strong><?= $score($c['score'] !== null ? (float)$c['score'] : null) ?></strong></td></tr><?php endforeach; ?>
 </tbody></table></div><?php endif; ?>
 <?php endif; ?></div></section>
 

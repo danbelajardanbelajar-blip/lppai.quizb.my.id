@@ -1,3 +1,90 @@
+## 2026-12-06 08:22:49 +0700 — CBT Tutorial resmi: centang "Perbolehkan mencoba kembali" di sesi ujian
+
+**ID:** TUTORIAL-CBT-COBA-LAGI · **Parent Git:** ba5c479.
+
+**Perubahan dan alasan:** Atas permintaan pengguna, form **Buat/Edit Sesi Ujian** CBT Tutorial (Reguler & RPL, `admin/tutorial-rpl-cbt.php`) kini punya centang **"Perbolehkan mencoba kembali"** untuk sesi ujian resmi. Sebelumnya ujian resmi selalu 1× pengerjaan (`UNIQUE(user_id, class_id)`).
+
+Kebijakan yang dipilih pengguna (2026-12-06):
+- hanya CBT Tutorial; CBT Pretes tidak berubah;
+- nilai yang dicatat adalah **nilai tertinggi**;
+- mengulang **hanya bila nilai terbaik masih di bawah KKM sesi**;
+- ada isian **batas total pengerjaan**: termasuk pengerjaan pertama, bawaan 2, 0 = tanpa batas, 1 ditolak.
+
+Alur:
+1. Mahasiswa yang memenuhi syarat melihat riwayat percobaan dan tombol **🔁 Coba Lagi** di kartu hasil.
+2. Tombol itu hanya **menandai** attempt (`retake_requested_at`) dan menghapus status verifikasi wajah, token, dan perhatian di sesi PHP. Halaman lalu dimuat ulang, sehingga verifikasi wajah dan token diulang bila sesi memintanya.
+3. Saat **Mulai Ujian**, attempt lama beserta butir soalnya dipindah ke arsip (`tutorial_rpl_cbt_attempt_archive`, `tutorial_rpl_cbt_archive_items`), status jeda lama dibersihkan, lalu attempt baru dibuat di **sesi yang sama**. Semuanya dalam **satu transaksi**, dan semua pemeriksaan buka ujian, jadwal, dan token tetap berlaku. Bila gagal, tidak ada yang berubah.
+4. Butir soal ikut diarsipkan agar ID attempt yang mungkin dipakai ulang database tidak bertabrakan.
+
+Nilai dan tampilan:
+- Nilai resmi (`best_score`) = tertinggi dari semua percobaan, dan itulah yang disinkronkan ke `tutorial_rpl_members` dan `tutorial_registrations.nilai_ujian_tulis`.
+- Hasil admin (tabel, live, PDF/Excel, statistik, filter, dan hitungan lulus) memakai nilai resmi, dengan keterangan "🔁 Percobaan ke-N · nilai percobaan ini …".
+- Daftar sesi memakai badge "🔁 Boleh ulang · maks N× / tanpa batas".
+- Profil mahasiswa di admin menampilkan percobaan yang diarsipkan.
+
+Perilaku lain:
+- Bila admin mencabut izin, KKM tercapai, atau jatah habis setelah "Coba Lagi" ditekan, penanda dibatalkan dan hasil tampil kembali.
+- Reset attempt oleh admin ikut menghapus arsip, sehingga jatah dan nilai mulai dari nol.
+- Sesi tanpa centang berperilaku persis seperti sebelumnya.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/tutorial-rpl-helper.php` — 2026-12-06 08:22:42 WIB:
+  - baris 1029–1031: kolom sesi `allow_retake`;
+  - baris 1058–1100: kolom attempt `attempt_no`, `best_score`, `retake_requested_at`, serta tabel dan indeks arsip;
+  - baris 1544 dan 1607–1608: normalisasi `allow_retake`;
+  - baris 1836–1848, 1858, 1863, 1886–1900: simpan sesi (centang, batas 2–99/0, validasi);
+  - baris 2239 dan 2243: input manual mengisi `best_score`;
+  - baris 2309–2317: reset menghapus arsip;
+  - baris 2466, 2469, 2502–2503: filter dan hitungan lulus memakai `COALESCE(best_score, score)` dengan parameter numerik;
+  - baris 2954–2966: `tutorialCbtOfficialScore()`.
+- `includes/tutorial-rpl-cbt-engine.php` — 2026-12-06 08:19:21 WIB:
+  - baris 94–247: `tutorialRplCbtArchivedAttempts`, `tutorialRplCbtBestScore`, `tutorialRplCbtRetakeInfo`, `tutorialRplCbtArchiveAttempt`, `tutorialRplCbtPrepareRetake`;
+  - baris 314–331: finalisasi menyimpan dan menyinkronkan nilai tertinggi;
+  - baris 392–394: info `retake` dan `attempt_no` di data publik;
+  - baris 407–417: state menampilkan layar mulai percobaan berikutnya, atau membatalkan penanda;
+  - baris 449–460 dan 572–574: mulai ujian mengarsipkan lalu membuat percobaan berikutnya (`attempt_no`).
+- `api/tutorial-rpl-cbt.php` — 2026-12-06 08:19:21 WIB, baris 61 dan 71–82: aksi `retake`, menghapus status verifikasi dan token.
+- `assets/js/pretes-cbt.js` (dipakai bersama CBT Pretes; Pretes tidak mengirim `retake`, jadi tidak berubah) — 2026-12-06 08:19:28 WIB:
+  - baris 98–103: pesan hasil;
+  - baris 106–160: `formatScore`, `renderRetake` (riwayat, nilai resmi, tombol Coba Lagi, alasan);
+  - baris 243–250: pesan layar mulai percobaan berikutnya.
+- `admin/tutorial-rpl-cbt.php` — 2026-12-06 08:20:17 WIB:
+  - baris 153, 273, 487, 525–526, 915: nilai resmi di statistik/PDF/JSON live/statistik ringkas;
+  - baris 1362–1364: badge sesi;
+  - baris 1783–1793: tabel hasil (nilai resmi dan percobaan ke-N);
+  - baris 1949 dan 1961–1975: opsi jenis sesi dan blok "Perbolehkan mencoba kembali" beserta batas;
+  - baris 2427–2435, 2469–2471, 2507–2508, 2611: JS form (tampil/sembunyi, isi edit/baru, event centang);
+  - baris 3170–3175: renderer hasil live.
+- `includes/admin-profile-extra.php` — 2026-12-06 08:20:46 WIB, baris 231–243: riwayat CBT Tutorial ditambah percobaan arsip.
+- `includes/admin-profile-extra-view.php` — 2026-12-06 08:20:46 WIB, baris 134–135: kolom "Percobaan".
+- `tests/tutorial-cbt-retake-test.php` (baru) — 2026-12-06 08:22:49 WIB, baris 1–173.
+
+**Verifikasi:**
+- `php -l` lulus untuk semua file PHP, dan `node --check` lulus untuk `assets/js/pretes-cbt.js`.
+- `tests/tutorial-cbt-retake-test.php` lulus, mencakup:
+  - sesi tanpa izin tetap 1×;
+  - izin dengan maks 3;
+  - info dan riwayat percobaan;
+  - penanda Coba Lagi dan layar mulai tanpa pilihan sesi;
+  - pengarsipan attempt dan 5 butir soal, serta pembersihan status jeda;
+  - nilai tertinggi tetap 40 saat percobaan ke-2 bernilai 20;
+  - percobaan ke-3 bernilai 80 (lulus KKM, tidak boleh mengulang lagi);
+  - jatah habis, batas 0, ujian ditutup (Coba Lagi dan Mulai ditolak, transaksi dibatalkan utuh), jadwal lewat, izin dicabut;
+  - hitungan lulus memakai nilai tertinggi;
+  - reset menghapus arsip mahasiswa itu saja;
+  - simpan sesi (centang, batas 0/3, tolak 1 dan 100, tryout tidak terpengaruh).
+- Tes CBT Tutorial lain (`tutorial-rpl-cbt-answer-key`, `tutorial-rpl-cbt-proctoring-parity`) lulus.
+- Seluruh 145 tes PHP: 35 gagal, sama persis dengan sebelum perubahan (kegagalan lama).
+- `git diff --check` lulus.
+- Uji browser lewat salinan kode lokal (SQLite, `auth.php` stub, router yang meniru `.htaccess`):
+  - form edit sesi: centang hanya untuk ujian resmi, batas muncul saat dicentang (bawaan 2), simpan menampilkan badge "Boleh ulang · maks 3×", dan edit ulang memuat nilai yang benar;
+  - mahasiswa: kartu hasil menampilkan "Percobaan ke-1 dari maksimal 3 kali", nilai resmi, KKM, dan tombol Coba Lagi;
+  - setelah dimuat ulang, layar mulai percobaan ke-2 tampil; Mulai Ujian membuat attempt ke-2 dan mengarsipkan attempt ke-1 beserta 5 butir soalnya;
+  - hasil admin menampilkan "🔁 Percobaan ke-2".
+- Saat uji di browser, pengawasan anti-curang menjeda ujian karena panel browser otomatis tidak memegang fokus jendela (perilaku yang benar). Karena itu langkah menjawab dan mengumpulkan dijalankan lewat API CBT dari halaman yang sama.
+- Belum diuji dengan MySQL produksi dan login nyata. Kolom dan tabel baru dibuat otomatis oleh `ensureTutorialRplCbtTables` saat halaman CBT Tutorial pertama kali dibuka.
+
 ## 2026-12-06 08:17:48 +0700 — Perbaikan bug kamera berwarna hitam di halaman absensi Al Khidmah mahasiswa
 
 **ID:** ALKHIDMAH-KAMERA-HITAM · **Parent Git:** 3e698aa.

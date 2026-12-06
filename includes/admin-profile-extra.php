@@ -228,10 +228,18 @@ if (!function_exists('adminProfileExtraData')) {
             $out['rpl']['members'] = $st->fetchAll(PDO::FETCH_ASSOC);
         });
         $run(function () use ($pdo, $userId, &$out) {
-            $st = $pdo->prepare('SELECT class_id, started_at, submitted_at, correct_count, total_questions, score, submitted
-                FROM tutorial_rpl_cbt_attempts WHERE user_id = ? ORDER BY started_at DESC');
+            $st = $pdo->prepare('SELECT * FROM tutorial_rpl_cbt_attempts WHERE user_id = ? ORDER BY started_at DESC');
             $st->execute([$userId]);
             $out['rpl']['cbt'] = $st->fetchAll(PDO::FETCH_ASSOC);
+        });
+        // Percobaan ulang ujian resmi yang sudah diarsipkan (sesi "perbolehkan mencoba kembali").
+        $run(function () use ($pdo, $userId, &$out) {
+            $st = $pdo->prepare('SELECT * FROM tutorial_rpl_cbt_attempt_archive WHERE user_id = ? ORDER BY started_at DESC');
+            $st->execute([$userId]);
+            $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+            if (!$rows) return;
+            $out['rpl']['cbt'] = array_merge($out['rpl']['cbt'] ?? [], $rows);
+            usort($out['rpl']['cbt'], static fn($a, $b) => (int)$b['started_at'] <=> (int)$a['started_at']);
         });
 
         // 10–12) Data per NIM

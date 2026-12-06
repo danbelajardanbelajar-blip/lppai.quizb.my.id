@@ -95,9 +95,67 @@
         const details = document.createElement('p');
         details.textContent = result.correct + ' benar dari ' + result.total + ' soal. Jawaban kosong dinilai 0. Hasil CBT tersimpan di server.';
         box.append(title, score, details);
+        if (result.retake) renderRetake(box, result.retake);
         box.style.display = 'block';
-        message('Terima kasih. Jawaban dan nilai akhir tidak dapat diubah setelah dikumpulkan.');
+        message(result.retake && result.retake.allowed
+            ? 'Nilai terbaik Anda belum mencapai KKM. Anda boleh mencoba kembali.'
+            : 'Terima kasih. Jawaban dan nilai akhir tidak dapat diubah setelah dikumpulkan.');
         if (config.onSubmitted) config.onSubmitted();
+    }
+
+    const formatScore = value => (value === null || value === undefined) ? '—' : Number(value).toFixed(2).replace(/\.?0+$/, '');
+
+    // Sesi resmi yang mengizinkan mencoba kembali: riwayat percobaan, nilai resmi (tertinggi), tombol Coba Lagi.
+    function renderRetake(box, retake) {
+        const wrap = document.createElement('div');
+        wrap.className = 'cbt-retake';
+        wrap.style.cssText = 'margin-top:14px;padding:12px 14px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;text-align:left';
+        const summary = document.createElement('p');
+        summary.style.cssText = 'margin:0 0 8px;font-size:13.5px;line-height:1.55';
+        const limit = retake.max_attempts ? (' dari maksimal ' + retake.max_attempts + ' kali') : ' (tanpa batas jumlah)';
+        summary.textContent = 'Percobaan ke-' + retake.attempt_no + limit + '. Nilai resmi = nilai tertinggi: '
+            + formatScore(retake.best_score) + ' (KKM ' + formatScore(retake.passing_grade) + ').';
+        wrap.appendChild(summary);
+        if (retake.history && retake.history.length > 1) {
+            const list = document.createElement('ul');
+            list.style.cssText = 'margin:0 0 8px;padding-left:18px;font-size:13px';
+            retake.history.forEach(item => {
+                const li = document.createElement('li');
+                li.textContent = 'Percobaan ke-' + item.attempt_no + ': ' + formatScore(item.score);
+                list.appendChild(li);
+            });
+            wrap.appendChild(list);
+        }
+        if (retake.allowed) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.id = 'cbtRetake';
+            button.className = 'btn btn-success';
+            button.style.cssText = 'width:100%;margin-top:6px';
+            button.textContent = '🔁 Coba Lagi (percobaan ke-' + retake.next_attempt_no + ')';
+            button.onclick = async () => {
+                const sisa = retake.remaining === null ? '' : ' Sisa jatah setelah ini: ' + Math.max(0, retake.remaining - 1) + ' kali.';
+                if (!window.confirm('Mulai percobaan ke-' + retake.next_attempt_no + '? Anda akan mengerjakan paket soal baru dan wajib verifikasi ulang.' + sisa)) return;
+                button.disabled = true;
+                message('Menyiapkan percobaan berikutnya…');
+                try {
+                    const data = await config.request({ action: 'retake' });
+                    if (!data || !data.success) throw new Error((data && data.message) || 'Percobaan ulang belum dapat disiapkan.');
+                    message(data.message || 'Memuat ulang halaman…');
+                    window.location.reload();
+                } catch (error) {
+                    message(error.message, true);
+                    button.disabled = false;
+                }
+            };
+            wrap.appendChild(button);
+        } else if (retake.reason) {
+            const note = document.createElement('p');
+            note.style.cssText = 'margin:0;font-size:13px;color:#475569';
+            note.textContent = retake.reason;
+            wrap.appendChild(note);
+        }
+        box.appendChild(wrap);
     }
 
     let selectedSessionId = null;
@@ -181,6 +239,14 @@
             el('cbtStart').disabled = false;
             if (data.available_sessions) {
                 renderSessionSelection(data.available_sessions);
+            }
+            if (data.retake_pending) {
+                const r = data.retake_pending;
+                if (typeof r.token_required === 'boolean') updateTokenRequirement({ token_required: r.token_required });
+                message('Percobaan ke-' + r.next_attempt_no + (r.max_attempts ? ' dari maksimal ' + r.max_attempts : '')
+                    + '. Nilai terbaik sebelumnya ' + formatScore(r.best_score) + ' (KKM ' + formatScore(r.passing_grade)
+                    + '). Paket soal baru diacak; tekan Mulai Ujian ketika Anda siap.');
+                return;
             }
             message(config.readyMessage || 'Verifikasi wajah berhasil. Tekan Mulai Ujian ketika Anda siap.');
             return;

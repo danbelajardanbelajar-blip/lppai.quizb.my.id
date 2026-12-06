@@ -58,7 +58,7 @@ if ($cameraRequired) {
 }
 
 $action = $input['action'] ?? '';
-if (!in_array($action, ['state', 'start', 'save', 'submit', 'interrupt', 'resume'], true)) {
+if (!in_array($action, ['state', 'start', 'save', 'submit', 'interrupt', 'resume', 'retake'], true)) {
     tutorialRplCbtReply(400, ['success' => false, 'message' => 'Aksi CBT tidak valid.']);
 }
 
@@ -68,6 +68,18 @@ try {
     } elseif ($action === 'start') {
         $tokenInput = isset($input['token']) && is_string($input['token']) ? trim($input['token']) : null;
         $data = tutorialRplCbtStart($pdo, $userId, $classId, null, $tokenInput, $isTester, $sessionIdInput);
+    } elseif ($action === 'retake') {
+        // "Coba Lagi" (sesi resmi yang mengizinkan mencoba kembali): siapkan percobaan berikutnya lalu
+        // minta halaman dimuat ulang. Verifikasi wajah & token sesi wajib diulang sebelum Mulai Ujian.
+        $retake = tutorialRplCbtPrepareRetake($pdo, $userId, $classId);
+        unset(
+            $_SESSION['tutorial_rpl_cbt_verified_' . $regId],
+            $_SESSION['tutorial_rpl_cbt_verified_v2_' . $regId],
+            $_SESSION['tutorial_rpl_cbt_attention_' . $regId],
+            $_SESSION['tutorial_rpl_cbt_token_verified_' . (int)$retake['session_id'] . '_' . $classId]
+        );
+        $data = ['reload' => true, 'retake_pending' => $retake,
+            'message' => 'Percobaan ke-' . (int)$retake['next_attempt_no'] . ' disiapkan. Halaman dimuat ulang untuk verifikasi.'];
     } else {
         if ($action === 'resume' && $cameraRequired) {
             $state = tutorialRplCbtState($pdo, $userId, $classId);

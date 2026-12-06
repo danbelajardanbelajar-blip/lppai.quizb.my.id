@@ -91,6 +91,160 @@ function tutorialRplCbtLock(PDO $pdo, int $userId, int $classId): ?array {
     return $attempt ? tutorialRplCbtTiming($pdo, $attempt) : null;
 }
 
+// ── Percobaan ulang ujian resmi (sesi dengan allow_retake) ───────────────────
+// Baris aktif tetap satu per (user_id, class_id). Saat peserta memulai percobaan berikutnya, baris
+// lama beserta butir soalnya dipindah ke arsip (tutorial_rpl_cbt_attempt_archive & _archive_items)
+// di dalam transaksi yang sama dengan pembuatan attempt baru. Nilai resmi = nilai tertinggi.
+
+/** Riwayat percobaan yang sudah diarsipkan, urut nomor percobaan. */
+function tutorialRplCbtArchivedAttempts(PDO $pdo, int $userId, int $classId): array {
+    try {
+        $stmt = $pdo->prepare('SELECT * FROM tutorial_rpl_cbt_attempt_archive WHERE user_id = ? AND class_id = ? ORDER BY attempt_no ASC, id ASC');
+        $stmt->execute([$userId, $classId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/** Nilai tertinggi dari percobaan arsip dan nilai percobaan aktif ($currentScore). */
+function tutorialRplCbtBestScore(PDO $pdo, int $userId, int $classId, ?float $currentScore): ?float {
+    $best = $currentScore;
+    foreach (tutorialRplCbtArchivedAttempts($pdo, $userId, $classId) as $row) {
+        if ($row['score'] === null || $row['score'] === '') continue;
+        $best = $best === null ? (float)$row['score'] : max($best, (float)$row['score']);
+    }
+    return $best;
+}
+
+/**
+ * Status percobaan ulang untuk attempt aktif. null bila sesinya tidak mengizinkan mencoba kembali.
+ * policy_ok = syarat kebijakan terpenuhi (sudah dikumpulkan, nilai terbaik < KKM, jatah masih ada);
+ * allowed   = policy_ok dan sesi sedang dibuka (aktif, sakelar admin buka, dalam jadwal).
+ */
+function tutorialRplCbtRetakeInfo(PDO $pdo, array $attempt, ?int $now = null): ?array {
+    $now ??= time();
+    $session = !empty($attempt['session_id']) ? tutorialRplCbtGetSession($pdo, (int)$attempt['session_id']) : [];
+    if (empty($session['id']) || ($session['mode'] ?? 'resmi') !== 'resmi' || empty($session['allow_retake'])) return null;
+
+    $userId = (int)$attempt['user_id'];
+    $classId = (int)$attempt['class_id'];
+    $submitted = !empty($attempt['submitted']) || $attempt['submitted_at'] !== null;
+    $currentScore = ($submitted && $attempt['score'] !== null && $attempt['score'] !== '') ? (float)$attempt['score'] : null;
+    $archived = tutorialRplCbtArchivedAttempts($pdo, $userId, $classId);
+    $best = tutorialRplCbtBestScore($pdo, $userId, $classId, $currentScore);
+    $passingGrade = (float)($session['passing_grade'] ?? 70.0);
+    $attemptNo = max(1, (int)($attempt['attempt_no'] ?? 1));
+    $maxAttempts = max(0, (int)($session['max_attempts'] ?? 0));
+    $passed = $best !== null && $best >= $passingGrade;
+    $quotaLeft = $maxAttempts === 0 || $attemptNo < $maxAttempts;
+
+    $open = !empty($session['is_active']) && (int)($session['exam_open'] ?? 1) === 1;
+    $fmt = static fn(int $ts) => (new DateTimeImmutable('@' . $ts))->setTimezone(new DateTimeZone('Asia/Jakarta'))->format('d/m/Y H:i');
+    $closedNotice = 'Pengerjaan ujian sedang ditutup oleh admin. Percobaan ulang dapat dilakukan saat ujian dibuka kembali.';
+    if ($open && !empty($session['start_time']) && ($ts = strtotime((string)$session['start_time'])) !== false && $now < $ts) {
+        $open = false;
+        $closedNotice = 'Percobaan ulang dapat dilakukan mulai ' . $fmt($ts) . ' WIB.';
+    }
+    if ($open && !empty($session['end_time']) && ($ts = strtotime((string)$session['end_time'])) !== false && $now > $ts) {
+        $open = false;
+        $closedNotice = 'Sesi ujian telah ditutup sejak ' . $fmt($ts) . ' WIB, sehingga percobaan ulang tidak dapat dilakukan.';
+    }
+
+    $policyOk = $submitted && !$passed && $quotaLeft;
+    if (!$submitted) {
+        $reason = 'Selesaikan dan kumpulkan ujian terlebih dahulu.';
+    } elseif ($passed) {
+        $reason = 'Nilai terbaik Anda sudah mencapai KKM, sehingga tidak perlu mengulang.';
+    } elseif (!$quotaLeft) {
+        $reason = 'Batas ' . $maxAttempts . ' kali pengerjaan sudah habis.';
+    } elseif (!$open) {
+        $reason = $closedNotice;
+    } else {
+        $reason = '';
+    }
+
+    $history = [];
+    foreach ($archived as $row) {
+        $history[] = [
+            'attempt_no' => (int)$row['attempt_no'],
+            'score' => ($row['score'] !== null && $row['score'] !== '') ? (float)$row['score'] : null,
+            'submitted_at' => $row['submitted_at'] !== null ? (int)$row['submitted_at'] : null,
+        ];
+    }
+    if ($submitted) {
+        $history[] = ['attempt_no' => $attemptNo, 'score' => $currentScore, 'submitted_at' => $attempt['submitted_at'] !== null ? (int)$attempt['submitted_at'] : null];
+    }
+
+    return [
+        'enabled' => true,
+        'policy_ok' => $policyOk,
+        'allowed' => $policyOk && $open,
+        'reason' => $reason,
+        'pending' => !empty($attempt['retake_requested_at']),
+        'attempt_no' => $attemptNo,
+        'next_attempt_no' => $attemptNo + 1,
+        'max_attempts' => $maxAttempts,
+        'remaining' => $maxAttempts === 0 ? null : max(0, $maxAttempts - $attemptNo),
+        'best_score' => $best,
+        'passing_grade' => $passingGrade,
+        'passed' => $passed,
+        'token_required' => !empty($session['token_required']) && !empty($session['token']),
+        'session_id' => (int)$session['id'],
+        'history' => $history,
+    ];
+}
+
+/** Pindahkan attempt (dan butir soalnya) ke arsip. Dipanggil di dalam transaksi. */
+function tutorialRplCbtArchiveAttempt(PDO $pdo, array $attempt, int $now): void {
+    $id = (int)$attempt['id'];
+    $pdo->prepare('INSERT INTO tutorial_rpl_cbt_attempt_archive (id, user_id, class_id, session_id, package_id, attempt_no, started_at, deadline_at, submitted_at, correct_count, total_questions, score, archived_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([
+            $id, (int)$attempt['user_id'], (int)$attempt['class_id'],
+            $attempt['session_id'] !== null ? (int)$attempt['session_id'] : null,
+            $attempt['package_id'] !== null ? (int)$attempt['package_id'] : null,
+            max(1, (int)($attempt['attempt_no'] ?? 1)), (int)$attempt['started_at'],
+            $attempt['deadline_at'] !== null ? (int)$attempt['deadline_at'] : null,
+            $attempt['submitted_at'] !== null ? (int)$attempt['submitted_at'] : null,
+            $attempt['correct_count'] !== null ? (int)$attempt['correct_count'] : null,
+            (int)($attempt['total_questions'] ?? TUTORIAL_RPL_CBT_COUNT),
+            $attempt['score'], $now,
+        ]);
+    $pdo->prepare('INSERT INTO tutorial_rpl_cbt_archive_items (archive_id, question_id, position, category, question_text, options_json, correct_answer, answer, flagged)
+        SELECT attempt_id, question_id, position, category, question_text, options_json, correct_answer, answer, flagged FROM tutorial_rpl_cbt_items WHERE attempt_id = ?')
+        ->execute([$id]);
+    $pdo->prepare('DELETE FROM tutorial_rpl_cbt_items WHERE attempt_id = ?')->execute([$id]);
+    $pdo->prepare('DELETE FROM tutorial_rpl_cbt_interruption_events WHERE attempt_id = ?')->execute([$id]);
+    $pdo->prepare('DELETE FROM tutorial_rpl_cbt_interruptions WHERE attempt_id = ?')->execute([$id]);
+    $pdo->prepare('DELETE FROM tutorial_rpl_cbt_attempts WHERE id = ?')->execute([$id]);
+}
+
+/**
+ * Peserta menekan "Coba Lagi": tandai attempt agar pemuatan berikutnya menampilkan layar mulai
+ * (verifikasi wajah/token diulang di halaman). Attempt lama baru diarsipkan saat "Mulai Ujian".
+ * @return array info percobaan ulang
+ */
+function tutorialRplCbtPrepareRetake(PDO $pdo, int $userId, int $classId, ?int $now = null): array {
+    $now ??= time();
+    ensureTutorialRplCbtProctoringTables($pdo);
+    $pdo->beginTransaction();
+    try {
+        $attempt = tutorialRplCbtLock($pdo, $userId, $classId);
+        if (!$attempt) throw new RuntimeException('Belum ada pengerjaan ujian untuk diulang.');
+        $info = tutorialRplCbtRetakeInfo($pdo, $attempt, $now);
+        if ($info === null) throw new RuntimeException('Sesi ujian ini tidak mengizinkan mencoba kembali.');
+        if (!$info['allowed']) throw new RuntimeException($info['reason'] !== '' ? $info['reason'] : 'Percobaan ulang belum dapat dilakukan.');
+        $pdo->prepare('UPDATE tutorial_rpl_cbt_attempts SET retake_requested_at = ? WHERE id = ?')->execute([$now, (int)$attempt['id']]);
+        $pdo->commit();
+        $info['pending'] = true;
+        return $info;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+}
+
 function tutorialRplCbtGetActiveSessions(PDO $pdo, ?string $program = null): array {
     if ($program === null && defined('TUTORIAL_CBT_PROGRAM')) {
         $program = (string)TUTORIAL_CBT_PROGRAM;
@@ -157,18 +311,22 @@ function tutorialRplCbtFinalize(PDO $pdo, array $attempt, int $now): array {
     }
 
     $submittedAt = min($now, (int)($attempt['deadline_at'] ?: $now));
-    $pdo->prepare('UPDATE tutorial_rpl_cbt_attempts SET submitted_at = ?, submitted = 1, correct_count = ?, total_questions = ?, score = ? WHERE id = ? AND (submitted = 0 OR submitted_at IS NULL)')
-        ->execute([$submittedAt, $correct, $totalQ, $score, $attempt['id']]);
+    $userId = (int)$attempt['user_id'];
+    $classId = (int)$attempt['class_id'];
+    // Nilai resmi = nilai tertinggi dari seluruh percobaan (percobaan ulang tidak pernah menurunkan nilai).
+    $officialScore = (float)tutorialRplCbtBestScore($pdo, $userId, $classId, (float)$score);
+    $pdo->prepare('UPDATE tutorial_rpl_cbt_attempts SET submitted_at = ?, submitted = 1, correct_count = ?, total_questions = ?, score = ?, best_score = ? WHERE id = ? AND (submitted = 0 OR submitted_at IS NULL)')
+        ->execute([$submittedAt, $correct, $totalQ, $score, $officialScore, $attempt['id']]);
 
     $attempt['submitted_at'] = $submittedAt;
     $attempt['submitted'] = 1;
     $attempt['correct_count'] = $correct;
     $attempt['total_questions'] = $totalQ;
     $attempt['score'] = $score;
+    $attempt['best_score'] = $officialScore;
+    $score = $officialScore;
 
-    // Sinkronisasi nilai ke tutorial_rpl_members
-    $userId = (int)$attempt['user_id'];
-    $classId = (int)$attempt['class_id'];
+    // Sinkronisasi nilai resmi ke tutorial_rpl_members
     if ($classId > 0) {
         $passingGrade = (float)($session['passing_grade'] ?? 70.00);
         $stmtM = $pdo->prepare('SELECT id, nilai_praktik FROM tutorial_rpl_members WHERE user_id = ? AND class_id = ?');
@@ -231,6 +389,9 @@ function tutorialRplCbtPublic(PDO $pdo, ?array $attempt, int $now): array {
         'correct' => $submitted ? (int)$attempt['correct_count'] : null,
         'score' => $submitted ? (float)$attempt['score'] : null,
         'questions' => $submitted ? [] : $items,
+        'attempt_no' => max(1, (int)($attempt['attempt_no'] ?? 1)),
+        // Hanya ada bila sesinya mengizinkan mencoba kembali (lihat tutorialRplCbtRetakeInfo).
+        'retake' => $submitted ? tutorialRplCbtRetakeInfo($pdo, $attempt, $now) : null,
     ]];
 }
 
@@ -242,6 +403,17 @@ function tutorialRplCbtState(PDO $pdo, int $userId, int $classId, ?int $now = nu
         $attempt = tutorialRplCbtLock($pdo, $userId, $classId);
         if ($attempt && empty($attempt['submitted']) && $attempt['submitted_at'] === null && tutorialRplCbtClock($attempt, $now) >= (int)$attempt['deadline_at']) {
             $attempt = tutorialRplCbtFinalize($pdo, $attempt, $now);
+        }
+        if ($attempt && !empty($attempt['retake_requested_at'])) {
+            $retake = tutorialRplCbtRetakeInfo($pdo, $attempt, $now);
+            if ($retake !== null && $retake['policy_ok']) {
+                $pdo->commit();
+                return ['attempt' => null, 'retake_pending' => $retake,
+                    'question_count' => TUTORIAL_RPL_CBT_COUNT, 'duration_seconds' => TUTORIAL_RPL_CBT_SECONDS];
+            }
+            // Admin mencabut izin / KKM tercapai / jatah habis: batalkan penanda, tampilkan hasil.
+            $pdo->prepare('UPDATE tutorial_rpl_cbt_attempts SET retake_requested_at = NULL WHERE id = ?')->execute([(int)$attempt['id']]);
+            $attempt['retake_requested_at'] = null;
         }
         $result = tutorialRplCbtPublic($pdo, $attempt, $now);
         if (!$attempt) {
@@ -274,6 +446,18 @@ function tutorialRplCbtStart(PDO $pdo, int $userId, int $classId, ?int $now = nu
     $pdo->beginTransaction();
     try {
         $attempt = tutorialRplCbtLock($pdo, $userId, $classId);
+        $retakeFrom = null;
+        if ($attempt && !empty($attempt['retake_requested_at'])) {
+            $retake = tutorialRplCbtRetakeInfo($pdo, $attempt, $now);
+            if ($retake === null || !$retake['policy_ok']) {
+                throw new RuntimeException(($retake['reason'] ?? '') !== '' ? $retake['reason'] : 'Sesi ujian ini tidak lagi mengizinkan mencoba kembali. Muat ulang halaman.');
+            }
+            // Percobaan berikutnya selalu pada sesi yang sama; pemeriksaan buka/jadwal/token di bawah tetap berlaku.
+            $retakeFrom = $attempt;
+            $requestedSessionId = (int)$attempt['session_id'];
+            tutorialRplCbtArchiveAttempt($pdo, $attempt, $now);
+            $attempt = null;
+        }
         if (!$attempt) {
             $session = null;
             if ($requestedSessionId !== null && $requestedSessionId > 0) {
@@ -385,8 +569,9 @@ function tutorialRplCbtStart(PDO $pdo, int $userId, int $classId, ?int $now = nu
                 $selected = array_slice(tutorialRplCbtShuffle($bank), 0, $targetCount);
             }
 
-            $pdo->prepare('INSERT INTO tutorial_rpl_cbt_attempts (user_id, class_id, session_id, package_id, started_at, deadline_at, total_questions, submitted) VALUES (?, ?, ?, ?, ?, ?, ?, 0)')
-                ->execute([$userId, $classId, $sessionId, (int)$packageIds[0], $now, $now + $durationSeconds, $targetCount]);
+            $attemptNo = $retakeFrom ? max(1, (int)($retakeFrom['attempt_no'] ?? 1)) + 1 : 1;
+            $pdo->prepare('INSERT INTO tutorial_rpl_cbt_attempts (user_id, class_id, session_id, package_id, started_at, deadline_at, total_questions, submitted, attempt_no) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)')
+                ->execute([$userId, $classId, $sessionId, (int)$packageIds[0], $now, $now + $durationSeconds, $targetCount, $attemptNo]);
             $attemptId = (int)$pdo->lastInsertId();
 
             $stmt = $pdo->prepare('INSERT INTO tutorial_rpl_cbt_items (attempt_id, question_id, position, category, question_text, options_json, correct_answer, answer, flagged) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0)');

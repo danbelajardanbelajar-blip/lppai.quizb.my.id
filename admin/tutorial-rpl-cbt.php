@@ -150,7 +150,7 @@ if (isset($_GET['download'])) {
             $deadline = (int)($a['deadline_at'] ?? ($a['started_at'] + 90 * 60));
             if ($isSub) {
                 $cntSubmitted++;
-                $sc = $a['score'] !== null ? (float)$a['score'] : 0.0;
+                $sc = tutorialCbtOfficialScore($a) ?? 0.0;
                 $sumScoreSubmitted += $sc;
                 if ($sc >= $passingGrade) $totalLulus++; else $totalTidakLulus++;
             } elseif ($now < $deadline) {
@@ -270,7 +270,7 @@ if (isset($_GET['download'])) {
                                 $deadline = (int)($a['deadline_at'] ?? ($a['started_at'] + 90 * 60));
                                 $isExpired = (!$isSubmitted && $now >= $deadline);
                                 $correct = $isSubmitted ? (int)($a['correct_count'] ?? 0) : ($stat ? (int)$stat['live_correct_count'] : 0);
-                                $score = $isSubmitted ? ($a['score'] !== null ? (float)$a['score'] : 0.0) : ($totalItems > 0 ? round(($correct / $totalItems) * 100, 1) : 0.0);
+                                $score = $isSubmitted ? (tutorialCbtOfficialScore($a) ?? 0.0) : ($totalItems > 0 ? round(($correct / $totalItems) * 100, 1) : 0.0);
                                 $startedWib = (new DateTimeImmutable('@' . $a['started_at']))->setTimezone(new DateTimeZone('Asia/Jakarta'))->format('d/m/Y H:i');
                                 $pkgId = (int)($a['package_id'] ?? 1);
                                 $pkgDesc = !empty($a['package_name']) ? $a['package_name'] : (($pkgId === 2) ? 'Paket 2 (Kristen)' : 'Paket 1 (Muslim)');
@@ -484,7 +484,7 @@ if (isset($_GET['ajax'])) {
 
                 $correct = $isSubmitted ? (int)($a['correct_count'] ?? 0) : ($stat ? (int)$stat['live_correct_count'] : 0);
                 $wrong = $isSubmitted ? max(0, $totalItems - $correct) : ($stat ? (int)$stat['live_wrong_count'] : 0);
-                $score = $isSubmitted ? ($a['score'] !== null ? (float)$a['score'] : null) : ($totalItems > 0 ? round(($correct / $totalItems) * 100, 1) : 0.0);
+                $score = $isSubmitted ? tutorialCbtOfficialScore($a) : ($totalItems > 0 ? round(($correct / $totalItems) * 100, 1) : 0.0);
 
                 $durationSeconds = $isSubmitted ? max(0, (int)$a['submitted_at'] - (int)$a['started_at']) : 0;
                 $startedWib = (new DateTimeImmutable('@' . $a['started_at']))->setTimezone(new DateTimeZone('Asia/Jakarta'))->format('d/m/Y H:i');
@@ -522,6 +522,8 @@ if (isset($_GET['ajax'])) {
                     'correct_count' => $correct,
                     'wrong_count' => $wrong,
                     'score' => $score !== null ? number_format($score, 1) : null,
+                    'attempt_no' => max(1, (int)($a['attempt_no'] ?? 1)),
+                    'attempt_score' => ($isSubmitted && $a['score'] !== null) ? number_format((float)$a['score'], 1) : null,
                     'is_pass' => $grad ? $grad['passed'] : null,
                     'pass_label' => $grad ? $grad['badge_label'] : null,
                     'pass_detail' => $grad ? $grad['detail'] : null,
@@ -910,7 +912,7 @@ $attemptProgramCond = $isRegulerCbt ? "LOWER(TRIM(COALESCE(u.jenis_program, ''))
 try {
     $totalAllAttempts = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id WHERE $attemptProgramCond")->fetchColumn() ?: 0);
     $totalAttempts = $totalAllAttempts;
-    $allSubmitted = $pdo->query("SELECT COUNT(*) as cnt, SUM(CASE WHEN a.score >= $passingGrade THEN 1 ELSE 0 END) as passed, AVG(a.score) as avg_sc FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id WHERE a.submitted_at IS NOT NULL AND $attemptProgramCond")->fetch(PDO::FETCH_ASSOC);
+    $allSubmitted = $pdo->query("SELECT COUNT(*) as cnt, SUM(CASE WHEN COALESCE(a.best_score, a.score) >= $passingGrade THEN 1 ELSE 0 END) as passed, AVG(COALESCE(a.best_score, a.score)) as avg_sc FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id WHERE a.submitted_at IS NOT NULL AND $attemptProgramCond")->fetch(PDO::FETCH_ASSOC);
     $passCount = (int)($allSubmitted['passed'] ?? 0);
     $avgScore = ($allSubmitted && $allSubmitted['avg_sc'] !== null) ? round((float)$allSubmitted['avg_sc'], 1) : 0.0;
     $passPercent = (!empty($allSubmitted['cnt'])) ? round(($passCount / (int)$allSubmitted['cnt']) * 100, 1) : 0.0;
@@ -1357,6 +1359,9 @@ include __DIR__ . '/../includes/header.php';
                                 <div style="margin-top:4px"><span class="bank-badge" style="background:#dbeafe;color:#1e3a8a">📝 TRYOUT · <?= (int)($ses['max_attempts'] ?? 0) === 0 ? 'ulang ∞' : ('maks ' . (int)$ses['max_attempts'] . '×') ?></span></div>
                             <?php else: ?>
                                 <div style="margin-top:4px"><span class="bank-badge" style="background:#ecfdf5;color:#047857">🎓 RESMI</span></div>
+                                <?php if (!empty($ses['allow_retake'])): ?>
+                                <div style="margin-top:4px"><span class="bank-badge" style="background:#fef3c7;color:#92400e" title="Peserta dengan nilai terbaik di bawah KKM boleh mengerjakan ulang; nilai resmi = nilai tertinggi">🔁 Boleh ulang · <?= (int)($ses['max_attempts'] ?? 0) === 0 ? 'tanpa batas' : ('maks ' . (int)$ses['max_attempts'] . '×') ?></span></div>
+                                <?php endif; ?>
                                 <div style="margin-top:4px"><?php if ((int)($ses['exam_open'] ?? 0) === 1): ?><span class="bank-badge" style="background:#dcfce7;color:#166534">🟢 Ujian dibuka</span><?php else: ?><span class="bank-badge" style="background:#fee2e2;color:#991b1b">🔴 Ujian ditutup</span><?php endif; ?></div>
                             <?php endif; ?>
                         </td>
@@ -1775,12 +1780,17 @@ include __DIR__ . '/../includes/header.php';
                             <td>
                                 <?php if ($isSubmitted): ?>
                                     <?php
-                                        $scoreVal = $attempt['score'] !== null ? (float)$attempt['score'] : 0.0;
+                                        $officialVal = tutorialCbtOfficialScore($attempt);
+                                        $scoreVal = $officialVal ?? 0.0;
                                         $grad = tutorialCbtEvaluateGraduation($scoreVal, $passingGrade, $tutorialCbtProgram ?? 'rpl', $attempt);
                                         $isPass = $grad['passed'];
+                                        $attemptNo = max(1, (int)($attempt['attempt_no'] ?? 1));
                                     ?>
-                                    <span class="bank-key" title="Nilai Akhir CBT"><?= $attempt['score'] !== null ? number_format($scoreVal, 1) : '—' ?></span>
+                                    <span class="bank-key" title="Nilai resmi CBT (nilai tertinggi bila mengulang)"><?= $officialVal !== null ? number_format($scoreVal, 1) : '—' ?></span>
                                     <span class="cbt-pass-label <?= $isPass ? 'is-pass' : 'is-fail' ?>" title="<?= sanitize($grad['detail']) ?>"><?= sanitize($grad['badge_label']) ?></span>
+                                    <?php if ($attemptNo > 1): ?>
+                                        <div style="font-size:10.5px;color:#475569;margin-top:3px" title="Nilai resmi adalah nilai tertinggi dari seluruh percobaan">🔁 Percobaan ke-<?= $attemptNo ?><?= ($attempt['score'] !== null && (float)$attempt['score'] !== $scoreVal) ? ' · nilai percobaan ini ' . number_format((float)$attempt['score'], 1) : '' ?></div>
+                                    <?php endif; ?>
                                 <?php else: ?>
                                     <?php
                                         $liveScore = $totItems > 0 ? round(($corCount / $totItems) * 100, 1) : 0.0;
@@ -1936,7 +1946,7 @@ include __DIR__ . '/../includes/header.php';
                     <div class="bank-field" style="margin:0">
                         <label class="bank-label" for="sesModalMode" style="color:#1e3a8a">Jenis Sesi *</label>
                         <select id="sesModalMode" class="bank-input" name="mode">
-                            <option value="resmi">🎓 Ujian Resmi (1× pengerjaan, terdaftar tutorial)</option>
+                            <option value="resmi">🎓 Ujian Resmi (terdaftar tutorial; 1× pengerjaan kecuali diizinkan mencoba kembali)</option>
                             <option value="tryout">📝 Tryout / Latihan (terpisah dari ujian resmi)</option>
                         </select>
                         <span style="font-size:11px;color:#1e40af;display:block;margin-top:4px">Tryout tampil di menu latihan mahasiswa, tanpa verifikasi wajah ketat, dan tidak memakan jatah ujian resmi. Beberapa tryout boleh aktif bersamaan dengan sesi resmi.</span>
@@ -1945,6 +1955,21 @@ include __DIR__ . '/../includes/header.php';
                         <label class="bank-label" for="sesModalMaxAttempts" style="color:#1e3a8a">Batas Pengerjaan Tryout</label>
                         <input type="number" id="sesModalMaxAttempts" class="bank-input" name="max_attempts" min="0" max="99" value="0">
                         <span style="font-size:11px;color:#1e40af;display:block;margin-top:4px">0 = boleh diulang tanpa batas; 1 = sekali saja.</span>
+                    </div>
+                </div>
+
+                <!-- 1c. Ujian resmi: perbolehkan mencoba kembali -->
+                <div id="sesModalRetakeWrap" style="background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px 14px">
+                    <input type="hidden" name="allow_retake" value="0">
+                    <label class="bank-toggle" style="margin:0">
+                        <input type="checkbox" name="allow_retake" id="sesModalAllowRetake" value="1">
+                        <strong>Perbolehkan mencoba kembali</strong>
+                    </label>
+                    <span style="font-size:11px;color:#92400e;display:block;margin-top:4px;line-height:1.5">Peserta yang nilai CBT terbaiknya masih di bawah KKM sesi ini boleh mengerjakan ulang dengan paket soal acak baru (wajib verifikasi wajah &amp; token lagi bila sesi memintanya). Nilai yang dicatat adalah <strong>nilai tertinggi</strong> dari seluruh percobaan. Percobaan ulang hanya bisa dimulai saat ujian dibuka.</span>
+                    <div class="bank-field" id="sesModalRetakeLimitWrap" style="margin:10px 0 0;max-width:320px">
+                        <label class="bank-label" for="sesModalRetakeMax" style="color:#92400e">Batas Total Pengerjaan</label>
+                        <input type="number" id="sesModalRetakeMax" class="bank-input" name="retake_max_attempts" min="0" max="99" value="2">
+                        <span style="font-size:11px;color:#92400e;display:block;margin-top:4px">Termasuk pengerjaan pertama, mis. 3 = 1 ujian + 2 kali mengulang. 0 = tanpa batas.</span>
                     </div>
                 </div>
 
@@ -2399,6 +2424,15 @@ function syncSessionModeFields() {
     if (get('sesModalMaxAttempts')) get('sesModalMaxAttempts').disabled = mode !== 'tryout';
     const examWrap = get('sesModalExamOpenWrap');
     if (examWrap) examWrap.style.display = mode === 'tryout' ? 'none' : '';
+    // "Perbolehkan mencoba kembali" hanya untuk ujian resmi; batas aktif bila dicentang.
+    const retakeWrap = get('sesModalRetakeWrap');
+    const allowRetake = get('sesModalAllowRetake');
+    if (retakeWrap) retakeWrap.style.display = mode === 'tryout' ? 'none' : '';
+    if (allowRetake) allowRetake.disabled = mode === 'tryout';
+    const retakeOn = mode !== 'tryout' && allowRetake && allowRetake.checked;
+    const retakeLimitWrap = get('sesModalRetakeLimitWrap');
+    if (retakeLimitWrap) retakeLimitWrap.style.display = retakeOn ? '' : 'none';
+    if (get('sesModalRetakeMax')) get('sesModalRetakeMax').disabled = !retakeOn;
 }
 
 window.openSessionModal = function (isEdit, data) {
@@ -2432,6 +2466,9 @@ window.openSessionModal = function (isEdit, data) {
         if (get('sesModalActive')) get('sesModalActive').checked = Number(data.is_active) === 1;
         if (get('sesModalMode')) get('sesModalMode').value = data.mode === 'tryout' ? 'tryout' : 'resmi';
         if (get('sesModalMaxAttempts')) get('sesModalMaxAttempts').value = data.mode === 'tryout' ? String(Number(data.max_attempts) || 0) : '0';
+        const retakeOn = data.mode !== 'tryout' && Number(data.allow_retake) === 1;
+        if (get('sesModalAllowRetake')) get('sesModalAllowRetake').checked = retakeOn;
+        if (get('sesModalRetakeMax')) get('sesModalRetakeMax').value = retakeOn ? String(Number(data.max_attempts) || 0) : '2';
         if (get('sesModalExamOpen')) get('sesModalExamOpen').checked = Number(data.exam_open) === 1;
         syncSessionModeFields();
 
@@ -2467,6 +2504,8 @@ window.openSessionModal = function (isEdit, data) {
         if (get('sesModalActive')) get('sesModalActive').checked = true;
         if (get('sesModalMode')) get('sesModalMode').value = window._cbtNewSessionMode === 'tryout' ? 'tryout' : 'resmi';
         if (get('sesModalMaxAttempts')) get('sesModalMaxAttempts').value = '0';
+        if (get('sesModalAllowRetake')) get('sesModalAllowRetake').checked = false;
+        if (get('sesModalRetakeMax')) get('sesModalRetakeMax').value = '2';
         if (get('sesModalExamOpen')) get('sesModalExamOpen').checked = false;
         window._cbtNewSessionMode = null;
         syncSessionModeFields();
@@ -2569,7 +2608,7 @@ document.addEventListener('change', function (event) {
     if (event.target && event.target.name === 'package_ids[]') {
         window.refreshCategoryQuotasForSelectedPackages();
     }
-    if (event.target && event.target.id === 'sesModalMode') {
+    if (event.target && (event.target.id === 'sesModalMode' || event.target.id === 'sesModalAllowRetake')) {
         syncSessionModeFields();
     }
 });
@@ -3128,8 +3167,12 @@ function initCbtLiveMonitor() {
             const passLabel = att.pass_label ? String(att.pass_label) : (isPass ? 'Lulus' : 'Belum Memenuhi');
             const passDetail = att.pass_detail ? String(att.pass_detail) : '';
             scoreCellHtml =
-                '<span class="bank-key" title="Nilai Akhir CBT">' + sc + '</span>' +
+                '<span class="bank-key" title="Nilai resmi CBT (nilai tertinggi bila mengulang)">' + sc + '</span>' +
                 '<span class="cbt-pass-label ' + (isPass ? 'is-pass' : 'is-fail') + '"' + (passDetail ? ' title="' + escapeHtml(passDetail) + '"' : '') + '>' + escapeHtml(passLabel) + '</span>';
+            if (Number(att.attempt_no) > 1) {
+                const thisScore = (att.attempt_score !== null && att.attempt_score !== att.score) ? ' · nilai percobaan ini ' + escapeHtml(att.attempt_score) : '';
+                scoreCellHtml += '<div style="font-size:10.5px;color:#475569;margin-top:3px" title="Nilai resmi adalah nilai tertinggi dari seluruh percobaan">🔁 Percobaan ke-' + Number(att.attempt_no) + thisScore + '</div>';
+            }
         } else {
             const sc = att.score !== null ? Number(att.score).toFixed(1) : '0.0';
             scoreCellHtml =

@@ -1026,7 +1026,9 @@ if (!function_exists('ensureTutorialRplCbtTables')) {
             ['token_required', 'INT NOT NULL DEFAULT 0'],
             ['shuffle_on_violation', 'INT NOT NULL DEFAULT 1'],
             ['mode', "VARCHAR(20) NOT NULL DEFAULT 'resmi'"],
-            ['max_attempts', 'INT NOT NULL DEFAULT 1']
+            ['max_attempts', 'INT NOT NULL DEFAULT 1'],
+            // Ujian resmi: 1 = peserta di bawah KKM boleh mengerjakan ulang hingga max_attempts (0 = tanpa batas)
+            ['allow_retake', 'INT NOT NULL DEFAULT 0']
         ] as [$col, $def]) {
             try {
                 $pdo->exec("ALTER TABLE tutorial_rpl_cbt_sessions ADD COLUMN $col $def");
@@ -1052,6 +1054,49 @@ if (!function_exists('ensureTutorialRplCbtTables')) {
         } catch (Throwable $e) {}
         try {
             $pdo->exec("ALTER TABLE tutorial_rpl_cbt_attempts ADD COLUMN submitted INT NOT NULL DEFAULT 0");
+        } catch (Throwable $e) {}
+        // Percobaan ulang ujian resmi (sesi allow_retake): nomor percobaan baris aktif, nilai tertinggi
+        // seluruh percobaan (nilai resmi), dan penanda peserta sudah menekan "Coba Lagi".
+        foreach ([
+            ['attempt_no', 'INT NOT NULL DEFAULT 1'],
+            ['best_score', 'DECIMAL(5,2) DEFAULT NULL'],
+            ['retake_requested_at', 'INT DEFAULT NULL'],
+        ] as [$col, $def]) {
+            try {
+                $pdo->exec("ALTER TABLE tutorial_rpl_cbt_attempts ADD COLUMN $col $def");
+            } catch (Throwable $e) {}
+        }
+        // Arsip percobaan sebelumnya. Baris aktif tetap satu per (user_id, class_id); percobaan lama
+        // dipindah ke sini beserta butir soalnya agar riwayat & lembar jawaban tetap dapat ditinjau.
+        $pdo->exec("CREATE TABLE IF NOT EXISTS tutorial_rpl_cbt_attempt_archive (
+            id INT NOT NULL PRIMARY KEY,
+            user_id INT NOT NULL,
+            class_id INT NOT NULL,
+            session_id INT DEFAULT NULL,
+            package_id INT DEFAULT NULL,
+            attempt_no INT NOT NULL DEFAULT 1,
+            started_at INT NOT NULL,
+            deadline_at INT DEFAULT NULL,
+            submitted_at INT DEFAULT NULL,
+            correct_count INT DEFAULT NULL,
+            total_questions INT NOT NULL DEFAULT 25,
+            score DECIMAL(5,2) DEFAULT NULL,
+            archived_at INT NOT NULL
+        )$engine");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS tutorial_rpl_cbt_archive_items (
+            archive_id INT NOT NULL,
+            question_id INT NOT NULL,
+            position INT NOT NULL,
+            category VARCHAR(80) DEFAULT NULL,
+            question_text TEXT DEFAULT NULL,
+            options_json TEXT DEFAULT NULL,
+            correct_answer CHAR(1) DEFAULT NULL,
+            answer CHAR(1) DEFAULT NULL,
+            flagged INT NOT NULL DEFAULT 0,
+            PRIMARY KEY(archive_id, position)
+        )$engine");
+        try {
+            $pdo->exec("CREATE INDEX idx_tutorial_cbt_archive_user_class ON tutorial_rpl_cbt_attempt_archive (user_id, class_id)");
         } catch (Throwable $e) {}
 
         // Inisialisasi dan sinkronisasi Paket Soal, Sesi Ujian, & Data Soal CBT Pretes
@@ -1496,6 +1541,7 @@ if (!function_exists('tutorialRplCbtGetSessions')) {
             $ses['scoring_method'] = !empty($ses['scoring_method']) ? $ses['scoring_method'] : 'standar';
             $ses['mode'] = !empty($ses['mode']) ? $ses['mode'] : 'resmi';
             $ses['max_attempts'] = (int)($ses['max_attempts'] ?? 1);
+            $ses['allow_retake'] = ($ses['mode'] === 'resmi' && !empty($ses['allow_retake'])) ? 1 : 0;
             $ses['token_required'] = (int)($ses['token_required'] ?? (!empty($ses['token']) ? 1 : 0));
 
             if (!empty($ses['category_quotas'])) {
@@ -1558,7 +1604,8 @@ if (!function_exists('tutorialRplCbtGetSession')) {
                 'exam_open' => 0,
                 'is_active' => 0,
                 'mode' => 'resmi',
-                'max_attempts' => 1
+                'max_attempts' => 1,
+                'allow_retake' => 0
             ];
         }
         $ses['package_ids'] = json_decode((string)($ses['package_ids_json'] ?? '[]'), true) ?: [];
@@ -1786,7 +1833,19 @@ if (!function_exists('tutorialRplCbtSaveSession')) {
                 $isActive = 1;
             }
         }
-        $maxAttempts = $mode === 'tryout' ? max(0, min(99, (int)($input['max_attempts'] ?? 0))) : 1;
+        // Ujian resmi boleh diulang (peserta di bawah KKM) bila allow_retake dicentang; batas total
+        // pengerjaan termasuk yang pertama: 0 = tanpa batas, minimal 2 bila dibatasi.
+        $allowRetake = ($mode === 'resmi' && (int)($input['allow_retake'] ?? 0) === 1) ? 1 : 0;
+        if ($mode === 'tryout') {
+            $maxAttempts = max(0, min(99, (int)($input['max_attempts'] ?? 0)));
+        } elseif ($allowRetake === 1) {
+            $maxAttempts = (int)($input['retake_max_attempts'] ?? 2);
+            if ($maxAttempts < 0 || $maxAttempts === 1 || $maxAttempts > 99) {
+                throw new InvalidArgumentException('Batas total pengerjaan untuk sesi yang boleh diulang harus 2–99 kali, atau 0 untuk tanpa batas.');
+            }
+        } else {
+            $maxAttempts = 1;
+        }
         $examOpen = array_key_exists('exam_open', $input) ? ((int)$input['exam_open'] === 1 ? 1 : 0) : null;
         if ($mode === 'tryout') $examOpen = 1;
 
@@ -1796,12 +1855,12 @@ if (!function_exists('tutorialRplCbtSaveSession')) {
                 title = ?, description = ?, package_ids_json = ?, category_quotas_json = ?,
                 camera_mode = ?, duration_minutes = ?, scoring_method = ?, passing_grade = ?,
                 start_time = ?, end_time = ?, token = ?, token_required = ?,
-                shuffle_on_violation = ?, is_active = ?, mode = ?, max_attempts = ?";
+                shuffle_on_violation = ?, is_active = ?, mode = ?, max_attempts = ?, allow_retake = ?";
             $params = [
                 $title, $description !== '' ? $description : null, $packageIdsJson, $categoryQuotasJson,
                 $cameraMode, $duration, $scoringMethod, $passingGrade,
                 $startTime, $endTime, $token, $tokenRequired,
-                $shuffleOnViolation, $isActive, $mode, $maxAttempts
+                $shuffleOnViolation, $isActive, $mode, $maxAttempts, $allowRetake
             ];
             if ($code !== '') {
                 $sql .= ", code = ?";
@@ -1824,21 +1883,21 @@ if (!function_exists('tutorialRplCbtSaveSession')) {
             }
             if ($programScope !== null) {
                 $stmt = $pdo->prepare("INSERT INTO tutorial_rpl_cbt_sessions
-                    (code, title, description, package_ids_json, category_quotas_json, camera_mode, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, mode, max_attempts, exam_open, program_scope)
+                    (code, title, description, package_ids_json, category_quotas_json, camera_mode, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, mode, max_attempts, allow_retake, exam_open, program_scope)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $stmt->execute([
+                    $code, $title, $description !== '' ? $description : null, $packageIdsJson, $categoryQuotasJson,
+                    $cameraMode, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
+                    $token, $tokenRequired, $shuffleOnViolation, $isActive, $mode, $maxAttempts, $allowRetake, $examOpen ?? 1, $programScope
+                ]);
+            } else {
+                $stmt = $pdo->prepare("INSERT INTO tutorial_rpl_cbt_sessions
+                    (code, title, description, package_ids_json, category_quotas_json, camera_mode, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, mode, max_attempts, allow_retake, exam_open)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 $stmt->execute([
                     $code, $title, $description !== '' ? $description : null, $packageIdsJson, $categoryQuotasJson,
                     $cameraMode, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
-                    $token, $tokenRequired, $shuffleOnViolation, $isActive, $mode, $maxAttempts, $examOpen ?? 1, $programScope
-                ]);
-            } else {
-                $stmt = $pdo->prepare("INSERT INTO tutorial_rpl_cbt_sessions
-                    (code, title, description, package_ids_json, category_quotas_json, camera_mode, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, mode, max_attempts, exam_open)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $stmt->execute([
-                    $code, $title, $description !== '' ? $description : null, $packageIdsJson, $categoryQuotasJson,
-                    $cameraMode, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
-                    $token, $tokenRequired, $shuffleOnViolation, $isActive, $mode, $maxAttempts, $examOpen ?? 1
+                    $token, $tokenRequired, $shuffleOnViolation, $isActive, $mode, $maxAttempts, $allowRetake, $examOpen ?? 1
                 ]);
             }
             return (int)$pdo->lastInsertId();
@@ -2177,10 +2236,11 @@ if (!function_exists('tutorialRplCbtSubmitAttempt')) {
                     correct_count = ?,
                     total_questions = ?,
                     score = ?,
+                    best_score = ?,
                     submitted = 1
                 WHERE id = ?
             ");
-            $stmt->execute([$now, $correctCount, $totalQuestions, $score, $existingId]);
+            $stmt->execute([$now, $correctCount, $totalQuestions, $score, $score, $existingId]);
         } else {
             $stmt = $pdo->prepare("
                 INSERT INTO tutorial_rpl_cbt_attempts (user_id, class_id, started_at, submitted_at, correct_count, total_questions, score, submitted)
@@ -2246,6 +2306,15 @@ if (!function_exists('tutorialRplCbtResetAttempt')) {
             $pdo->prepare("DELETE FROM tutorial_rpl_cbt_items WHERE attempt_id = ?")->execute([$attemptId]);
         }
         $pdo->prepare("DELETE FROM tutorial_rpl_cbt_attempts WHERE user_id = ? AND class_id = ?")->execute([$userId, $classId]);
+        // Percobaan ulang yang diarsipkan ikut dihapus agar jatah pengerjaan & nilai tertinggi mulai dari nol.
+        try {
+            $stmtArc = $pdo->prepare("SELECT id FROM tutorial_rpl_cbt_attempt_archive WHERE user_id = ? AND class_id = ?");
+            $stmtArc->execute([$userId, $classId]);
+            foreach ($stmtArc->fetchAll(PDO::FETCH_COLUMN) as $archiveId) {
+                $pdo->prepare("DELETE FROM tutorial_rpl_cbt_archive_items WHERE archive_id = ?")->execute([(int)$archiveId]);
+            }
+            $pdo->prepare("DELETE FROM tutorial_rpl_cbt_attempt_archive WHERE user_id = ? AND class_id = ?")->execute([$userId, $classId]);
+        } catch (Throwable $e) {}
 
         // Kembalikan status di tutorial_rpl_members
         $stmtM = $pdo->prepare("SELECT id, nilai_praktik FROM tutorial_rpl_members WHERE user_id = ? AND class_id = ?");
@@ -2394,10 +2463,10 @@ if (!function_exists('tutorialRplCbtResultWhere')) {
         }
 
         if ($withPass && $f['pass_filter'] === 'lulus') {
-            $conds[] = '(a.submitted_at IS NOT NULL AND a.score >= :pass_min)';
+            $conds[] = '(a.submitted_at IS NOT NULL AND COALESCE(a.best_score, a.score) >= (:pass_min + 0))';
             $params[':pass_min'] = $passingGrade;
         } elseif ($withPass && $f['pass_filter'] === 'tidak_lulus') {
-            $conds[] = '(a.submitted_at IS NOT NULL AND (a.score IS NULL OR a.score < :pass_min))';
+            $conds[] = '(a.submitted_at IS NOT NULL AND (COALESCE(a.best_score, a.score) IS NULL OR COALESCE(a.best_score, a.score) < (:pass_min + 0)))';
             $params[':pass_min'] = $passingGrade;
         }
 
@@ -2430,8 +2499,8 @@ if (!function_exists('tutorialRplCbtResultPassCounts')) {
 
         $sqlBase = "
             SELECT
-                SUM(CASE WHEN a.submitted_at IS NOT NULL AND a.score >= :pass_min1 THEN 1 ELSE 0 END) AS lulus_count,
-                SUM(CASE WHEN a.submitted_at IS NOT NULL AND (a.score IS NULL OR a.score < :pass_min2) THEN 1 ELSE 0 END) AS tidak_lulus_count
+                SUM(CASE WHEN a.submitted_at IS NOT NULL AND COALESCE(a.best_score, a.score) >= (:pass_min1 + 0) THEN 1 ELSE 0 END) AS lulus_count,
+                SUM(CASE WHEN a.submitted_at IS NOT NULL AND (COALESCE(a.best_score, a.score) IS NULL OR COALESCE(a.best_score, a.score) < (:pass_min2 + 0)) THEN 1 ELSE 0 END) AS tidak_lulus_count
             FROM tutorial_rpl_cbt_attempts a
             JOIN users u ON a.user_id = u.id
             LEFT JOIN $classTable c ON a.class_id = c.id
@@ -2882,6 +2951,19 @@ if (!function_exists('tutorialRplCbtImportQuestions')) {
 /**
  * Format data butir soal untuk ekspor Excel XLSX.
  */
+if (!function_exists('tutorialCbtOfficialScore')) {
+    /**
+     * Nilai resmi CBT sebuah baris attempt: nilai tertinggi seluruh percobaan (best_score) bila ada,
+     * selain itu nilai attempt itu sendiri. null bila belum ada nilai.
+     */
+    function tutorialCbtOfficialScore(array $attempt): ?float {
+        foreach (['best_score', 'score'] as $col) {
+            if (isset($attempt[$col]) && $attempt[$col] !== '') return (float)$attempt[$col];
+        }
+        return null;
+    }
+}
+
 if (!function_exists('tutorialCbtEvaluateGraduation')) {
     /**
      * Evaluasi status kelulusan CBT berdasarkan program:
