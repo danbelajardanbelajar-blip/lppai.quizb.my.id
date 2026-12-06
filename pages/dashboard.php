@@ -26,8 +26,6 @@ require_once __DIR__ . '/../includes/menu-rules.php';
 $menuRuleContext = menuRuleContext($pdo, $user, 'mahasiswa');
 // Pengumuman & tryout (dihitung sebelum header) hanya dikecualikan bagi peserta tutorial aktif.
 $hidePretesAnnouncements = $menuRuleContext->fact('tutorial_aktif');
-// Riwayat pretes aktif maupun nonaktif: fitur absensi pretes tidak ditampilkan di dashboard.
-$hideDashboardAttendance = !menuRuleVisible('mhs.card.absensi', $menuRuleContext);
 
 // Get pretes status
 $stmt = $pdo->prepare("SELECT pr.*, ps.tanggal, ps.ruangan FROM pretes_results pr LEFT JOIN pretes_schedules ps ON pr.pretes_schedule_id = ps.id WHERE pr.user_id = ? ORDER BY pr.created_at DESC LIMIT 1");
@@ -273,6 +271,9 @@ $menuRuleContext = $menuRuleContext->with([
     'jumat_pertama' => $isFirstFriday,
 ]);
 $showCard = static fn(string $key): bool => menuRuleVisible($key, $menuRuleContext);
+// Scan absensi pretes hidup di dalam kartu Jadwal & Status Pretes: tampil hanya bila peserta pretes periode aktif
+// (mhs.card.absensi) DAN kartu jadwalnya tampil. Skrip pemindai dimuat hanya saat itu.
+$hideDashboardAttendance = !($showCard('mhs.card.absensi') && $showCard('mhs.card.jadwal_pretes'));
 
 include __DIR__ . '/../includes/header.php';
 ?>

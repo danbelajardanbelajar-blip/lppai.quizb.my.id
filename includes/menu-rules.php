@@ -170,8 +170,10 @@ function menuRuleItems(): array {
             'rule' => ['all' => ['menu_tutorial_tampil', 'tutorial_terdaftar']]],
         'mhs.sidebar.tutorial_sertifikat' => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Scan Pengambilan Sertifikat (Tutorial)',
             'rule' => ['all' => ['menu_tutorial_tampil', 'sertifikat_tutorial_tersedia']]],
+        // Scan QR absensi di ruang ujian: tampil selama mahasiswa terdaftar pada periode pretes yang sedang dibuka
+        // (sebelumnya terbalik: disembunyikan saat pretes berjalan dan baru muncul setelah selesai).
         'mhs.sidebar.absensi_pretes'      => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Absensi', 'label' => 'Absensi Pretes',
-            'rule' => ['all' => ['menu_pretes_tampil'], 'none' => ['sedang_pretes']]],
+            'rule' => ['all' => ['pretes_terdaftar_periode_aktif'], 'none' => ['lulus_pretes']]],
         // Absensi tutorial hanya untuk peserta periode sekarang (tahun ajaran ini atau mengulang), bukan alumni lama.
         'mhs.sidebar.absensi_tutorial'    => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Absensi', 'label' => 'Absensi Tutorial',
             'rule' => ['all' => ['menu_tutorial_tampil', 'tutorial_terdaftar', 'tutorial_peserta_berlaku'], 'none' => ['sedang_pretes']]],
@@ -198,7 +200,9 @@ function menuRuleItems(): array {
             'rule' => ['all' => ['menu_pretes_tampil', 'beranda_pendaftaran_pretes', 'beranda_pretes_selesai'], 'none' => ['beranda_cbt_terkumpul']]],
         'mhs.card.tutorial_terdaftar' => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Tutorial', 'label' => 'Pendaftaran Tutorial Saya', 'rule' => 'beranda_tutorial_reguler'],
         'mhs.card.pengumuman'         => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Informasi', 'label' => 'Pengumuman Terbaru', 'rule' => $always],
-        'mhs.card.absensi'            => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Absensi', 'label' => 'Kartu Absensi', 'rule' => ['none' => ['pretes_terdaftar']]],
+        // Tombol & banner scan absensi di dalam kartu "Jadwal & Status Pretes" (aturan lama saling meniadakan sehingga tidak pernah tampil).
+        'mhs.card.absensi'            => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Absensi', 'label' => 'Scan Absensi Pretes (dalam kartu Jadwal Pretes)',
+            'rule' => ['all' => ['pretes_terdaftar_periode_aktif'], 'none' => ['lulus_pretes']]],
 
         // ── Tutor (role dosen): sidebar ───────────────────────────────────────
         'dosen.sidebar.dashboard'       => ['role' => 'dosen', 'area' => 'sidebar', 'group' => 'Dashboard', 'label' => 'Dashboard Dosen', 'rule' => $always],

@@ -1,3 +1,30 @@
+## 2026-12-06 15:06:48 +0700 — Absensi pretes (scan QR): menu dan tombol beranda dihidupkan
+
+**ID:** ABSENSI-PRETES-HIDUP · **Parent Git:** 14071e9.
+
+**Perubahan dan alasan:** Perbaikan temuan inspeksi #5 dan #6, setelah pengguna menjawab bahwa scan QR absensi pretes **masih dipakai** (2026-12-06). Fitur: mahasiswa memindai QR yang ditampilkan Dosen Penguji di ruang ujian sehingga statusnya "Hadir". Data produksi sebelumnya: 41 sesi QR dibuat dosen (4–24 November), tetapi 0 dari 547 pendaftaran pretes tercatat Hadir, karena kedua jalan masuk tersembunyi.
+
+- **Menu Absensi Pretes (#5):** aturan lama terbalik (disembunyikan saat pretes berjalan, muncul setelah selesai). Kini tampil bila mahasiswa **terdaftar pada periode pretes yang sedang dibuka untuk programnya** dan belum lulus pretes, termasuk peserta tutorial yang ikut pretes. Setelah periode selesai menu hilang.
+- **Scan di beranda (#6):** syarat kartu "Jadwal & Status Pretes" (harus terdaftar pretes) dan "Kartu Absensi" (harus tidak terdaftar pretes) saling meniadakan, sehingga tombol, banner, dan sekitar 280 baris skrip pemindai tidak pernah tampil tetapi tetap dikirim ke tiap mahasiswa tanpa pendaftaran. Kini item `mhs.card.absensi` memakai syarat yang sama dengan menu, dan tombol/banner/skrip hanya muncul bila item itu **dan** kartu jadwal pretes tampil. Label item di Manajemen Menu diganti menjadi "Scan Absensi Pretes (dalam kartu Jadwal Pretes)".
+- Halaman `absensi-pretes.php` dan AJAX pemindai tidak diubah (token QR, kecocokan hari/penguji/ruangan, dan sesi terbuka sudah dijaga di server).
+
+Tidak terlihat hari ini: kedua periode pretes (Semua dan RPL) berstatus selesai, sehingga tampilan baru muncul saat admin membuka periode pretes berikutnya.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/menu-rules.php` — 2026-12-06 15:06:08 WIB: baris 173–176 aturan menu Absensi Pretes; 203–205 aturan dan label `mhs.card.absensi`.
+- `pages/dashboard.php` — 2026-12-06 15:06:08 WIB: baris 29–30 definisi lama `$hideDashboardAttendance` dihapus; 274–276 definisi baru setelah `$showCard` (item absensi dan kartu jadwal pretes).
+- `tests/menu-rules-test.php` — 2026-12-06 15:06:22 WIB: bagian 1d (semua kombinasi kondisi) dan pengecualian rumus lama.
+- `tests/dashboard-cbt-submitted-test.php` — 2026-12-06 15:06:38 WIB: Test 1, 2, dan 6 memeriksa tombol/skrip scan muncul hanya untuk peserta pretes periode aktif.
+- `tests/pretes-aktif-hide-tutorial-menu-test.php` — 2026-12-06 15:06:48 WIB: Absensi Pretes tampil saat pretes aktif dan hilang setelah selesai.
+
+**Verifikasi:**
+- `php -l` lulus.
+- `tests/menu-rules-test.php`, `dashboard-cbt-submitted-test.php`, `pretes-aktif-hide-tutorial-menu-test.php` lulus.
+- Seluruh 148 tes PHP: 35 gagal, sama persis dengan sebelum perubahan (kegagalan lama).
+- `git diff --check` lulus.
+- Belum diuji dengan periode pretes aktif dan login nyata di produksi; saat ini tidak ada periode aktif.
+
 ## 2026-12-06 14:37:02 +0700 — Menu tutorial & absensi: alumni tidak lagi diarahkan ke absensi; Absensi al Khidmah untuk semua mahasiswa
 
 **ID:** MENU-TUTORIAL-ABSENSI · **Parent Git:** b8536f3.

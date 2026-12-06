@@ -72,7 +72,6 @@ function legacyMahasiswaCards(array $f, bool $sidebarHidePretes): array {
         'mhs.card.pretes_selesai' => !$sidebarHidePretes && $f['beranda_pendaftaran_pretes'] && $f['beranda_pretes_selesai'] && !$f['beranda_cbt_terkumpul'],
         'mhs.card.tutorial_terdaftar' => $f['beranda_tutorial_reguler'],
         'mhs.card.pengumuman' => true,
-        'mhs.card.absensi' => !$hideDashboardAttendance,
     ];
 }
 
@@ -98,7 +97,7 @@ foreach (combos($sidebarFacts) as $facts) {
         // Tiga menu pendaftaran memakai aturan baru (bagian 1b), bukan rumus lama.
         if (in_array($key, ['mhs.sidebar.pretes_daftar', 'mhs.sidebar.rpl_daftar', 'mhs.sidebar.tutorial_pendaftaran'], true)) continue;
         // Menu tutorial/absensi memakai aturan baru (bagian 1c).
-        if (in_array($key, ['mhs.sidebar.tutorial_rincian_nilai', 'mhs.sidebar.tutorial_kelulusan', 'mhs.sidebar.absensi_tutorial', 'mhs.sidebar.absensi_alkhidmah'], true)) continue;
+        if (in_array($key, ['mhs.sidebar.tutorial_rincian_nilai', 'mhs.sidebar.tutorial_kelulusan', 'mhs.sidebar.absensi_tutorial', 'mhs.sidebar.absensi_alkhidmah', 'mhs.sidebar.absensi_pretes'], true)) continue;
         if (menuRuleVisible($key, $ctx) !== $expected) {
             $check(false, "Sidebar {$key} berbeda dari rumus lama untuk " . json_encode($facts));
             break 2;
@@ -180,6 +179,19 @@ $check(menuRuleVisible('mhs.sidebar.tutorial_info', $pretesBelumTutorial) && !me
 foreach ([[], ['program_rpl' => true], ['pretes_terdaftar' => true, 'pretes_aktif' => true], ['lulus_pretes' => true, 'pretes_terdaftar' => true], ['tutorial_aktif' => true, 'tutorial_terdaftar' => true]] as $facts) {
     $check(menuRuleVisible('mhs.sidebar.absensi_alkhidmah', new MenuRuleContext('mahasiswa', $facts)), 'Absensi al Khidmah tampil untuk semua mahasiswa: ' . json_encode($facts));
 }
+
+// ── 1d. Absensi pretes (scan QR): hanya peserta periode pretes yang dibuka, belum lulus ──
+foreach (combos(['pretes_terdaftar_periode_aktif', 'lulus_pretes', 'pretes_terdaftar', 'pretes_aktif', 'tutorial_aktif', 'program_rpl']) as $f) {
+    $ctx = new MenuRuleContext('mahasiswa', $f);
+    $want = $f['pretes_terdaftar_periode_aktif'] && !$f['lulus_pretes'];
+    foreach (['mhs.sidebar.absensi_pretes', 'mhs.card.absensi'] as $key) {
+        if (menuRuleVisible($key, $ctx) !== $want) { $check(false, "Absensi pretes {$key} salah untuk " . json_encode($f)); break 2; }
+    }
+}
+$check(menuRuleVisible('mhs.sidebar.absensi_pretes', new MenuRuleContext('mahasiswa', ['pretes_terdaftar_periode_aktif' => true, 'tutorial_aktif' => true, 'tutorial_terdaftar' => true])),
+    'Absensi Pretes tampil saat pretes berjalan, juga bagi peserta tutorial yang ikut pretes');
+$check(!menuRuleVisible('mhs.sidebar.absensi_pretes', new MenuRuleContext('mahasiswa', ['pretes_terdaftar' => true])), 'Periode pretes sudah selesai: Absensi Pretes tidak lagi tampil');
+$check(!menuRuleVisible('mhs.sidebar.absensi_pretes', new MenuRuleContext('mahasiswa', ['pretes_aktif' => true])), 'Pretes dibuka tapi belum mendaftar: tidak ada yang diabsen');
 
 // ── 2. Kartu beranda mahasiswa: semua kombinasi yang relevan ────────────────
 $cardFacts = ['pretes_terdaftar', 'tutorial_aktif', 'program_rpl', 'rpl_terdaftar', 'jumat_pertama', 'beranda_tryout_dibuka',

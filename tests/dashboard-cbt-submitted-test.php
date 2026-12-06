@@ -286,6 +286,9 @@ $check(str_contains($html1, 'Jadwal & Status Pretes Anda'), 'Test 1: Menampilkan
 $check(str_contains($html1, 'Wajib Mengikuti Tryout Pretes'), 'Test 1: Menampilkan banner wajib tryout saat sesi tryout dibuka');
 $check(str_contains($html1, '⏳ Menunggu'), 'Test 1: Stat status menunjukkan ⏳ Menunggu');
 $check(!str_contains($html1, 'Hasil CBT Pretes Saya'), 'Test 1: Tidak menampilkan kartu hasil CBT');
+// Absensi pretes (scan QR) hidup bagi peserta periode pretes yang dibuka; sebelumnya tidak pernah tampil.
+$check(str_contains($html1, 'Scan Absensi Pretes') && str_contains($html1, 'togglePretesScanner()') && str_contains($html1, 'html5QrCodePretes') && str_contains($html1, '⏳ Belum Absen'),
+    'Test 1: Peserta pretes periode aktif melihat tombol, banner, dan skrip scan absensi pretes');
 
 echo "\n=== TEST 2: Mahasiswa sudah submit CBT dengan nilai < 80 (e.g. 76) ===\n";
 $user2 = [
@@ -322,6 +325,7 @@ $check(str_contains($html2, 'Hasil CBT Pretes Saya'), 'Test 2: Menampilkan kartu
 $check(str_contains($html2, 'Mohon maaf, nilai CBT Pretes Anda tidak mencapai nilai minimal (80)'), 'Test 2: Menampilkan pesan maaf nilai tidak mencapai 80');
 $check(str_contains($html2, 'href="https://example.test/tutorial-rpl.php"'), 'Test 2: Menampilkan tombol pendaftaran Tutorial RPL ke /tutorial-rpl.php');
 $check(!str_contains($html2, PRETES_RPL_DRIVE_URL), 'Test 2: Tidak menampilkan folder Google Drive tugas RPL');
+$check(!str_contains($html2, 'togglePretesScanner()') && !str_contains($html2, 'html5QrCodePretes'), 'Test 2: Setelah CBT dikumpulkan kartu jadwal hilang, skrip scan absensi tidak dimuat');
 
 echo "\n=== TEST 3: Mahasiswa sudah submit CBT dengan nilai >= 80 (e.g. 84) ===\n";
 $user3 = [
@@ -430,6 +434,7 @@ $tutorialStudent = static function (int $id, string $year, string $status, ?stri
     return $user;
 };
 $alumni = $renderDashboard($tutorialStudent(601, '2025-2026', 'lulus', '15/LPPAI'));
+$check(!str_contains($alumni, 'togglePretesScanner()') && !str_contains($alumni, 'html5QrCodePretes') && !str_contains($alumni, 'Scan Absensi Pretes'), 'Test 6: Mahasiswa tanpa pendaftaran pretes tidak menerima skrip/tombol scan absensi pretes');
 $check(!str_contains($alumni, 'Kelas Tutorial Saya') && !str_contains($alumni, 'dashboard-tutorial-reguler-cbt') && !str_contains($alumni, 'Pilihan Hari Tutorial'),
     'Test 6: Lulusan 2025-2026 tidak dianggap peserta periode 2026-2027');
 $repeater = $renderDashboard($tutorialStudent(602, '2025-2026', 'terdaftar', null));

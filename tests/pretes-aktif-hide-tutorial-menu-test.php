@@ -155,6 +155,8 @@ assert(strpos($sidebarMhsAktif, 'ambil-sertifikat.php') === false, "[FAIL] Link 
 
 assert(strpos($sidebarMhsAktif, '<div class="menu-label">Absensi</div>') !== false, "[FAIL] Menu Absensi (al Khidmah untuk semua mahasiswa) harus tampil saat pretes aktif");
 assert(strpos($sidebarMhsAktif, 'absensi-tutorial.php') === false, "[FAIL] Link absensi-tutorial.php harus disembunyikan saat pretes aktif");
+// Scan QR absensi pretes harus tersedia justru saat pretes berjalan (aturan lama terbalik).
+assert(strpos($sidebarMhsAktif, 'absensi-pretes.php') !== false, "[FAIL] Link absensi-pretes.php harus tampil saat pretes aktif bagi peserta yang terdaftar");
 assert(strpos($sidebarMhsAktif, 'absensi-alkhidmah.php') !== false, "[FAIL] Link absensi-alkhidmah.php harus tampil untuk semua mahasiswa, juga saat pretes aktif");
 
 echo " [PASS] Mahasiswa pretes aktif: seluruh menu Tutorial & Absensi tersembunyi 100%\n";
@@ -166,6 +168,7 @@ $sidebarMhsSelesai = renderSidebarForUser($pdo, $mhs1);
 assert(strpos($sidebarMhsSelesai, '<div class="menu-label">Tutorial</div>') !== false, "[FAIL] Menu Tutorial harus tampil saat periode pretes selesai");
 assert(strpos($sidebarMhsSelesai, 'tutorial-pendaftaran.php') !== false, "[FAIL] Link tutorial-pendaftaran.php harus tampil saat periode pretes selesai");
 assert(strpos($sidebarMhsSelesai, '<div class="menu-label">Absensi</div>') !== false, "[FAIL] Menu Absensi harus tampil saat periode pretes selesai");
+assert(strpos($sidebarMhsSelesai, 'absensi-pretes.php') === false, "[FAIL] Link absensi-pretes.php tidak berguna lagi setelah periode pretes selesai");
 
 echo " [PASS] Mahasiswa periode pretes selesai: menu Tutorial & Absensi tampil normal untuk pendaftaran tutorial\n";
 
