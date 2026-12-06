@@ -58,6 +58,8 @@ try {
             if (empty($tutors)) {
                 throw new InvalidArgumentException('Periode belum memiliki jadwal dosen dan kuota. Tambahkan minimal satu dosen terlebih dahulu.');
             }
+            $pretesBlock = tutorialOpeningBlockedByPretes($pdo, 'rpl');
+            if ($pretesBlock) throw new InvalidArgumentException($pretesBlock);
             $pdo->beginTransaction();
             try {
                 $pdo->exec("UPDATE tutorial_rpl_registration_periods SET active_slot = NULL WHERE active_slot = 1");
@@ -303,7 +305,12 @@ function renderPengujiSelect($day, $tutorsList, $isEdit = false, $defaultPenguji
 }
 
 include __DIR__ . '/../includes/header.php';
+$pretesNotice = tutorialOpeningBlockedByPretes($pdo, 'rpl');
 ?>
+
+<?php if ($pretesNotice): ?>
+    <div class="alert alert-warning" role="alert"><strong>Perhatian admin:</strong> <?= $escape($pretesNotice) ?></div>
+<?php endif; ?>
 
 <?php if ($error): ?>
     <div class="alert alert-danger" role="alert"><?= $escape($error) ?></div>

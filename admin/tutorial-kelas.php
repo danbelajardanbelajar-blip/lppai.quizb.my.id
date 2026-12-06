@@ -5,6 +5,7 @@
 define('PAGE_TITLE', 'Kelola Gelombang Pendaftaran');
 require_once __DIR__ . '/../includes/auth.php';
 requireAdmin();
+require_once __DIR__ . '/../includes/tutorial-pretes-gate.php';
 
 $pdo = getDBConnection();
 $pdo->exec("CREATE TABLE IF NOT EXISTS master_gelombang (
@@ -67,7 +68,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $tkamis = $cleanTutors($_POST['tutors_kamis'] ?? []);
             $tjumat = $cleanTutors($_POST['tutors_jumat'] ?? []);
 
-            if (empty($semester) || empty($tahun_ajaran) || empty($gelombang)) {
+            $pretesBlock = $status === 'aktif' ? tutorialOpeningBlockedByPretes($pdo, 'reguler') : null;
+            if ($pretesBlock) {
+                $message = $pretesBlock;
+                $msgType = 'danger';
+            } elseif (empty($semester) || empty($tahun_ajaran) || empty($gelombang)) {
                 $message = 'Semua field gelombang harus diisi.';
                 $msgType = 'danger';
             } else {
@@ -100,7 +105,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $tkamis = $cleanTutors($_POST['tutors_kamis'] ?? []);
             $tjumat = $cleanTutors($_POST['tutors_jumat'] ?? []);
 
-            if ($id <= 0 || empty($semester) || empty($tahun_ajaran) || empty($gelombang)) {
+            $wasActive = false;
+            if ($id > 0) {
+                $wasStmt = $pdo->prepare("SELECT status FROM master_gelombang WHERE id = ?");
+                $wasStmt->execute([$id]);
+                $wasActive = $wasStmt->fetchColumn() === 'aktif';
+            }
+            $pretesBlock = ($status === 'aktif' && !$wasActive) ? tutorialOpeningBlockedByPretes($pdo, 'reguler') : null;
+            if ($pretesBlock) {
+                $message = $pretesBlock;
+                $msgType = 'danger';
+            } elseif ($id <= 0 || empty($semester) || empty($tahun_ajaran) || empty($gelombang)) {
                 $message = 'Data tidak valid.';
                 $msgType = 'danger';
             } else {
@@ -114,7 +129,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             }
         } elseif ($action === 'set_active') {
             $id = (int)($_POST['id'] ?? 0);
-            if ($id > 0) {
+            $pretesBlock = $id > 0 ? tutorialOpeningBlockedByPretes($pdo, 'reguler') : null;
+            if ($pretesBlock) {
+                $message = $pretesBlock;
+                $msgType = 'danger';
+            } elseif ($id > 0) {
                 $pdo->exec("UPDATE master_gelombang SET status = 'nonaktif' WHERE status = 'aktif'");
                 $pdo->prepare("UPDATE master_gelombang SET status = 'aktif' WHERE id = ?")->execute([$id]);
                 $message = 'Gelombang pendaftaran berhasil diaktifkan!';
@@ -162,6 +181,9 @@ function renderTutorSelect($day, $tutorsList, $isEdit = false) {
 
 <?php if ($message): ?>
     <div class="alert alert-<?= $msgType ?>"><?= sanitize($message) ?></div>
+<?php endif; ?>
+<?php $pretesNotice = tutorialOpeningBlockedByPretes($pdo, 'reguler'); if ($pretesNotice): ?>
+    <div class="alert alert-warning" role="alert"><strong>Perhatian admin:</strong> <?= sanitize($pretesNotice) ?></div>
 <?php endif; ?>
 
 <!-- ── Tambah Gelombang ─────────────────────────────────────────── -->

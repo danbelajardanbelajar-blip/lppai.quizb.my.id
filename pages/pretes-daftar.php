@@ -72,6 +72,8 @@ $studentProgram = (($user['role'] ?? '') === 'mahasiswa') ? pretesProgramKey($us
 $active_pretes = getActivePretesPeriod($pdo, $studentProgram);
 $isEligibleForPretes = isUserEligibleForPretesPeriod($user, $active_pretes);
 $periodSchedule = getPretesPeriodDayLabels($active_pretes);
+// Mahasiswa yang sudah lulus pretes (sesuai kriteria programnya) tidak perlu dan tidak boleh mendaftar lagi.
+$alreadyPassedPretes = ($user['role'] ?? '') === 'mahasiswa' && isUserLulusPretes($pdo, (int)$user['id']);
 
 // Ambil Pengumuman Pendaftaran Pretes Aktif
 $annPretes = null;
@@ -138,6 +140,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (($_POST['action'] ?? '') === 'daft
     } elseif ($existingReg) {
         $message = 'Anda sudah terdaftar untuk pretes periode ini.';
         $msgType = 'warning';
+    } elseif ($alreadyPassedPretes) {
+        $message = 'Anda sudah dinyatakan lulus pretes sehingga tidak perlu mendaftar lagi.';
+        $msgType = 'info';
+        http_response_code(403);
     } elseif (!$active_pretes) {
         $message = 'Pendaftaran pretes sedang ditutup atau belum dibuka.';
         $msgType = 'danger';
@@ -291,6 +297,15 @@ include __DIR__ . '/../includes/header.php';
 <!-- ═══════════════════════════════════════════════════════════════
      FORM PENDAFTARAN JIKA BELUM TERDAFTAR & BERHAK MENGIKUTI PERIODE
      ═══════════════════════════════════════════════════════════════ -->
+<?php elseif ($alreadyPassedPretes): ?>
+<div class="card" style="max-width:640px;margin:0 auto;">
+    <div class="card-body" style="text-align:center;padding:32px;">
+        <div style="font-size:44px;">🎉</div>
+        <h3 style="margin:8px 0;">Anda sudah lulus pretes</h3>
+        <p style="color:#475569;margin:0;">Berdasarkan hasil pretes Anda, pendaftaran pretes tidak diperlukan lagi. Silakan lanjutkan ke tahap berikutnya.</p>
+    </div>
+</div>
+
 <?php elseif ($active_pretes && $isEligibleForPretes): ?>
 <?php
     $jamTampil = trim((string)($active_pretes['jam'] ?? '')) ?: '13.00 WIB (Jam 1)';

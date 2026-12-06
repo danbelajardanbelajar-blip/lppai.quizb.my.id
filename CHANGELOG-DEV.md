@@ -1,3 +1,34 @@
+## 2026-12-06 15:26:48 +0700 — Tutorial tidak bisa dibuka sebelum pretes program yang sama ditutup; Daftar Pretes tolak yang lulus; hitungan dashboard per tahun ajaran
+
+**ID:** TUTORIAL-GATE-PRETES · **Parent Git:** e5b105e.
+
+**Perubahan dan alasan:** Tiga sisa temuan inspeksi, ditambah aturan baru dari pengguna (2026-12-06): *tutorial pada program yang sama tidak bisa dibuka kecuali pretes sudah ditutup, dan admin diberi tahu agar menutup pretes dulu.*
+
+- **Aturan buka tutorial (baru):** helper `tutorialOpeningBlockedByPretes()` dan `pretesActivePeriodsForProgram()`. Pretes berstatus `aktif` menahan tutorial program yang sama; target "Semua" menahan Reguler dan RPL, "RPL" hanya RPL, "Reguler" hanya Reguler. Yang ditahan hanya tindakan **membuka** (tambah gelombang aktif, ubah menjadi aktif, "Jadikan aktif", simpan periode RPL aktif). Menyimpan data nonaktif dan mengedit periode yang sudah aktif tetap boleh.
+- **Pemberitahuan admin:** pesan merah di formulir saat ditolak, spanduk kuning di halaman Tutorial Reguler dan Periode Tutorial RPL, dan pemberitahuan di Dashboard Admin (merah bila pretes dan tutorial program itu terlanjur sama-sama terbuka). Pesan menyebut periodenya dan cara menutup: Pretes › Penguji & Kuota Pretes, status Selesai.
+- **Temuan 1:** Daftar Pretes menolak mahasiswa yang sudah lulus pretes (POST ditolak 403 dengan penjelasan, halaman menampilkan kartu "sudah lulus", bukan formulir).
+- **Temuan 3:** hitungan dashboard admin dan dosen tidak lagi memakai `LIKE '%2026%'` yang ikut menangkap "2025-2026". Tahun ajaran berjalan (`tutorialCurrentAcademicYear`) dicocokkan utuh (mis. 2026-2027) setelah `/` diganti `-`. `dosen/kelas.php` (riwayat) dan `api/index.php` (tidak dipakai) sengaja tidak diubah.
+- Temuan 2 (tutorial tertunda saat tahap pretes di sisi mahasiswa) diselesaikan lewat aturan sisi admin di atas; penjaga `pretesStageGate` di sisi mahasiswa dibiarkan sebagai pengaman.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/tutorial-pretes-gate.php` (baru) — 2026-12-06 15:22:21 WIB: seluruh file (2 fungsi).
+- `admin/tutorial-kelas.php` — 2026-12-06 15:22:35 WIB: baris 71 (tambah), 114 (ubah), 132 (jadikan aktif), 185 (spanduk); require di bagian atas.
+- `admin/tutorial-rpl-periode.php` — 2026-12-06 15:22:48 WIB: baris 61 (set_active), 308 (spanduk).
+- `includes/tutorial-rpl-periods.php` — 2026-12-06 15:22:48 WIB: baris 146 di `tutorialRplSavePeriod`; require di bagian atas.
+- `admin/dashboard.php` — 2026-12-06 15:26:23 WIB: baris 13–16 (tahun berjalan), 49–52 dan 68–71 (hitungan), 89–110 (pemberitahuan).
+- `dosen/dashboard.php` — 2026-12-06 15:23:14 WIB: baris 42–47 dan 60–62 (filter tahun utuh).
+- `pages/pretes-daftar.php` — 2026-12-06 15:23:38 WIB: baris 76 (`$alreadyPassedPretes`), 143 (POST), 300 (kartu).
+- `tests/tutorial-pretes-gate-test.php` (baru) — 2026-12-06 15:24:03 WIB: semua kombinasi program/pretes, simpan periode RPL, dan pemeriksaan kode.
+- `tests/admin-dashboard-active-period-test.php`, `tests/dosen-dashboard-examiner-test.php` — 2026-12-06 15:26:14 WIB: berkas pendukung baru ditambahkan ke fixture.
+
+**Verifikasi:**
+- `php -l` lulus untuk semua file PHP yang diubah.
+- `tests/tutorial-pretes-gate-test.php`, `admin-dashboard-active-period-test.php`, `dosen-dashboard-examiner-test.php`, `tutorial-registration-rules-test.php` lulus.
+- Seluruh tes PHP: setelah perbaikan fixture dua tes dashboard, kegagalan sama dengan HEAD (35 lama; dibandingkan dengan worktree HEAD).
+- `git diff --check` lulus.
+- Belum diuji dengan login nyata di produksi. Saat ini kedua pretes berstatus selesai, jadi pemberitahuan baru muncul saat admin membuka pretes berikutnya.
+
 ## 2026-12-06 15:06:48 +0700 — Absensi pretes (scan QR): menu dan tombol beranda dihidupkan
 
 **ID:** ABSENSI-PRETES-HIDUP · **Parent Git:** 14071e9.

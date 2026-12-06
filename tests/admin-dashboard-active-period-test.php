@@ -3,6 +3,9 @@
 require_once __DIR__ . '/../includes/admin-dashboard-registrations.php';
 require_once __DIR__ . '/../includes/admin-user-profile.php';
 require_once __DIR__ . '/../includes/user-helper.php';
+require_once __DIR__ . '/../includes/tutorial-membership.php';
+require_once __DIR__ . '/../includes/tutorial-pretes-gate.php';
+require_once __DIR__ . '/../includes/tutorial-rpl-periods.php';
 define('BASE_URL', 'https://example.test');
 function isAdmin() { return true; }
 function sanitize($value) { return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8'); }
@@ -79,7 +82,7 @@ mkdir($temporary . '/includes');
 $fixtureFiles = ['admin/dashboard.php', 'includes/admin-dashboard-registrations.php', 'includes/admin-dashboard-registrations-view.php', 'includes/menu-rules.php'];
 foreach ($fixtureFiles as $file) copy(__DIR__ . '/../' . $file, $temporary . '/' . $file);
 file_put_contents($temporary . '/includes/admin-dashboard-registrations.php', '<?php // Helper already loaded by fixture.');
-foreach (['auth', 'header', 'footer'] as $file) {
+foreach (['auth', 'header', 'footer', 'tutorial-membership', 'tutorial-pretes-gate', 'tutorial-rpl-periods'] as $file) {
     file_put_contents($temporary . '/includes/' . $file . '.php', '<?php // Isolated test dependency.');
     $fixtureFiles[] = 'includes/' . $file . '.php';
 }

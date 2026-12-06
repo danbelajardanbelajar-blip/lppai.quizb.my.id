@@ -39,8 +39,12 @@ if ($isPretesExaminer) {
 }
 
 // Get tutorial classes taught by this dosen
-$stmt = $pdo->prepare("SELECT COUNT(*) FROM tutorial_classes WHERE dosen_pengampu = ? AND (semester LIKE '%2026%' OR semester LIKE '%2027%' OR semester LIKE '%2028%' OR semester LIKE '%2029%' OR semester LIKE '%2030%')");
-$stmt->execute([$user['nama_lengkap']]);
+// Tahun ajaran berjalan dicocokkan utuh (2026-2027), bukan sepotong "2026" yang ikut menangkap 2025-2026.
+require_once __DIR__ . '/../includes/tutorial-membership.php';
+$currentAcademicYear = tutorialCurrentAcademicYear($pdo)['year'];
+$yearLike = '%' . $currentAcademicYear . '-' . ($currentAcademicYear + 1) . '%';
+$stmt = $pdo->prepare("SELECT COUNT(*) FROM tutorial_classes WHERE dosen_pengampu = ? AND REPLACE(semester, '/', '-') LIKE ?");
+$stmt->execute([$user['nama_lengkap'], $yearLike]);
 $totalClasses = $stmt->fetchColumn();
 
 // Get total students in those classes
@@ -54,8 +58,8 @@ $stmt->execute([$user['nama_lengkap']]);
 $totalStudents = $stmt->fetchColumn();
 
 // Get recent classes
-$stmt = $pdo->prepare("SELECT * FROM tutorial_classes WHERE dosen_pengampu = ? AND (semester LIKE '%2026%' OR semester LIKE '%2027%' OR semester LIKE '%2028%' OR semester LIKE '%2029%' OR semester LIKE '%2030%') ORDER BY created_at DESC LIMIT 5");
-$stmt->execute([$user['nama_lengkap']]);
+$stmt = $pdo->prepare("SELECT * FROM tutorial_classes WHERE dosen_pengampu = ? AND REPLACE(semester, '/', '-') LIKE ? ORDER BY created_at DESC LIMIT 5");
+$stmt->execute([$user['nama_lengkap'], $yearLike]);
 $recentClasses = $stmt->fetchAll();
 
 include __DIR__ . '/../includes/header.php';

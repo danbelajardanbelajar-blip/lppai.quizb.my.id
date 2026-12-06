@@ -8,6 +8,12 @@ requireAdmin();
 
 $user = getCurrentUser();
 $pdo = getDBConnection();
+require_once __DIR__ . '/../includes/tutorial-membership.php';
+require_once __DIR__ . '/../includes/tutorial-pretes-gate.php';
+require_once __DIR__ . '/../includes/tutorial-rpl-periods.php';
+// Tahun ajaran berjalan (mis. 2026-2027). Dicocokkan utuh agar "2025-2026" tidak ikut terhitung sebagai 2026.
+$currentAcademicYear = tutorialCurrentAcademicYear($pdo)['year'];
+$yearPair = $currentAcademicYear . '-' . ($currentAcademicYear + 1);
 
 // Format nomor WhatsApp internasional (62...)
 if (!function_exists('formatWaDashboard')) {
@@ -42,7 +48,9 @@ if ($activePretes) {
     $stmtPretesCount->execute([$activePretes['periode']]);
     $totalPretes = $stmtPretesCount->fetchColumn();
 } else {
-    $totalPretes = $pdo->query("SELECT COUNT(*) FROM pretes_registrations WHERE (periode LIKE '%2026%' OR periode LIKE '%2027%' OR periode LIKE '%2028%' OR periode LIKE '%2029%' OR periode LIKE '%2030%')")->fetchColumn();
+    $stmtPretesYear = $pdo->prepare("SELECT COUNT(*) FROM pretes_registrations WHERE REPLACE(periode, '/', '-') LIKE ?");
+    $stmtPretesYear->execute(['%' . $yearPair . '%']);
+    $totalPretes = $stmtPretesYear->fetchColumn();
 }
 
 // Peserta Tutorial: Hitung peserta periode aktif jika ada, fallback ke rentang tahun aktif
@@ -59,7 +67,9 @@ if ($activeTutorial) {
     $stmtTutCount->execute([$targetGel, $targetGel, $targetThn, $targetThn]);
     $totalTutorial = $stmtTutCount->fetchColumn();
 } else {
-    $totalTutorial = $pdo->query("SELECT COUNT(*) FROM tutorial_registrations WHERE (tahun_ajaran LIKE '%2025%' OR tahun_ajaran LIKE '%2026%' OR tahun_ajaran LIKE '%2027%' OR tahun_ajaran LIKE '%2028%' OR tahun_ajaran LIKE '%2029%' OR tahun_ajaran LIKE '%2030%')")->fetchColumn();
+    $stmtTutYear = $pdo->prepare("SELECT COUNT(*) FROM tutorial_registrations WHERE REPLACE(tahun_ajaran, '/', '-') LIKE ?");
+    $stmtTutYear->execute(['%' . $yearPair . '%']);
+    $totalTutorial = $stmtTutYear->fetchColumn();
 }
 
 $totalKelas = $pdo->query("SELECT COUNT(*) FROM tutorial_classes")->fetchColumn();
@@ -77,8 +87,25 @@ $showCard = static fn(string $key): bool => menuRuleVisible($key, $menuRuleConte
 require_once __DIR__ . '/../includes/admin-dashboard-registrations.php';
 $registrationGroups = adminDashboardRegistrationGroups($pdo, $activeTutorialPeriods, $activePretesPeriods);
 
+// Pemberitahuan untuk admin: tutorial tidak boleh dibuka sebelum pretes program yang sama ditutup.
+$pretesTutorialAlerts = [];
+foreach (['reguler' => 'Reguler', 'rpl' => 'RPL'] as $programKey => $programLabel) {
+    if (!pretesActivePeriodsForProgram($pdo, $programKey)) continue;
+    $tutorialAlreadyOpen = $programKey === 'rpl'
+        ? (function_exists('tutorialRplActivePeriod') && (bool)tutorialRplActivePeriod($pdo))
+        : (int)$pdo->query("SELECT COUNT(*) FROM master_gelombang WHERE status = 'aktif'")->fetchColumn() > 0;
+    $pretesTutorialAlerts[] = ['label' => $programLabel, 'open' => $tutorialAlreadyOpen, 'text' => tutorialOpeningBlockedByPretes($pdo, $programKey)];
+}
+
 include __DIR__ . '/../includes/header.php';
 ?>
+
+<?php foreach ($pretesTutorialAlerts as $alert): ?>
+<div class="alert alert-<?= $alert['open'] ? 'danger' : 'warning' ?>" role="alert" style="margin-bottom:16px;">
+    <strong><?= $alert['open'] ? 'Pretes dan Tutorial ' . sanitize($alert['label']) . ' sama-sama terbuka.' : 'Tutorial ' . sanitize($alert['label']) . ' belum bisa dibuka.' ?></strong>
+    <?= sanitize($alert['text']) ?>
+</div>
+<?php endforeach; ?>
 
 <!-- Welcome Card -->
 <div class="card welcome-card">

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/tutorial-rpl-registration-policy.php';
+require_once __DIR__ . '/tutorial-pretes-gate.php';
 const TUTORIAL_RPL_DAYS = ['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'];
 
 /** Optional configuration tables may be absent on older installations; query errors propagate. */
@@ -136,6 +137,14 @@ function tutorialRplSavePeriod(PDO $pdo, array $data, array $actor): int
     $pdo->beginTransaction();
     try {
         if ($active) {
+            $wasActive = false;
+            if ($id > 0) {
+                $wasStmt = $pdo->prepare('SELECT active_slot FROM tutorial_rpl_registration_periods WHERE id = ?');
+                $wasStmt->execute([$id]);
+                $wasActive = (int)$wasStmt->fetchColumn() === 1;
+            }
+            $pretesBlock = $wasActive ? null : tutorialOpeningBlockedByPretes($pdo, 'rpl');
+            if ($pretesBlock) throw new InvalidArgumentException($pretesBlock);
             $suffix = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $check = $pdo->prepare('SELECT id FROM tutorial_rpl_registration_periods WHERE active_slot = 1 AND id <> ?' . $suffix);
             $check->execute([$id]);
