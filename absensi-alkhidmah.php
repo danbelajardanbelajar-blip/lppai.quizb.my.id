@@ -77,7 +77,7 @@ include __DIR__ . '/includes/header.php';
         <div id="selfie-container">
             <h4 class="text-center mb-3">2. Ambil Foto Selfie</h4>
             <p class="text-center text-muted" style="font-size:14px;">Posisikan wajah Anda di kamera depan untuk bukti absensi.</p>
-            <video id="video-selfie" autoplay playsinline></video>
+            <video id="video-selfie" autoplay playsinline muted></video>
             <canvas id="canvas-selfie"></canvas>
             <button id="btn-capture" class="btn-capture">📸 Ambil Foto & Kirim Absensi</button>
         </div>
@@ -110,6 +110,39 @@ document.addEventListener("DOMContentLoaded", function() {
     let html5QrcodeScanner = null;
     let scannedQrData = null;
     let streamMedia = null;
+    let selfieStartTimer = null;
+
+    function stopSelfieStream() {
+        if (selfieStartTimer) {
+            clearTimeout(selfieStartTimer);
+            selfieStartTimer = null;
+        }
+        if (streamMedia) {
+            try {
+                streamMedia.getTracks().forEach(function(track) { track.stop(); });
+            } catch (e) {}
+            streamMedia = null;
+        }
+        if (videoSelfie) {
+            videoSelfie.srcObject = null;
+        }
+    }
+
+    function stopScanner(callback) {
+        if (html5QrcodeScanner) {
+            const scanner = html5QrcodeScanner;
+            html5QrcodeScanner = null;
+            try {
+                Promise.resolve(scanner.clear()).then(function() {
+                    if (callback) callback();
+                }).catch(function() {
+                    if (callback) callback();
+                });
+                return;
+            } catch (e) {}
+        }
+        if (callback) callback();
+    }
 
     // Haversine formula to calculate distance
     function calculateDistance(lat1, lon1, lat2, lon2) {
@@ -177,44 +210,92 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
     function startScanner() {
-        scannerWrapper.style.display = "block";
-        html5QrcodeScanner = new Html5QrcodeScanner(
-            "reader", { fps: 10, qrbox: { width: 250, height: 250 } }, false);
-        html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+        stopSelfieStream();
+        selfieContainer.style.display = "none";
+        stopScanner(function() {
+            scannerWrapper.style.display = "block";
+            html5QrcodeScanner = new Html5QrcodeScanner(
+                "reader", { fps: 10, qrbox: { width: 250, height: 250 } }, false);
+            html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+        });
     }
 
     function onScanSuccess(decodedText, decodedResult) {
-        if (html5QrcodeScanner) {
-            html5QrcodeScanner.clear().then(() => {
-                scannerWrapper.style.display = "none";
-                scannedQrData = decodedText;
-                showSuccess("QR Code berhasil discan! Silakan ambil foto selfie.");
+        scannedQrData = decodedText;
+        stopScanner(function() {
+            scannerWrapper.style.display = "none";
+            showSuccess("QR Code berhasil discan! Membuka kamera selfie...");
+            // Beri jeda singkat agar driver kamera perangkat selesai melepas kamera QR sebelum membuka kamera depan
+            selfieStartTimer = setTimeout(function() {
+                selfieStartTimer = null;
                 startSelfieCamera();
-            }).catch(err => {
-                console.error("Gagal menghentikan scanner", err);
-            });
-        }
+            }, 350);
+        });
     }
 
     function onScanFailure(error) {
         // Abaikan pesan error minor selama proses scan berlangsung
     }
 
+    function attachSelfieStream(stream) {
+        streamMedia = stream;
+        videoSelfie.muted = true;
+        videoSelfie.setAttribute('playsinline', 'true');
+        videoSelfie.setAttribute('autoplay', 'true');
+        videoSelfie.srcObject = stream;
+
+        const playVideo = function() {
+            try {
+                const playPromise = videoSelfie.play();
+                if (playPromise !== undefined) {
+                    playPromise.catch(function(err) {
+                        console.warn("videoSelfie.play() tertahan:", err);
+                    });
+                }
+            } catch (e) {
+                console.warn("videoSelfie.play() error:", e);
+            }
+        };
+
+        videoSelfie.onloadedmetadata = playVideo;
+        playVideo();
+        showSuccess("QR Code berhasil discan! Silakan ambil foto selfie.");
+    }
+
     function startSelfieCamera() {
+        stopSelfieStream();
         selfieContainer.style.display = "flex";
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } })
-        .then(function(stream) {
-            streamMedia = stream;
-            videoSelfie.srcObject = stream;
+        btnCapture.disabled = false;
+        btnCapture.innerHTML = "📸 Ambil Foto & Kirim Absensi";
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showError("Browser Anda tidak mendukung akses kamera atau halaman tidak diakses melalui HTTPS.");
+            return;
+        }
+
+        navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }
         })
-        .catch(function(err) {
-            showError("Gagal mengakses kamera depan untuk selfie: " + err);
+        .then(attachSelfieStream)
+        .catch(function() {
+            // Fallback bila perangkat tidak mendukung constraint facingMode: "user"
+            return navigator.mediaDevices.getUserMedia({ audio: false, video: true })
+                .then(attachSelfieStream)
+                .catch(function(err) {
+                    showError("Gagal mengakses kamera depan untuk selfie: " + (err && err.message ? err.message : err));
+                });
         });
     }
 
     btnCapture.addEventListener('click', function() {
         if (!scannedQrData) {
             alert("Harap scan QR Code terlebih dahulu!");
+            return;
+        }
+
+        if (!streamMedia || !videoSelfie.videoWidth || !videoSelfie.videoHeight || videoSelfie.readyState < 2) {
+            alert("Kamera selfie belum siap. Tunggu sebentar hingga pratinjau kamera muncul.");
             return;
         }
 
@@ -262,6 +343,11 @@ document.addEventListener("DOMContentLoaded", function() {
             btnCapture.disabled = false;
             btnCapture.innerHTML = "📸 Coba Ambil Foto Lagi";
         });
+    });
+
+    window.addEventListener('beforeunload', function() {
+        stopSelfieStream();
+        stopScanner();
     });
 
     // Start geolocation check

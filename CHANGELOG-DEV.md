@@ -1,3 +1,29 @@
+## 2026-12-06 08:17:48 +0700 — Perbaikan bug kamera berwarna hitam di halaman absensi Al Khidmah mahasiswa
+
+**ID:** ALKHIDMAH-KAMERA-HITAM · **Parent Git:** 3e698aa.
+
+**Perubahan dan alasan:** Memperbaiki beberapa penyebab kamera tampil hitam pada halaman absensi Al Khidmah mahasiswa (`absensi-alkhidmah.php`):
+
+- Menambahkan atribut `muted` pada elemen `<video id="video-selfie">` serta memastikan `videoSelfie.muted = true`, `playsinline`, `autoplay`, dan pemanggilan eksplisit `videoSelfie.play()` (termasuk saat `onloadedmetadata`) agar pratinjau kamera tidak tertahan dalam kondisi *paused* (berlatar `#000`) oleh kebijakan *autoplay* browser mobile/WebView.
+- Menambahkan helper `stopSelfieStream()` dan `stopScanner()` untuk membersihkan stream media dan instance `Html5QrcodeScanner` sebelumnya sebelum memulai kamera baru atau saat halaman ditutup (`beforeunload`), mencegah kebocoran/konflik kunci hardware kamera saat lokasi di-refresh.
+- Menambahkan jeda 350 ms pada transisi `onScanSuccess()` menuju `startSelfieCamera()` agar driver kamera perangkat selesai melepas kamera QR sebelum membuka kamera depan.
+- Menambahkan pengecekan `navigator.mediaDevices?.getUserMedia` serta *fallback* `{ audio: false, video: true }` bila constraint `facingMode: "user"` gagal, dan validasi kesiapan frame (`videoWidth`, `videoHeight`, `readyState >= 2`) sebelum capture ke canvas.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `absensi-alkhidmah.php` — 2026-12-06 08:17:48 WIB:
+  - baris 80: atribut `muted` pada `<video id="video-selfie">`;
+  - baris 113–145: variabel `selfieStartTimer` serta fungsi `stopSelfieStream()` dan `stopScanner()`;
+  - baris 212–234: pembersihan stream/scanner di `startScanner()` dan jeda transisi kamera di `onScanSuccess()`;
+  - baris 240–289: `attachSelfieStream()` dengan `play()` + `onloadedmetadata`, guard `navigator.mediaDevices`, dan *fallback* constraint di `startSelfieCamera()`;
+  - baris 297–300: validasi kesiapan frame video pada handler `btnCapture`;
+  - baris 348–351: pembersihan stream & scanner pada event `beforeunload`.
+
+**Verifikasi:**
+- `node --check` pada blok `<script>` `absensi-alkhidmah.php` (UTF-8, tag echo PHP disubstitusi `0`): lulus (exit code 0).
+- `git diff --check absensi-alkhidmah.php`: lulus tanpa masalah whitespace.
+- Keterbatasan: `php` CLI tidak tersedia di lingkungan lokal Windows ini sehingga `php -l` dan uji browser langsung pada perangkat mobile belum dijalankan di lokal.
+
 ## 2026-12-05 23:49:18 +0700 — Perbaikan audit Manajemen Menu lanjutan: HP, fokus modal, urutan, pratinjau
 
 **ID:** MENU-MANAJEMEN-AUDIT-LANJUT · **Parent Git:** 833197a.
