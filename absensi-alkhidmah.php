@@ -17,9 +17,8 @@ if (isAdmin()) {
 $user = getCurrentUser();
 $pdo = getDBConnection();
 
+// Absensi Al Khidmah terbuka untuk semua mahasiswa (tidak lagi ditahan selama tahap pretes).
 require_once __DIR__ . '/includes/pretes-helper.php';
-require_once __DIR__ . '/includes/pretes-stage.php';
-pretesStageGate($pdo, $user, 'Presensi Al Khidmah dilakukan setelah Anda dinyatakan lulus pretes atau sedang mengikuti program tutorial.');
 
 // Load Config
 $configFile = __DIR__ . '/config_alkhidmah.json';

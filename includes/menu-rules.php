@@ -33,6 +33,7 @@ function menuRuleConditions(): array {
         'pretes_terdaftar_periode_aktif' => ['role' => 'mahasiswa', 'label' => 'Sudah terdaftar pada periode pretes yang sedang dibuka'],
         'lulus_tutorial'              => ['role' => 'mahasiswa', 'label' => 'Pernah lulus Tutorial Reguler (status lulus / bersertifikat)'],
         'tutorial_peserta_periode_ini' => ['role' => 'mahasiswa', 'label' => 'Sudah terdaftar Tutorial Reguler pada tahun ajaran sekarang'],
+        'tutorial_peserta_berlaku'    => ['role' => 'mahasiswa', 'label' => 'Peserta Tutorial Reguler periode sekarang (tahun ajaran ini, atau mengulang karena belum lulus)'],
         'sertifikat_tutorial_tersedia'=> ['role' => 'mahasiswa', 'label' => 'Scan pengambilan sertifikat tutorial tersedia'],
         'program_rpl'                 => ['role' => 'mahasiswa', 'label' => 'Mahasiswa program RPL'],
         'rpl_terdaftar'               => ['role' => 'mahasiswa', 'label' => 'Terdaftar Tutorial RPL'],
@@ -161,26 +162,29 @@ function menuRuleItems(): array {
         'mhs.sidebar.tutorial_pendaftaran'=> ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Pendaftaran Tutorial',
             'rule' => ['all' => ['pendaftaran_tutorial_dibuka'], 'none' => ['program_rpl', 'lulus_pretes', 'lulus_tutorial', 'tutorial_aktif', 'tutorial_peserta_periode_ini', 'sedang_pretes']]],
         'mhs.sidebar.tutorial_info'       => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Info Tutorial', 'rule' => 'menu_tutorial_tampil'],
-        'mhs.sidebar.tutorial_rincian_nilai' => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Rincian Nilai', 'rule' => 'menu_tutorial_tampil'],
-        'mhs.sidebar.tutorial_kelulusan'  => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Kelulusan Tutorial', 'rule' => 'menu_tutorial_tampil'],
+        // Rincian nilai & kelulusan butuh catatan pendaftaran tutorial (alumni tetap dapat melihat riwayatnya);
+        // peserta pretes yang belum mendaftar tutorial tidak melihat halaman yang pasti kosong.
+        'mhs.sidebar.tutorial_rincian_nilai' => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Rincian Nilai',
+            'rule' => ['all' => ['menu_tutorial_tampil', 'tutorial_terdaftar']]],
+        'mhs.sidebar.tutorial_kelulusan'  => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Kelulusan Tutorial',
+            'rule' => ['all' => ['menu_tutorial_tampil', 'tutorial_terdaftar']]],
         'mhs.sidebar.tutorial_sertifikat' => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Tutorial', 'label' => 'Scan Pengambilan Sertifikat (Tutorial)',
             'rule' => ['all' => ['menu_tutorial_tampil', 'sertifikat_tutorial_tersedia']]],
         'mhs.sidebar.absensi_pretes'      => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Absensi', 'label' => 'Absensi Pretes',
             'rule' => ['all' => ['menu_pretes_tampil'], 'none' => ['sedang_pretes']]],
+        // Absensi tutorial hanya untuk peserta periode sekarang (tahun ajaran ini atau mengulang), bukan alumni lama.
         'mhs.sidebar.absensi_tutorial'    => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Absensi', 'label' => 'Absensi Tutorial',
-            'rule' => ['all' => ['menu_tutorial_tampil', 'tutorial_terdaftar'], 'none' => ['sedang_pretes']]],
+            'rule' => ['all' => ['menu_tutorial_tampil', 'tutorial_terdaftar', 'tutorial_peserta_berlaku'], 'none' => ['sedang_pretes']]],
+        // Absensi al Khidmah dibuka untuk semua mahasiswa (keputusan pengguna 2026-12-06), tanpa syarat.
         'mhs.sidebar.absensi_alkhidmah'   => ['role' => 'mahasiswa', 'area' => 'sidebar', 'group' => 'Absensi', 'label' => 'Absensi al Khidmah',
-            'rule' => ['none' => ['sedang_pretes'], 'any' => [
-                ['all' => ['menu_tutorial_tampil', 'tutorial_terdaftar']],
-                ['all' => ['lulus_pretes'], 'none' => ['program_rpl']],
-            ]]],
+            'rule' => $always],
 
         // ── Mahasiswa: kartu beranda ──────────────────────────────────────────
         'mhs.card.tryout_wajib'       => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Pemberitahuan', 'label' => 'Wajib Mengikuti Tryout Pretes',
             // Sama dengan logika lama: dihitung sebelum header, hanya dikecualikan peserta tutorial aktif.
             'rule' => ['all' => [['none' => ['tutorial_aktif']], 'beranda_tryout_dibuka']]],
         'mhs.card.alkhidmah_jumat'    => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Pemberitahuan', 'label' => "Pengingat Absensi Al Khidmah (Jum'at awal bulan)",
-            'rule' => ['all' => ['jumat_pertama'], 'none' => ['pretes_terdaftar', 'beranda_jadwal_alkhidmah']]],
+            'rule' => ['all' => ['jumat_pertama'], 'none' => ['beranda_jadwal_alkhidmah']]],
         'mhs.card.stat_pretes'        => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Statistik', 'label' => 'Pretes Terdaftar & Status Pretes', 'rule' => 'menu_pretes_tampil'],
         'mhs.card.stat_tutorial'      => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Statistik', 'label' => 'Status Tutorial', 'rule' => $always],
         'mhs.card.jadwal_alkhidmah'   => ['role' => 'mahasiswa', 'area' => 'card', 'group' => 'Tutorial', 'label' => 'Jadwal Wajib Al Khidmah', 'rule' => 'beranda_jadwal_alkhidmah'],
@@ -593,6 +597,10 @@ function menuRuleContext(?PDO $db, ?array $user, ?string $roleOverride = null): 
         }),
         'lulus_tutorial' => $withDb(static function (PDO $pdo) use ($userId) {
             return tutorialStudentPassedTutorial(tutorialStudentRegistrations($pdo, $userId));
+        }),
+        'tutorial_peserta_berlaku' => $withDb(static function (PDO $pdo) use ($isRpl, $userId) {
+            if ($isRpl) return false;
+            return (bool)tutorialRegistrationEligibility(tutorialStudentRegistrations($pdo, $userId), tutorialCurrentAcademicYear($pdo))['eligible'];
         }),
         'tutorial_peserta_periode_ini' => $withDb(static function (PDO $pdo) use ($isRpl, $userId) {
             if ($isRpl) return false;

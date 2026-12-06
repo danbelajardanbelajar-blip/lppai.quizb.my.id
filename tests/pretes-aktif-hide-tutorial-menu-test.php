@@ -153,9 +153,9 @@ assert(strpos($sidebarMhsAktif, 'rekap-nilai.php') === false, "[FAIL] Link rekap
 assert(strpos($sidebarMhsAktif, 'tutorial-pengumuman.php') === false, "[FAIL] Link tutorial-pengumuman.php harus disembunyikan saat pretes aktif");
 assert(strpos($sidebarMhsAktif, 'ambil-sertifikat.php') === false, "[FAIL] Link ambil-sertifikat.php harus disembunyikan saat pretes aktif");
 
-assert(strpos($sidebarMhsAktif, '<div class="menu-label">Absensi</div>') === false, "[FAIL] Menu label Absensi harus disembunyikan saat pretes aktif");
+assert(strpos($sidebarMhsAktif, '<div class="menu-label">Absensi</div>') !== false, "[FAIL] Menu Absensi (al Khidmah untuk semua mahasiswa) harus tampil saat pretes aktif");
 assert(strpos($sidebarMhsAktif, 'absensi-tutorial.php') === false, "[FAIL] Link absensi-tutorial.php harus disembunyikan saat pretes aktif");
-assert(strpos($sidebarMhsAktif, 'absensi-alkhidmah.php') === false, "[FAIL] Link absensi-alkhidmah.php harus disembunyikan saat pretes aktif");
+assert(strpos($sidebarMhsAktif, 'absensi-alkhidmah.php') !== false, "[FAIL] Link absensi-alkhidmah.php harus tampil untuk semua mahasiswa, juga saat pretes aktif");
 
 echo " [PASS] Mahasiswa pretes aktif: seluruh menu Tutorial & Absensi tersembunyi 100%\n";
 

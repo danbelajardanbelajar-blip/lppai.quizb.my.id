@@ -48,7 +48,11 @@ $pdo->exec("
         id INTEGER PRIMARY KEY,
         nama_kelas TEXT,
         gelombang TEXT,
-        semester TEXT
+        semester TEXT,
+        hari TEXT,
+        jam TEXT,
+        ruangan TEXT,
+        dosen_pengampu TEXT
     );
     CREATE TABLE tutorial_registrations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -151,7 +155,8 @@ assert(strpos($htmlMhs10, 'pretes-hasil.php') === false, "[FAIL] Link pretes-has
 assert(strpos($htmlMhs10, '<div class="menu-label">Tutorial</div>') === false, "[FAIL] Menu Tutorial harus disembunyikan untuk mhs belum daftar (aktif)");
 assert(strpos($htmlMhs10, 'tutorial-pendaftaran.php') === false, "[FAIL] Link tutorial-pendaftaran harus disembunyikan");
 assert(strpos($htmlMhs10, 'tutorial-info.php') === false, "[FAIL] Link tutorial-info harus disembunyikan");
-assert(strpos($htmlMhs10, '<div class="menu-label">Absensi</div>') === false, "[FAIL] Menu Absensi harus disembunyikan untuk mhs belum daftar (aktif)");
+// Absensi al Khidmah terbuka untuk semua mahasiswa; absensi pretes & tutorial tetap tersembunyi.
+assert(strpos($htmlMhs10, 'absensi-alkhidmah.php') !== false && strpos($htmlMhs10, 'absensi-pretes.php') === false && strpos($htmlMhs10, 'absensi-tutorial.php') === false, "[FAIL] Mhs belum daftar (aktif): hanya Absensi al Khidmah yang tampil");
 assert(strpos($htmlMhs10, 'Dashboard') !== false, "[FAIL] Menu Dashboard harus tetap tampil");
 echo " [PASS] Mahasiswa tidak terdaftar (akun aktif): hanya Daftar Pretes (pendaftaran dibuka); Peserta/Hasil, Tutorial, dan Absensi tersembunyi.\n";
 
@@ -159,7 +164,7 @@ echo " [PASS] Mahasiswa tidak terdaftar (akun aktif): hanya Daftar Pretes (penda
 $htmlMhs11 = renderSidebarTest($pdo, $mhsUnregisteredInactive);
 assert(strpos($htmlMhs11, '<div class="menu-label">Pretes</div>') !== false && strpos($htmlMhs11, 'pretes-peserta.php') === false, "[FAIL] Mhs belum daftar (non-aktif): hanya Daftar Pretes yang tampil");
 assert(strpos($htmlMhs11, '<div class="menu-label">Tutorial</div>') === false, "[FAIL] Menu Tutorial harus disembunyikan untuk mhs belum daftar (non-aktif)");
-assert(strpos($htmlMhs11, '<div class="menu-label">Absensi</div>') === false, "[FAIL] Menu Absensi harus disembunyikan untuk mhs belum daftar (non-aktif)");
+assert(strpos($htmlMhs11, 'absensi-alkhidmah.php') !== false && strpos($htmlMhs11, 'absensi-pretes.php') === false && strpos($htmlMhs11, 'absensi-tutorial.php') === false, "[FAIL] Mhs belum daftar (non-aktif): hanya Absensi al Khidmah yang tampil");
 echo " [PASS] Mahasiswa tidak terdaftar (akun non-aktif): Menu Pretes, Menu Tutorial, dan Menu Absensi tersembunyi 100%.\n";
 
 echo "\n=== 3. Validasi Rendering Sidebar untuk Mahasiswa Terdaftar Tutorial Saja ===\n";

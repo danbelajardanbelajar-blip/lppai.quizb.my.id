@@ -1,3 +1,35 @@
+## 2026-12-06 14:37:02 +0700 — Menu tutorial & absensi: alumni tidak lagi diarahkan ke absensi; Absensi al Khidmah untuk semua mahasiswa
+
+**ID:** MENU-TUTORIAL-ABSENSI · **Parent Git:** b8536f3.
+
+**Perubahan dan alasan:** Perbaikan temuan inspeksi #3 dan #4, dengan keputusan pengguna (2026-12-06): "Absensi al Khidmah, aktifkan untuk semua mahasiswa". Sidebar memakai dasar "pernah terdaftar tutorial" (tahun berapa pun), sedangkan beranda memakai peserta tahun ini, sehingga alumni lama melihat menu absensi aktif dan peserta pretes yang belum mendaftar tutorial melihat halaman nilai/kelulusan yang pasti kosong.
+
+Menu sidebar (`includes/menu-rules.php`):
+- **Rincian Nilai** dan **Kelulusan Tutorial**: hanya yang punya catatan pendaftaran tutorial (alumni tetap melihat riwayat; peserta pretes yang belum mendaftar tutorial tidak).
+- **Absensi Tutorial**: hanya peserta periode sekarang (tahun ajaran sekarang atau mengulang karena belum lulus), memakai kondisi baru `tutorial_peserta_berlaku`.
+- **Absensi al Khidmah**: tanpa syarat, tampil untuk semua mahasiswa (termasuk RPL, yang baru lulus/belum, dan yang sedang pretes). Admin tetap dapat menyembunyikannya lewat Manajemen Menu.
+- **Info Tutorial** dan **Scan Sertifikat Tutorial** tidak berubah.
+- Kartu beranda "Pengingat Absensi Al Khidmah (Jum'at awal bulan)": tidak lagi disembunyikan untuk peserta pretes, hanya untuk yang sudah punya kartu jadwal.
+
+Halaman: `absensi-alkhidmah.php` tidak lagi ditahan oleh tahap pretes (`pretesStageGate` dihapus), sehingga mahasiswa yang sedang pretes dapat membuka dan mengisi absensi. AJAX absensi tetap khusus mahasiswa. Menyembunyikan menu bukan pembatasan akses: halaman tutorial lain (mis. Absensi Tutorial) tetap dapat dibuka lewat alamat langsung dan belum diperiksa tahun ajarannya.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/menu-rules.php` — 2026-12-06 14:35:45 WIB: baris 36 kondisi `tutorial_peserta_berlaku`; 165–187 aturan Rincian Nilai, Kelulusan, Absensi Tutorial, Absensi al Khidmah, dan kartu pengingat Jum'at; 601–604 fakta `tutorial_peserta_berlaku`.
+- `absensi-alkhidmah.php` — 2026-12-06 14:35:45 WIB, baris 20–21: penahan tahap pretes dihapus.
+- `tests/alkhidmah-open-for-all-test.php` (baru) — 2026-12-06 14:37:02 WIB, baris 1–51.
+- `tests/menu-rules-test.php` — 2026-12-06 14:36:13 WIB: bagian 1c (aturan menu tutorial/absensi) dan pengecualian rumus lama untuk empat menu; rumus kartu pengingat diperbarui.
+- `tests/mahasiswa-unregistered-hide-menu-test.php` — 2026-12-06 14:36:48 WIB: Absensi al Khidmah tampil untuk mahasiswa belum terdaftar; kolom fixture kelas.
+- `tests/pretes-aktif-hide-tutorial-menu-test.php` — 2026-12-06 14:36:36 WIB: Absensi al Khidmah tampil saat pretes aktif.
+
+**Verifikasi:**
+- `php -l` lulus.
+- `tests/menu-rules-test.php` (termasuk bagian 1c) dan `tests/alkhidmah-open-for-all-test.php` lulus.
+- Seluruh 148 tes PHP: 35 gagal, sama persis dengan sebelum perubahan (kegagalan lama).
+- Halaman Absensi al Khidmah dibuka lokal (SQLite) sebagai mahasiswa RPL, mahasiswa yang terdaftar pretes, dan alumni: ketiganya HTTP 200 tanpa galat dan tanpa penahan pretes.
+- `git diff --check` lulus.
+- Belum diuji dengan login nyata di situs produksi.
+
 ## 2026-12-06 14:09:30 +0700 — Menu & halaman pendaftaran pretes/tutorial: bebas saat dibuka, tidak salah program, lulus dibebaskan
 
 **ID:** MENU-PENDAFTARAN-PROGRAM · **Parent Git:** e528cff.
