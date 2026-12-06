@@ -908,7 +908,7 @@ $passCount = 0;
 $avgScore = 0.0;
 $passPercent = 0.0;
 
-$attemptProgramCond = $isRegulerCbt ? "LOWER(TRIM(COALESCE(u.jenis_program, ''))) = 'reguler'" : '1=1';
+$attemptProgramCond = $isRegulerCbt ? "LOWER(TRIM(COALESCE(u.jenis_program, ''))) = 'reguler'" : "NOT EXISTS (SELECT 1 FROM tutorial_rpl_cbt_sessions sx WHERE sx.id = a.session_id AND LOWER(TRIM(COALESCE(sx.program_scope, ''))) = 'reguler')";
 try {
     $totalAllAttempts = (int)($pdo->query("SELECT COUNT(*) FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id WHERE $attemptProgramCond")->fetchColumn() ?: 0);
     $totalAttempts = $totalAllAttempts;

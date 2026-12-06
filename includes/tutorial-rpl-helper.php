@@ -2453,6 +2453,9 @@ if (!function_exists('tutorialRplCbtResultWhere')) {
 
         if ($program === 'reguler') {
             $conds[] = "LOWER(TRIM(COALESCE(u.jenis_program, ''))) = 'reguler'";
+        } else {
+            // Laporan RPL tidak boleh memuat pengerjaan dari sesi CBT Tutorial Reguler.
+            $conds[] = "NOT EXISTS (SELECT 1 FROM tutorial_rpl_cbt_sessions sx WHERE sx.id = a.session_id AND LOWER(TRIM(COALESCE(sx.program_scope, ''))) = 'reguler')";
         }
 
         if ($f['status_filter'] === 'live') {

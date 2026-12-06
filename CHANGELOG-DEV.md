@@ -1,3 +1,17 @@
+## 2026-12-06 21:25:00 +0700 — Laporan CBT Tutorial RPL tidak lagi memuat pengerjaan sesi Reguler
+
+**ID:** TUTORIAL-RPL-LAPORAN-SCOPE · **Parent Git:** 2d4b5de.
+
+**Perubahan dan alasan:** Peserta "Hakim Zainul" (sesi Reguler "CBT Tutorial Gelombang 1 Periode 2026-2027") muncul di laporan CBT Tutorial RPL. Penyebab: filter program hanya ada di halaman Reguler; halaman RPL memakai `1=1`, sehingga semua pengerjaan tampil. Di produksi sesi 4 (scope `reguler`) punya 1 pengerjaan, itu yang muncul. Kini halaman RPL mengecualikan pengerjaan yang sesinya ber-scope `reguler`. Filter Reguler tidak diubah; data pengerjaan tidak diubah.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/tutorial-rpl-helper.php` — 2026-12-06 21:17:10 WIB: baris 2456–2459, `tutorialRplCbtResultWhere`.
+- `admin/tutorial-rpl-cbt.php` — 2026-12-06 21:17:10 WIB: baris 911, `$attemptProgramCond`.
+- `tests/tutorial-rpl-cbt-report-scope-test.php` (baru) — 2026-12-06 21:17:32 WIB.
+
+**Verifikasi:** `php -l` lulus; tes baru dan `tutorial-cbt-retake-test` lulus; 4 tes CBT lain yang gagal sudah gagal sebelum perubahan (35 kegagalan lama). `git diff --check` lulus.
+
 ## 2026-12-06 15:26:48 +0700 — Tutorial tidak bisa dibuka sebelum pretes program yang sama ditutup; Daftar Pretes tolak yang lulus; hitungan dashboard per tahun ajaran
 
 **ID:** TUTORIAL-GATE-PRETES · **Parent Git:** e5b105e.
