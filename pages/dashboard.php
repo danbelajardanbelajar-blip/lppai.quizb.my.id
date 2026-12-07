@@ -425,9 +425,30 @@ if ($alkJadwal && $showCard('mhs.card.jadwal_alkhidmah')):
 <?php endif; ?>
 
 <?php
+$renderDashboardCbtRetakeForm = static function (string $routeSlug, array $retake): string {
+    $nextNo = (int)($retake['next_attempt_no'] ?? 2);
+    $sisa = $retake['remaining'] === null
+        ? ''
+        : ' Sisa jatah setelah ini: ' . max(0, (int)$retake['remaining'] - 1) . ' kali.';
+    $confirmMsg = 'Mulai percobaan ke-' . $nextNo . '? Anda akan mengerjakan paket soal baru dan wajib verifikasi ulang.' . $sisa;
+    $label = !empty($retake['pending'])
+        ? '🔁 Lanjutkan Coba Lagi (Percobaan ke-' . $nextNo . ')'
+        : '🔁 Coba Lagi (Percobaan ke-' . $nextNo . ')';
+    return '<form method="post" action="' . htmlspecialchars(BASE_URL . '/' . $routeSlug, ENT_QUOTES, 'UTF-8') . '" '
+        . 'onsubmit="return confirm(' . htmlspecialchars(json_encode($confirmMsg), ENT_QUOTES, 'UTF-8') . ');" '
+        . 'style="display:inline-block;margin:0;">'
+        . '<input type="hidden" name="csrf_token" value="' . htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') . '">'
+        . '<input type="hidden" name="action" value="prepare_retake">'
+        . '<button type="submit" class="btn btn-success btn-sm" style="padding:8px 16px;font-weight:700;font-size:13px;">'
+        . htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
+        . '</button></form>';
+};
+
 // Kartu Ujian Tulis Tutorial (CBT) untuk peserta Tutorial Reguler (non-RPL)
 if ($showCard('mhs.card.cbt_tutorial_reguler')):
-    if (file_exists(__DIR__ . '/../includes/tutorial-rpl-helper.php')) {
+    if (file_exists(__DIR__ . '/../includes/tutorial-rpl-cbt-engine.php')) {
+        require_once __DIR__ . '/../includes/tutorial-rpl-cbt-engine.php';
+    } elseif (file_exists(__DIR__ . '/../includes/tutorial-rpl-helper.php')) {
         require_once __DIR__ . '/../includes/tutorial-rpl-helper.php';
     }
     $regTutorialMember = function_exists('tutorialRegulerGetStudentMembership')
@@ -444,6 +465,11 @@ if ($showCard('mhs.card.cbt_tutorial_reguler')):
     $regCbtOpen = !empty($regCbtStatus['open']) || $isTesterPrivileged || !empty($regCbtAttempt);
     $regCbtSession = $regCbtStatus['session'] ?? null;
     $regCbtPassGrade = (float)($regCbtSession['passing_grade'] ?? 70.0);
+    $regRetakeState = ($regCbtSubmitted && function_exists('tutorialCbtDashboardRetakeState'))
+        ? tutorialCbtDashboardRetakeState($pdo, $user, 'reguler', $regTutorialMember, $regCbtAttempt)
+        : ['can_retake' => false, 'retake' => null, 'score' => null];
+    $regRetakeInfo = $regRetakeState['retake'] ?? null;
+    $regCanRetake = !empty($regRetakeState['can_retake']) && is_array($regRetakeInfo);
 ?>
 <div class="card" id="dashboard-tutorial-reguler-cbt" style="margin-bottom:24px;border-left:4px solid <?= $regCbtSubmitted ? '#16a34a' : ($regCbtOpen ? '#2563eb' : '#64748b') ?>;box-shadow:var(--shadow);">
     <div class="card-body" style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;padding:18px 22px;">
@@ -451,6 +477,10 @@ if ($showCard('mhs.card.cbt_tutorial_reguler')):
         <div style="flex:1;min-width:240px;">
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
                 <div style="font-size:12px;font-weight:800;letter-spacing:.05em;color:#1e3a8a;">UJIAN TULIS TUTORIAL REGULER (CBT)</div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <?php if ($regCanRetake): ?>
+                    <span class="badge badge-warning" style="font-size:11.5px;padding:4px 10px;background:#fef3c7;color:#92400e;border:1px solid #fde68a;">🔁 Bisa Mengulang</span>
+                <?php endif; ?>
                 <?php if ($regCbtSubmitted): ?>
                     <span class="badge badge-success" style="font-size:11.5px;padding:4px 10px;">✅ Selesai Dikerjakan</span>
                 <?php elseif ($regCbtOpen): ?>
@@ -458,6 +488,7 @@ if ($showCard('mhs.card.cbt_tutorial_reguler')):
                 <?php else: ?>
                     <span class="badge badge-secondary" style="font-size:11.5px;padding:4px 10px;">🔒 Belum Dibuka</span>
                 <?php endif; ?>
+                </div>
             </div>
             <h3 style="margin:4px 0 4px;font-size:17px;color:#0f172a;">
                 <?= sanitize($regCbtSession['title'] ?? 'Ujian Tulis Tutorial Reguler (CBT)') ?>
@@ -473,7 +504,7 @@ if ($showCard('mhs.card.cbt_tutorial_reguler')):
 
             <?php if ($regCbtSubmitted): ?>
                 <?php
-                    $regScore = (float)($regCbtAttempt['score'] ?? 0);
+                    $regScore = $regRetakeState['score'] ?? (function_exists('tutorialCbtOfficialScore') ? tutorialCbtOfficialScore($regCbtAttempt) : null) ?? (float)($regCbtAttempt['score'] ?? 0);
                     $regGrad = function_exists('tutorialCbtEvaluateGraduation')
                         ? tutorialCbtEvaluateGraduation($regScore, $regCbtPassGrade, 'reguler', $regTutorialMember)
                         : ['passed' => false, 'badge_label' => 'Selesai', 'detail' => ''];
@@ -481,10 +512,18 @@ if ($showCard('mhs.card.cbt_tutorial_reguler')):
                 <p style="margin:0 0 10px;color:#334155;font-size:13.5px;line-height:1.55;">
                     Nilai CBT Anda: <strong><?= number_format($regScore, 1) ?></strong> · Status: <strong><?= sanitize($regGrad['badge_label']) ?></strong>
                     <br><small style="color:#64748b;">Syarat kelulusan Tutorial Reguler: Nilai CBT &ge; <?= (int)$regCbtPassGrade ?> dan seluruh 5 komponen nilai praktik &ge; 70.</small>
+                    <?php if (!$regCanRetake && !empty($regRetakeInfo['policy_ok']) && !empty($regRetakeInfo['reason'])): ?>
+                        <br><small style="color:#b45309;"><?= sanitize($regRetakeInfo['reason']) ?></small>
+                    <?php endif; ?>
                 </p>
-                <a href="<?= BASE_URL ?>/tutorial-cbt.php" class="btn btn-secondary btn-sm" style="padding:8px 16px;font-weight:700;font-size:13px;text-decoration:none;">
-                    📄 Lihat Hasil CBT
-                </a>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <a href="<?= BASE_URL ?>/tutorial-cbt.php" class="btn btn-secondary btn-sm" style="padding:8px 16px;font-weight:700;font-size:13px;text-decoration:none;">
+                        📄 Lihat Hasil CBT
+                    </a>
+                    <?php if ($regCanRetake): ?>
+                        <?= $renderDashboardCbtRetakeForm('tutorial-cbt.php', $regRetakeInfo) ?>
+                    <?php endif; ?>
+                </div>
             <?php elseif ($regCbtOpen): ?>
                 <p style="margin:0 0 10px;color:#334155;font-size:13.5px;line-height:1.55;">
                     Ujian tulis CBT Tutorial Reguler sudah dibuka. Silakan kerjakan ujian jika link mulai ujian sudah tersedia.
@@ -502,6 +541,59 @@ if ($showCard('mhs.card.cbt_tutorial_reguler')):
     </div>
 </div>
 <?php endif; ?>
+
+<?php
+// Kartu Coba Lagi CBT Tutorial RPL untuk peserta Tutorial RPL aktif yang nilai CBT-nya < 70 dan diizinkan mengulang
+if ($isRplAccount && ($user['role'] ?? '') === 'mahasiswa'):
+    if (file_exists(__DIR__ . '/../includes/tutorial-rpl-cbt-engine.php')) {
+        require_once __DIR__ . '/../includes/tutorial-rpl-cbt-engine.php';
+    }
+    $rplRetakeState = function_exists('tutorialCbtDashboardRetakeState')
+        ? tutorialCbtDashboardRetakeState($pdo, $user, 'rpl')
+        : ['can_retake' => false];
+    if (!empty($rplRetakeState['can_retake']) && is_array($rplRetakeState['retake'])):
+        $rplMemberCard = $rplRetakeState['member'];
+        $rplRetakeInfo = $rplRetakeState['retake'];
+        $rplScore = (float)$rplRetakeState['score'];
+        $rplCbtStatus = function_exists('tutorialRplCbtExamStatus') ? tutorialRplCbtExamStatus($pdo, null, 'rpl') : ['session' => null];
+        $rplCbtSession = $rplCbtStatus['session'] ?? null;
+?>
+<div class="card" id="dashboard-tutorial-rpl-cbt" style="margin-bottom:24px;border-left:4px solid #f59e0b;box-shadow:var(--shadow);">
+    <div class="card-body" style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;padding:18px 22px;">
+        <div style="width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:24px;background:#fef3c7;flex-shrink:0;">📝</div>
+        <div style="flex:1;min-width:240px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                <div style="font-size:12px;font-weight:800;letter-spacing:.05em;color:#92400e;">UJIAN TULIS TUTORIAL RPL (CBT)</div>
+                <span class="badge badge-warning" style="font-size:11.5px;padding:4px 10px;background:#fef3c7;color:#92400e;border:1px solid #fde68a;">🔁 Bisa Mengulang</span>
+            </div>
+            <h3 style="margin:4px 0 4px;font-size:17px;color:#0f172a;">
+                <?= sanitize($rplCbtSession['title'] ?? 'Ujian Tulis Tutorial RPL (CBT)') ?>
+            </h3>
+            <?php if (!empty($rplMemberCard['nama_kelompok'])): ?>
+                <div style="font-size:12.5px;color:#475569;margin-bottom:6px;">
+                    Kelompok: <strong><?= sanitize($rplMemberCard['nama_kelompok']) ?></strong>
+                    <?php if (!empty($rplMemberCard['dosen_nama'])): ?>
+                        · Dosen: <strong><?= sanitize($rplMemberCard['dosen_nama']) ?></strong>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+            <p style="margin:0 0 10px;color:#334155;font-size:13.5px;line-height:1.55;">
+                Nilai CBT Anda: <strong><?= number_format($rplScore, 1) ?></strong> · Status: <strong>Belum Memenuhi</strong>
+                <br><small style="color:#64748b;">Nilai CBT masih di bawah 70. Anda dapat mencoba ulang ujian CBT atau memilih ujian praktik di halaman Tutorial RPL.</small>
+            </p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <a href="<?= BASE_URL ?>/tutorial-rpl-cbt.php" class="btn btn-secondary btn-sm" style="padding:8px 16px;font-weight:700;font-size:13px;text-decoration:none;">
+                    📄 Lihat Hasil CBT
+                </a>
+                <?= $renderDashboardCbtRetakeForm('tutorial-rpl-cbt.php', $rplRetakeInfo) ?>
+            </div>
+        </div>
+    </div>
+</div>
+<?php
+    endif;
+endif;
+?>
 
 <!-- Pretes Registration & Schedule (Disembunyikan jika pretes dinyatakan selesai atau CBT sudah selesai dikerjakan) -->
 <?php if ($showCard('mhs.card.jadwal_pretes')): ?>

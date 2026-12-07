@@ -1,3 +1,22 @@
+## 2026-12-07 14:02:41 +0700 — Tombol "Coba Lagi" di dashboard untuk peserta tutorial aktif (Reguler & RPL) dengan nilai CBT < 70
+
+**ID:** TUTORIAL-CBT-DASHBOARD-RETAKE · **Parent Git:** db09215.
+
+**Perubahan dan alasan:** Sebelumnya, tombol "Coba Lagi" hanya muncul setelah mahasiswa membuka halaman hasil CBT (`/tutorial-cbt.php` atau `/tutorial-rpl-cbt.php`), sehingga di beranda mahasiswa yang nilainya di bawah 70 hanya tampak `Lihat Hasil CBT` tanpa tanda bahwa sesi mengizinkan mengulang. Kini tombol `🔁 Coba Lagi` beserta penanda `🔁 Bisa Mengulang` tampil langsung di dashboard **hanya** bagi peserta tutorial aktif (Reguler maupun RPL) yang sudah mengumpulkan CBT, nilai resminya `< 70`, dan sesi mengizinkan percobaan ulang (`allow_retake`, jatah tersisa, serta sesi sedang dibuka).
+
+- **Helper status dashboard:** menambahkan `tutorialCbtDashboardRetakeState()` di `includes/tutorial-rpl-cbt-engine.php` agar aturan kelayakan (role `mahasiswa`, kecocokan program `reguler`/`rpl`, keanggotaan tutorial aktif, status submit, nilai resmi `< 70.0`, dan `tutorialRplCbtRetakeInfo`) terpusat untuk kedua program.
+- **Handler POST `prepare_retake`:** `pages/tutorial-rpl-cbt.php` menangani `POST` `action=prepare_retake` (dengan validasi CSRF) untuk memanggil `tutorialRplCbtPrepareRetake()`, membersihkan sesi verifikasi wajah/token, dan mengarahkan ke halaman CBT agar alur verifikasi ulang tetap berjalan aman baik saat kamera wajib maupun nonaktif.
+- **Kartu beranda:** `pages/dashboard.php` memakai helper form bersama `$renderDashboardCbtRetakeForm` pada kartu `#dashboard-tutorial-reguler-cbt` dan menambahkan kartu `#dashboard-tutorial-rpl-cbt` (hanya muncul bila peserta RPL aktif memiliki nilai CBT `< 70` dan memenuhi syarat ulang).
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `includes/tutorial-rpl-cbt-engine.php` — 2026-12-07 14:00:41 WIB: baris 248–291, `tutorialCbtDashboardRetakeState`.
+- `pages/tutorial-rpl-cbt.php` — 2026-12-07 14:00:46 WIB: baris 115–131, handler POST `prepare_retake`.
+- `pages/dashboard.php` — 2026-12-07 14:01:42 WIB: baris 428–596, `$renderDashboardCbtRetakeForm`, tombol/status di `#dashboard-tutorial-reguler-cbt`, dan kartu `#dashboard-tutorial-rpl-cbt`.
+- `tests/tutorial-cbt-dashboard-retake-test.php` (baru) — 2026-12-07 14:02:15 WIB: pengujian Reguler/RPL aktif vs nonaktif/mengundurkan diri/salah program, nilai `< 70` vs `>= 70`, ujian ditutup, serta pemeriksaan keterhubungan form `prepare_retake`.
+
+**Verifikasi:** `php -l` lulus untuk keempat file PHP; `tests/tutorial-cbt-dashboard-retake-test.php`, `tests/tutorial-cbt-retake-test.php`, `tests/menu-rules-test.php`, dan `tests/dashboard-cbt-submitted-test.php` seluruhnya lulus; `git diff --check` lulus. Belum diuji dengan login nyata di server produksi.
+
 ## 2026-12-06 21:25:00 +0700 — Laporan CBT Tutorial RPL tidak lagi memuat pengerjaan sesi Reguler
 
 **ID:** TUTORIAL-RPL-LAPORAN-SCOPE · **Parent Git:** 2d4b5de.

@@ -112,6 +112,24 @@ if (!$membership && $isTesterPrivileged) {
     $classId = 999999;
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'prepare_retake' && $classId > 0) {
+    if (verifyCsrf($_POST['csrf_token'] ?? '')) {
+        try {
+            $retake = tutorialRplCbtPrepareRetake($pdo, $userId, $classId);
+            unset(
+                $_SESSION['tutorial_rpl_cbt_verified_' . $regId],
+                $_SESSION['tutorial_rpl_cbt_verified_v2_' . $regId],
+                $_SESSION['tutorial_rpl_cbt_attention_' . $regId],
+                $_SESSION['tutorial_rpl_cbt_token_verified_' . (int)$retake['session_id'] . '_' . $classId]
+            );
+        } catch (Throwable $e) {
+            // Abaikan bila belum memenuhi syarat; halaman akan menampilkan status sebenarnya.
+        }
+    }
+    header('Location: ' . BASE_URL . '/' . $cbtRouteSlug);
+    exit;
+}
+
 require_once __DIR__ . '/../includes/user-exam-photo.php';
 ensureUserPhotoColumn($pdo);
 $refPhotoUploadError = '';

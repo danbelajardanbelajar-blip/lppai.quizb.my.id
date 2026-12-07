@@ -245,6 +245,56 @@ function tutorialRplCbtPrepareRetake(PDO $pdo, int $userId, int $classId, ?int $
     }
 }
 
+/**
+ * Status tombol "Coba Lagi" di dashboard untuk peserta tutorial aktif (Reguler / RPL)
+ * yang sudah mengumpulkan CBT dan nilai resminya masih di bawah 70.
+ */
+function tutorialCbtDashboardRetakeState(PDO $pdo, array $user, string $program, ?array $member = null, ?array $attempt = null, ?int $now = null): array {
+    $empty = ['member' => null, 'class_id' => 0, 'attempt' => null, 'submitted' => false, 'score' => null, 'retake' => null, 'can_retake' => false];
+    $userId = (int)($user['id'] ?? 0);
+    if ($userId <= 0 || strtolower(trim((string)($user['role'] ?? ''))) !== 'mahasiswa') {
+        return $empty;
+    }
+    $programNorm = tutorialRplCbtNormalizeProgram($program);
+    $isRpl = strtoupper(trim((string)($user['jenis_program'] ?? ''))) === 'RPL';
+    if (($programNorm === 'rpl') !== $isRpl) {
+        return $empty;
+    }
+    if ($member === null) {
+        $member = $programNorm === 'reguler'
+            ? tutorialRegulerGetStudentMembership($pdo, $userId)
+            : tutorialRplGetStudentMembership($pdo, $userId);
+    }
+    if (!$member) {
+        return $empty;
+    }
+    $classId = (int)($member['class_id'] ?? ($member['tutorial_class_id'] ?? 0));
+    if ($classId <= 0) {
+        return $empty;
+    }
+    if ($attempt === null) {
+        $attempt = tutorialRplCbtGetStudentAttempt($pdo, $userId, $classId);
+    }
+    $submitted = !empty($attempt) && (!empty($attempt['submitted']) || $attempt['submitted_at'] !== null);
+    if (!$submitted) {
+        return ['member' => $member, 'class_id' => $classId, 'attempt' => $attempt, 'submitted' => false, 'score' => null, 'retake' => null, 'can_retake' => false];
+    }
+    $score = tutorialCbtOfficialScore($attempt);
+    if ($score === null && isset($attempt['score']) && $attempt['score'] !== '') {
+        $score = (float)$attempt['score'];
+    }
+    $retake = ($score !== null && $score < 70.0) ? tutorialRplCbtRetakeInfo($pdo, $attempt, $now) : null;
+    return [
+        'member' => $member,
+        'class_id' => $classId,
+        'attempt' => $attempt,
+        'submitted' => true,
+        'score' => $score,
+        'retake' => $retake,
+        'can_retake' => $retake !== null && !empty($retake['allowed']) && $score !== null && $score < 70.0,
+    ];
+}
+
 function tutorialRplCbtGetActiveSessions(PDO $pdo, ?string $program = null): array {
     if ($program === null && defined('TUTORIAL_CBT_PROGRAM')) {
         $program = (string)TUTORIAL_CBT_PROGRAM;
