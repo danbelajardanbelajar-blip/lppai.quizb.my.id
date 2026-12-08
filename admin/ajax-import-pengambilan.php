@@ -185,6 +185,12 @@ try {
         exit;
     }
 
+    // Mode import: 'pickup' (catat sudah diambil) atau 'register_numbers' (daftarkan nomor sertifikat lama, status tetap belum diambil)
+    $importMode = trim($_POST['import_mode'] ?? 'pickup');
+    if (!in_array($importMode, ['pickup', 'register_numbers'], true)) {
+        $importMode = 'pickup';
+    }
+
     // Default tanggal pengambilan jika kosong di file
     $customDefaultDate = trim($_POST['default_date'] ?? '');
     $defaultDateTime = (!empty($customDefaultDate) && strtotime($customDefaultDate) !== false) 
@@ -245,6 +251,25 @@ try {
         UPDATE tutorial_registrations 
         SET is_sertifikat_diambil = 1, tgl_sertifikat_diambil = ? 
         WHERE id = ?
+    ");
+
+    // Statement khusus mode 'register_numbers' (cari user+reg terbaru walau nomor_sertifikat masih kosong)
+    $stmtFindAnyRegByNim = $pdo->prepare("
+        SELECT tr.id, tr.nomor_sertifikat, u.nim, u.nama_lengkap
+        FROM tutorial_registrations tr
+        JOIN users u ON tr.user_id = u.id
+        WHERE (u.nim = ? OR u.username = ?)
+        ORDER BY tr.id DESC LIMIT 1
+    ");
+    $stmtUpdateNomorOnly = $pdo->prepare("
+        UPDATE tutorial_registrations
+        SET nomor_sertifikat = ?
+        WHERE id = ?
+    ");
+    $stmtSyncPickupNomor = $pdo->prepare("
+        UPDATE pengambilan_sertifikat
+        SET nomor_sertifikat = ?
+        WHERE tutorial_registration_id = ?
     ");
 
     $adminId = $currentUser['id'] ?? null;
@@ -321,6 +346,77 @@ try {
         $catatan = 'Import riwayat pengambilan via file Excel/CSV';
         if ($colMap['catatan'] !== null && !empty($row[$colMap['catatan']])) {
             $catatan = trim((string)$row[$colMap['catatan']]);
+        }
+
+        // MODE KHUSUS: Registrasi / Update Nomor Sertifikat Lama (Status tetap Belum Diambil, menangkan versi file)
+        if ($importMode === 'register_numbers') {
+            if (empty($rawNim) || empty($rawCert)) {
+                $countNotFound++;
+                $results[] = [
+                    'row'              => $excelRowNumber,
+                    'nim'              => $rawNim ?: '-',
+                    'nama'             => $namaPenerima ?: '-',
+                    'nomor_sertifikat' => $rawCert ?: '-',
+                    'status'           => 'not_found',
+                    'status_badge'     => 'danger',
+                    'status_text'      => 'Data Kurang',
+                    'message'          => 'Kolom NIM dan Nomor Sertifikat wajib terisi untuk mode ini.'
+                ];
+                continue;
+            }
+
+            $stmtFindAnyRegByNim->execute([$rawNim, $rawNim]);
+            $regTarget = $stmtFindAnyRegByNim->fetch();
+
+            if (!$regTarget) {
+                $countNotFound++;
+                $results[] = [
+                    'row'              => $excelRowNumber,
+                    'nim'              => $rawNim,
+                    'nama'             => $namaPenerima ?: '-',
+                    'nomor_sertifikat' => $rawCert,
+                    'status'           => 'not_found',
+                    'status_badge'     => 'danger',
+                    'status_text'      => 'NIM Tidak Ada di Web',
+                    'message'          => 'NIM belum terdaftar di web, dilewati.'
+                ];
+                continue;
+            }
+
+            $oldNomor = trim((string)($regTarget['nomor_sertifikat'] ?? ''));
+            if ($oldNomor === $rawCert) {
+                $countSkipped++;
+                $results[] = [
+                    'row'              => $excelRowNumber,
+                    'nim'              => $regTarget['nim'],
+                    'nama'             => $regTarget['nama_lengkap'],
+                    'nomor_sertifikat' => $rawCert,
+                    'status'           => 'skipped',
+                    'status_badge'     => 'warning',
+                    'status_text'      => 'Sudah Sama',
+                    'message'          => 'Nomor sertifikat di web sudah sama dengan file.'
+                ];
+                continue;
+            }
+
+            $stmtUpdateNomorOnly->execute([$rawCert, $regTarget['id']]);
+            $stmtSyncPickupNomor->execute([$rawCert, $regTarget['id']]);
+
+            $countSuccess++;
+            $msgDetail = empty($oldNomor)
+                ? 'Nomor sertifikat lama berhasil didaftarkan (siap diambil).'
+                : 'Nomor di web (' . $oldNomor . ') diperbarui mengikuti versi file (' . $rawCert . ').';
+            $results[] = [
+                'row'              => $excelRowNumber,
+                'nim'              => $regTarget['nim'],
+                'nama'             => $regTarget['nama_lengkap'],
+                'nomor_sertifikat' => $rawCert,
+                'status'           => 'success',
+                'status_badge'     => 'success',
+                'status_text'      => empty($oldNomor) ? 'Nomor Terdaftar' : 'Diperbarui (Versi File)',
+                'message'          => $msgDetail
+            ];
+            continue;
         }
 
         // Pencarian Sertifikat di Database

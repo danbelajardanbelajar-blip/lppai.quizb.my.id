@@ -1,3 +1,22 @@
+## 2026-12-08 10:37:08 +0700 — Import nomor sertifikat lama dari Excel & QR Loket TU untuk scan mandiri mahasiswa
+
+**ID:** SERTIFIKAT-LAMA-QR-IMPORT · **Parent Git:** dd3ce95.
+
+**Perubahan dan alasan:** Sertifikat lama yang dicetak manual oleh TU sebelum sistem web berjalan belum memiliki `nomor_sertifikat` di database dan tidak memiliki QR Code tercetak pada kertas sertifikat. Agar mahasiswa lama tetap bisa melakukan konfirmasi pengambilan mandiri melalui aplikasi LPPAI, ditambahkan:
+1. **Arsip & Sinkronisasi Nomor Sertifikat Lama:** Mengekstrak 5.606 pasangan unik `NIM -> nomor_sertifikat` dari `NILAI PRAKTIKUM---.xlsx` ke `admin/data/nomor_sertifikat_lama.json`. Ditambahkan aksi AJAX `import_sertifikat_lama` di `admin/pengambilan-sertifikat.php` (dan mode `register_numbers` di `admin/ajax-import-pengambilan.php`) dengan aturan: hanya mengimpor NIM yang sudah ada di web (`users` + `tutorial_registrations`), tidak menandai `Sudah Diambil`, dan **memenangkan versi file** bila nomor sertifikat sudah ada di web maupun di file (sekaligus menyinkronkan `pengambilan_sertifikat.nomor_sertifikat`).
+2. **Menu QR Loket TU (Sertifikat Lama):** Menambahkan tabel pengaturan `lppai_settings` (auto-migration) untuk menyimpan `loket_tu_qr_token`, tab `📱 QR Loket TU (Sertifikat Lama)` di `admin/pengambilan-sertifikat.php` dengan generator `qrcodejs`, tombol cetak QR loket, dan tombol `regenerate_loket_qr`.
+3. **Pemindai Mahasiswa (`pages/ambil-sertifikat.php`) & Akses (`includes/tutorial-membership.php`):** `studentCanAccessCertificateScan()` kini juga mengizinkan mahasiswa yang sudah memiliki `nomor_sertifikat` terisi. Endpoint AJAX `pages/ambil-sertifikat.php` mengenali `loket_token` (dari scan kamera in-app maupun parameter URL kamera HP), memvalidasi token di `lppai_settings`, mencari sertifikat milik mahasiswa yang login, lalu mencatat status `Sudah Diambil` di `pengambilan_sertifikat` dan `tutorial_registrations`.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `admin/data/nomor_sertifikat_lama.json` (baru) — 2026-12-08 10:35:48 WIB: 5.606 entri `NIM -> nomor_sertifikat` dari `NILAI PRAKTIKUM---.xlsx`.
+- `includes/tutorial-membership.php` — 2026-12-08 10:36:14 WIB: baris 298, `studentCanAccessCertificateScan`.
+- `admin/ajax-import-pengambilan.php` — 2026-12-08 10:36:23 WIB: baris 188–193 (`import_mode`), baris 251–271 (prepared statements), baris 351–415 (mode `register_numbers`).
+- `pages/ambil-sertifikat.php` — 2026-12-08 10:36:36 WIB: baris 99–188 (handler `loket_token`), baris 256–259 (catatan/petugas loket), baris 757–772 (`initMhsScannerPage`).
+- `admin/pengambilan-sertifikat.php` — 2026-12-08 10:37:08 WIB: baris 54–75 (`lppai_settings` & `$loketQrToken`), baris 277–387 (`regenerate_loket_qr` & `import_sertifikat_lama`), baris 762–832 (tab & panel `tab_content_qr_loket`), baris 1280–1311 (pilihan `import_mode`), baris 1720–1913 (JS QR Loket TU & sinkronisasi).
+
+**Verifikasi:** Validasi JSON `admin/data/nomor_sertifikat_lama.json` lulus (5.606 entri); `git diff --check` lulus. Pemeriksaan `php -l` dan eksekusi database langsung tidak dapat dijalankan di lingkungan lokal Windows ini karena `php` CLI tidak terpasang dan database `localhost` berada di server produksi.
+
 ## 2026-12-07 14:02:41 +0700 — Tombol "Coba Lagi" di dashboard untuk peserta tutorial aktif (Reguler & RPL) dengan nilai CBT < 70
 
 **ID:** TUTORIAL-CBT-DASHBOARD-RETAKE · **Parent Git:** db09215.

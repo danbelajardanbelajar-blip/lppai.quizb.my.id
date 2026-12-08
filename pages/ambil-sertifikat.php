@@ -97,18 +97,23 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == '1') {
     header('Content-Type: application/json; charset=utf-8');
 
     $rawCode = trim($_POST['code'] ?? $_GET['code'] ?? '');
-    if (empty($rawCode)) {
+    $loketToken = trim($_POST['loket_token'] ?? $_GET['loket_token'] ?? '');
+    if (empty($rawCode) && empty($loketToken)) {
         echo json_encode(['success' => false, 'message' => 'Kode QR kosong atau tidak terbaca.']);
         exit;
     }
 
-    // Ekstraksi jika kode berbentuk URL
+    // Ekstraksi jika kode berbentuk URL atau prefix QR Loket TU
     $cleanCode = $rawCode;
-    if (filter_var($rawCode, FILTER_VALIDATE_URL)) {
+    if (empty($loketToken) && stripos($rawCode, 'LPPAI_LOKET_TU:') === 0) {
+        $loketToken = trim(substr($rawCode, strlen('LPPAI_LOKET_TU:')));
+    } elseif (filter_var($rawCode, FILTER_VALIDATE_URL)) {
         $parsedUrl = parse_url($rawCode);
         if (!empty($parsedUrl['query'])) {
             parse_str($parsedUrl['query'], $queryParams);
-            if (!empty($queryParams['no'])) {
+            if (!empty($queryParams['loket_token'])) {
+                $loketToken = trim((string)$queryParams['loket_token']);
+            } elseif (!empty($queryParams['no'])) {
                 $cleanCode = $queryParams['no'];
             } elseif (!empty($queryParams['code'])) {
                 $cleanCode = $queryParams['code'];
@@ -118,25 +123,67 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == '1') {
         }
     }
 
-    // 1. Cari data sertifikat umum terlebih dahulu
-    $stmtFind = $pdo->prepare("
-        SELECT tr.*, u.nim, u.nama_lengkap, u.program_studi, u.jenis_program
-        FROM tutorial_registrations tr
-        JOIN users u ON tr.user_id = u.id
-        WHERE (tr.nomor_sertifikat = ? OR u.nim = ?)
-          AND tr.nomor_sertifikat IS NOT NULL AND tr.nomor_sertifikat != ''
-        ORDER BY tr.id DESC
-        LIMIT 1
-    ");
-    $stmtFind->execute([$cleanCode, $cleanCode]);
-    $scannedCert = $stmtFind->fetch();
+    $isViaLoketQr = false;
+    $scannedCert = null;
 
-    if (!$scannedCert) {
-        echo json_encode([
-            'success' => false,
-            'message' => 'Sertifikat untuk NIM / kode "' . htmlspecialchars($cleanCode) . '" tidak ditemukan dalam database atau belum diterbitkan.'
-        ]);
-        exit;
+    if (!empty($loketToken)) {
+        // Jalur Scan QR Loket TU (Sertifikat Lama): validasi token lalu ambil sertifikat milik user login
+        $savedToken = '';
+        try {
+            $stmtTok = $pdo->prepare("SELECT setting_value FROM lppai_settings WHERE setting_key = 'loket_tu_qr_token' LIMIT 1");
+            $stmtTok->execute();
+            $savedToken = (string)($stmtTok->fetchColumn() ?: '');
+        } catch (Exception $e) {}
+
+        if (empty($savedToken) || !hash_equals($savedToken, $loketToken)) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'QR Code Loket TU tidak valid atau sudah diperbarui oleh Admin TU. Silakan scan QR terbaru di loket.'
+            ]);
+            exit;
+        }
+
+        $isViaLoketQr = true;
+        $stmtFindMe = $pdo->prepare("
+            SELECT tr.*, u.nim, u.nama_lengkap, u.program_studi, u.jenis_program
+            FROM tutorial_registrations tr
+            JOIN users u ON tr.user_id = u.id
+            WHERE tr.user_id = ?
+              AND tr.nomor_sertifikat IS NOT NULL AND tr.nomor_sertifikat != ''
+            ORDER BY tr.id DESC
+            LIMIT 1
+        ");
+        $stmtFindMe->execute([$currentUser['id']]);
+        $scannedCert = $stmtFindMe->fetch();
+
+        if (!$scannedCert) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'QR Loket TU valid, namun nomor sertifikat untuk akun Anda (' . htmlspecialchars($currentUser['nim'] ?? '') . ') belum terdaftar di sistem. Silakan hubungi Admin TU.'
+            ]);
+            exit;
+        }
+    } else {
+        // 1. Cari data sertifikat umum berdasarkan QR sertifikat / NIM
+        $stmtFind = $pdo->prepare("
+            SELECT tr.*, u.nim, u.nama_lengkap, u.program_studi, u.jenis_program
+            FROM tutorial_registrations tr
+            JOIN users u ON tr.user_id = u.id
+            WHERE (tr.nomor_sertifikat = ? OR u.nim = ?)
+              AND tr.nomor_sertifikat IS NOT NULL AND tr.nomor_sertifikat != ''
+            ORDER BY tr.id DESC
+            LIMIT 1
+        ");
+        $stmtFind->execute([$cleanCode, $cleanCode]);
+        $scannedCert = $stmtFind->fetch();
+
+        if (!$scannedCert) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Sertifikat untuk NIM / kode "' . htmlspecialchars($cleanCode) . '" tidak ditemukan dalam database atau belum diterbitkan.'
+            ]);
+            exit;
+        }
     }
 
     // 2. Verifikasi Kepemilikan (Wajib akun mahasiswa yang bersangkutan)
@@ -196,9 +243,11 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == '1') {
 
         $namaPenerima = $currentUser['nama_lengkap'];
         $hubungan = 'Sendiri (Pemilik Sertifikat)';
-        $catatan = 'Dikonfirmasi mandiri via pemindai kamera akun mahasiswa';
+        $catatan = $isViaLoketQr
+            ? 'Dikonfirmasi mandiri via Scan QR Loket TU (Sertifikat Lama)'
+            : 'Dikonfirmasi mandiri via pemindai kamera akun mahasiswa';
         $metode = 'Scan QR';
-        $petugasNama = 'Mahasiswa Mandiri (Kamera)';
+        $petugasNama = $isViaLoketQr ? 'Mahasiswa Mandiri (QR Loket TU)' : 'Mahasiswa Mandiri (Kamera)';
 
         $sqlIns = "
             INSERT INTO pengambilan_sertifikat (
@@ -697,11 +746,19 @@ function resetScannerView() {
 }
 
 // Inisialisasi Scanner saat dokumen siap (Mendukung baik akses langsung maupun navigasi SPA)
-document.addEventListener('DOMContentLoaded', function() {
+function initMhsScannerPage() {
     startMhsScanner();
-});
+    try {
+        var params = new URLSearchParams(window.location.search);
+        var lt = params.get('loket_token');
+        if (lt) {
+            processCertificateCode(window.location.href);
+        }
+    } catch(e) {}
+}
+document.addEventListener('DOMContentLoaded', initMhsScannerPage);
 if (document.readyState === 'complete' || document.readyState === 'interactive') {
-    startMhsScanner();
+    initMhsScannerPage();
 }
 </script>
 

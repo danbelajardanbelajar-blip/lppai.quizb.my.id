@@ -50,8 +50,31 @@ try {
     try {
         $pdo->exec("ALTER TABLE pengambilan_sertifikat MODIFY COLUMN metode_pengambilan VARCHAR(50) NOT NULL DEFAULT 'Scan QR'");
     } catch (Exception $e) {}
+
+    $pdo->exec("
+    CREATE TABLE IF NOT EXISTS lppai_settings (
+        setting_key VARCHAR(100) PRIMARY KEY,
+        setting_value TEXT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    ");
 } catch (Exception $e) {
     // Ignore if table/columns exist
+}
+
+// Pastikan token QR Loket TU tersedia
+$loketQrToken = '';
+try {
+    $stmtTok = $pdo->prepare("SELECT setting_value FROM lppai_settings WHERE setting_key = 'loket_tu_qr_token' LIMIT 1");
+    $stmtTok->execute();
+    $loketQrToken = (string)($stmtTok->fetchColumn() ?: '');
+    if (empty($loketQrToken)) {
+        $loketQrToken = bin2hex(random_bytes(12));
+        $pdo->prepare("INSERT INTO lppai_settings (setting_key, setting_value) VALUES ('loket_tu_qr_token', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")
+            ->execute([$loketQrToken]);
+    }
+} catch (Exception $e) {
+    $loketQrToken = bin2hex(random_bytes(12));
 }
 
 // 2. Handle AJAX Actions
@@ -251,6 +274,132 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == '1') {
             ->execute([$nomorSertifikat]);
 
         echo json_encode(['success' => true, 'message' => 'Status pengambilan sertifikat berhasil di-reset menjadi Belum Diambil.']);
+        exit;
+    }
+
+    // ── AJAX 4: REGENERATE TOKEN QR LOKET TU (SERTIFIKAT LAMA) ──
+    if ($action === 'regenerate_loket_qr') {
+        $token = $_POST['csrf_token'] ?? '';
+        if (!verifyCsrf($token)) {
+            echo json_encode(['success' => false, 'message' => 'Sesi tidak valid. Silakan refresh halaman.']);
+            exit;
+        }
+        try {
+            $newToken = bin2hex(random_bytes(12));
+            $pdo->prepare("INSERT INTO lppai_settings (setting_key, setting_value) VALUES ('loket_tu_qr_token', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")
+                ->execute([$newToken]);
+            $qrUrl = BASE_URL . '/ambil-sertifikat.php?loket_token=' . urlencode($newToken);
+            echo json_encode([
+                'success' => true,
+                'message' => 'QR Code Loket TU berhasil diperbarui.',
+                'token'   => $newToken,
+                'qr_url'  => $qrUrl
+            ]);
+        } catch (Exception $e) {
+            echo json_encode(['success' => false, 'message' => 'Gagal memperbarui token QR: ' . $e->getMessage()]);
+        }
+        exit;
+    }
+
+    // ── AJAX 5: IMPORT MASSAL NOMOR SERTIFIKAT LAMA DARI ARSIP EXCEL (JSON) ──
+    if ($action === 'import_sertifikat_lama') {
+        $token = $_POST['csrf_token'] ?? '';
+        if (!verifyCsrf($token)) {
+            echo json_encode(['success' => false, 'message' => 'Sesi tidak valid. Silakan refresh halaman.']);
+            exit;
+        }
+
+        $jsonPath = __DIR__ . '/data/nomor_sertifikat_lama.json';
+        if (!file_exists($jsonPath)) {
+            echo json_encode(['success' => false, 'message' => 'File arsip nomor_sertifikat_lama.json tidak ditemukan di server.']);
+            exit;
+        }
+
+        $mapping = json_decode(file_get_contents($jsonPath), true);
+        if (!is_array($mapping) || empty($mapping)) {
+            echo json_encode(['success' => false, 'message' => 'Format data arsip nomor sertifikat lama tidak valid atau kosong.']);
+            exit;
+        }
+
+        @set_time_limit(180);
+
+        // Ambil seluruh registrasi terbaru per NIM/username yang sudah ada di web
+        $stmtAll = $pdo->query("
+            SELECT tr.id AS reg_id, tr.nomor_sertifikat, u.nim, u.username
+            FROM tutorial_registrations tr
+            JOIN users u ON tr.user_id = u.id
+            ORDER BY tr.id ASC
+        ");
+        $webMap = [];
+        while ($row = $stmtAll->fetch(PDO::FETCH_ASSOC)) {
+            $kNim = trim((string)($row['nim'] ?? ''));
+            $kUsr = trim((string)($row['username'] ?? ''));
+            $entry = [
+                'reg_id' => (int)$row['reg_id'],
+                'nomor'  => trim((string)($row['nomor_sertifikat'] ?? ''))
+            ];
+            if ($kNim !== '') $webMap[$kNim] = $entry;
+            if ($kUsr !== '') $webMap[$kUsr] = $entry;
+        }
+
+        $stmtUpReg = $pdo->prepare("UPDATE tutorial_registrations SET nomor_sertifikat = ? WHERE id = ?");
+        $stmtUpLog = $pdo->prepare("UPDATE pengambilan_sertifikat SET nomor_sertifikat = ? WHERE tutorial_registration_id = ?");
+
+        $totalFile = count($mapping);
+        $matched = 0;
+        $insertedNew = 0;
+        $overwritten = 0;
+        $unchanged = 0;
+        $skippedNotInWeb = 0;
+
+        $pdo->beginTransaction();
+        try {
+            foreach ($mapping as $nimKey => $fileNomor) {
+                $nimKey = trim((string)$nimKey);
+                $fileNomor = trim((string)$fileNomor);
+                if ($nimKey === '' || $fileNomor === '') continue;
+
+                // Aturan 1: Hanya import jika NIM ada di web
+                if (!isset($webMap[$nimKey])) {
+                    $skippedNotInWeb++;
+                    continue;
+                }
+
+                $matched++;
+                $target = $webMap[$nimKey];
+                $currentNomor = $target['nomor'];
+
+                if ($currentNomor === $fileNomor) {
+                    $unchanged++;
+                    continue;
+                }
+
+                // Aturan 2: Jika nomor sudah ada di web & file, menangkan versi file
+                if ($currentNomor === '') {
+                    $insertedNew++;
+                } else {
+                    $overwritten++;
+                }
+
+                $stmtUpReg->execute([$fileNomor, $target['reg_id']]);
+                $stmtUpLog->execute([$fileNomor, $target['reg_id']]);
+            }
+            $pdo->commit();
+
+            echo json_encode([
+                'success'            => true,
+                'message'            => "Sinkronisasi selesai! Terdaftar baru: $insertedNew, Diperbarui (menang versi file): $overwritten, Sudah sama: $unchanged, NIM tidak ada di web (dilewati): $skippedNotInWeb.",
+                'total_file'         => $totalFile,
+                'matched'            => $matched,
+                'inserted_new'       => $insertedNew,
+                'overwritten'        => $overwritten,
+                'unchanged'          => $unchanged,
+                'skipped_not_in_web' => $skippedNotInWeb
+            ]);
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            echo json_encode(['success' => false, 'message' => 'Gagal sinkronisasi: ' . $e->getMessage()]);
+        }
         exit;
     }
 
@@ -632,6 +781,85 @@ include __DIR__ . '/../includes/header.php';
     </div>
     <div class="nav-tab-item" id="tab_btn_import" onclick="switchTab('import')">
         <span>📥</span> Import Data Excel / CSV
+    </div>
+    <div class="nav-tab-item" id="tab_btn_qr_loket" onclick="switchTab('qr_loket')">
+        <span>📱</span> QR Loket TU (Sertifikat Lama)
+    </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     TAB 5: QR LOKET TU & IMPORT SERTIFIKAT LAMA
+     ══════════════════════════════════════════════════════════════ -->
+<div id="tab_content_qr_loket" style="display:none;">
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:20px;">
+        <!-- Kartu Kiri: QR Code Loket TU -->
+        <div class="card" style="border: 1px solid #cbd5e1; border-radius: 14px; overflow: hidden;">
+            <div class="card-header" style="background:#f0fdf4; border-bottom:1px solid #bbf7d0; padding:18px 22px;">
+                <h3 style="margin:0 0 4px; font-size:17px; font-weight:800; color:#15803d;">
+                    📱 QR Code Pengambilan Sertifikat Lama (Loket TU)
+                </h3>
+                <p style="margin:0; font-size:13px; color:#166534;">
+                    Tunjukkan QR Code ini kepada mahasiswa pemilik sertifikat lama (yang belum memiliki QR tercetak di sertifikatnya). Mahasiswa memindai QR ini melalui menu <em>Scan Pengambilan Sertifikat</em> di akun mereka dan status langsung tercatat <strong>Sudah Diambil</strong>.
+                </p>
+            </div>
+            <div class="card-body" style="padding:24px; text-align:center;">
+                <div id="loketQrPrintable" style="display:inline-block; background:#ffffff; border:2px solid #15803d; border-radius:14px; padding:20px 24px; box-shadow:0 4px 12px rgba(0,0,0,0.06);">
+                    <div style="font-size:14px; font-weight:800; color:#1a5632; margin-bottom:4px;">LPPAI UNISDA LAMONGAN</div>
+                    <div style="font-size:12px; color:#475569; margin-bottom:14px;">Scan QR ini di Aplikasi LPPAI untuk Konfirmasi Pengambilan Sertifikat</div>
+                    <div id="loketQrCanvas" style="display:inline-block; padding:10px; background:#fff; border:1px solid #e2e8f0; border-radius:8px;"></div>
+                    <div style="margin-top:10px; font-family:monospace; font-size:11.5px; color:#64748b;" id="loketQrTokenLabel">
+                        Token: <?= htmlspecialchars($loketQrToken) ?>
+                    </div>
+                </div>
+
+                <div style="margin-top:18px; display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary" onclick="printLoketQr()" style="padding:9px 18px; font-size:13.5px; font-weight:700;">
+                        🖨️ Cetak QR Loket TU
+                    </button>
+                    <button type="button" class="btn btn-secondary" id="btnRegenLoketQr" onclick="regenerateLoketQr()" style="padding:9px 18px; font-size:13.5px; font-weight:600;">
+                        🔄 Generate Ulang QR Token
+                    </button>
+                </div>
+                <p style="margin:12px 0 0; font-size:12px; color:#64748b;">
+                    Jika QR disalahgunakan dari luar loket, klik <strong>Generate Ulang QR Token</strong> agar QR lama otomatis tidak berlaku.
+                </p>
+            </div>
+        </div>
+
+        <!-- Kartu Kanan: Import Sekali Klik Arsip Excel Sertifikat Lama -->
+        <div class="card" style="border: 1px solid #cbd5e1; border-radius: 14px; overflow: hidden;">
+            <div class="card-header" style="background:#eff6ff; border-bottom:1px solid #bfdbfe; padding:18px 22px;">
+                <h3 style="margin:0 0 4px; font-size:17px; font-weight:800; color:#1e40af;">
+                    🗂️ Sinkronisasi Nomor Sertifikat Lama (Arsip Excel)
+                </h3>
+                <p style="margin:0; font-size:13px; color:#1e3a8a;">
+                    Mengimpor nomor sertifikat lama dari file <code>NILAI PRAKTIKUM---.xlsx</code> (5.606 NIM unik) ke database web dengan aturan:
+                </p>
+            </div>
+            <div class="card-body" style="padding:22px;">
+                <ul style="margin:0 0 18px; padding-left:20px; font-size:13px; color:#334155; line-height:1.7;">
+                    <li>Hanya mengimpor mahasiswa yang <strong>NIM-nya sudah ada di web</strong> (NIM yang tidak ada di web otomatis dilewati).</li>
+                    <li>Jika NIM ada dan nomor sertifikat sudah ada di web maupun di file, <strong>versi file dimenangkan</strong> (otomatis memperbarui nomor di web).</li>
+                    <li>Status pengambilan tetap <strong>Belum Diambil</strong> agar siap di-scan saat mahasiswa datang ke loket.</li>
+                </ul>
+
+                <button type="button" id="btnSyncSertifikatLama" class="btn btn-success" onclick="runSyncSertifikatLama()" style="width:100%; padding:12px 18px; font-size:14.5px; font-weight:700; border-radius:10px;">
+                    🚀 Import &amp; Sinkronkan Nomor Sertifikat Lama Sekarang
+                </button>
+
+                <div id="syncLamaResultBox" style="display:none; margin-top:16px; padding:14px 16px; border-radius:10px; background:#f8fafc; border:1px solid #cbd5e1; font-size:13px;">
+                    <div id="syncLamaSummary" style="font-weight:700; color:#15803d; margin-bottom:8px;"></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12.5px; color:#334155;">
+                        <div>Total Data File: <strong id="syncTotalFile">0</strong></div>
+                        <div>Cocok NIM di Web: <strong id="syncMatched">0</strong></div>
+                        <div>Terdaftar Baru: <strong id="syncInserted" style="color:#15803d;">0</strong></div>
+                        <div>Diperbarui (Versi File): <strong id="syncOverwritten" style="color:#0369a1;">0</strong></div>
+                        <div>Sudah Sama: <strong id="syncUnchanged">0</strong></div>
+                        <div>NIM Tidak Ada di Web: <strong id="syncSkipped" style="color:#64748b;">0</strong></div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -1077,19 +1305,32 @@ include __DIR__ . '/../includes/header.php';
                         </div>
                     </div>
 
-                    <!-- Opsi Pengaturan Default Tanggal -->
-                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:16px; margin-top:20px; align-items:center;">
+                    <!-- Opsi Pengaturan Mode & Default Tanggal -->
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:16px; margin-top:20px; align-items:end;">
+                        <div>
+                            <label style="font-size:13px; font-weight:700; color:#334155; display:block; margin-bottom:6px;">
+                                Mode Import :
+                            </label>
+                            <select name="import_mode" id="importModeSelect" class="form-control" style="border:1px solid #cbd5e1; border-radius:8px; padding:8px 12px; font-size:13.5px; width:100%;">
+                                <option value="pickup">Catat Pengambilan Fisik (Status: Sudah Diambil)</option>
+                                <option value="register_numbers">Daftarkan Nomor Sertifikat Lama (Status tetap Belum Diambil, Menangkan Versi File)</option>
+                            </select>
+                            <small style="color:#64748b; font-size:11.5px; margin-top:4px; display:block;">
+                                Pilih opsi kedua bila hanya ingin memasukkan nomor sertifikat lama ke database.
+                            </small>
+                        </div>
+
                         <div>
                             <label style="font-size:13px; font-weight:700; color:#334155; display:block; margin-bottom:6px;">
                                 Tanggal Pengambilan Default (Jika di file kosong) :
                             </label>
                             <input type="date" name="default_date" id="importDefaultDate" value="<?= date('Y-m-d') ?>" class="form-control" style="border:1px solid #cbd5e1; border-radius:8px; padding:8px 12px; font-size:13.5px; width:100%;">
                             <small style="color:#64748b; font-size:11.5px; margin-top:4px; display:block;">
-                                Digunakan bila baris data di file Excel tidak mencantumkan tanggal.
+                                Digunakan bila mode "Catat Pengambilan Fisik" dipilih dan tanggal kosong.
                             </small>
                         </div>
 
-                        <div style="text-align:right; margin-top:auto;">
+                        <div style="text-align:right;">
                             <button type="submit" id="btnSubmitImport" class="btn btn-primary" style="padding:10px 28px; font-size:14.5px; font-weight:700; border-radius:10px; width:100%; max-width:320px; display:inline-flex; align-items:center; justify-content:center; gap:8px;">
                                 <span>🚀</span> Proses & Simpan Data
                             </button>
@@ -1508,12 +1749,16 @@ function switchTab(tab) {
     document.getElementById('tab_btn_logs').classList.remove('active');
     var tabBtnImport = document.getElementById('tab_btn_import');
     if (tabBtnImport) tabBtnImport.classList.remove('active');
+    var tabBtnQrLoket = document.getElementById('tab_btn_qr_loket');
+    if (tabBtnQrLoket) tabBtnQrLoket.classList.remove('active');
 
     document.getElementById('tab_content_scanner').style.display = 'none';
     document.getElementById('tab_content_data').style.display = 'none';
     document.getElementById('tab_content_logs').style.display = 'none';
     var tabContentImport = document.getElementById('tab_content_import');
     if (tabContentImport) tabContentImport.style.display = 'none';
+    var tabContentQrLoket = document.getElementById('tab_content_qr_loket');
+    if (tabContentQrLoket) tabContentQrLoket.style.display = 'none';
 
     if (tab === 'scanner') {
         document.getElementById('tab_btn_scanner').classList.add('active');
@@ -1529,6 +1774,10 @@ function switchTab(tab) {
     } else if (tab === 'import') {
         if (tabBtnImport) tabBtnImport.classList.add('active');
         if (tabContentImport) tabContentImport.style.display = 'block';
+    } else if (tab === 'qr_loket') {
+        if (tabBtnQrLoket) tabBtnQrLoket.classList.add('active');
+        if (tabContentQrLoket) tabContentQrLoket.style.display = 'block';
+        renderLoketQrCode();
     }
 }
 
@@ -1689,16 +1938,108 @@ function checkUrlParamLookup() {
     } catch(e) {}
 }
 
+// ── QR CODE LOKET TU & SINKRONISASI ARSIP SERTIFIKAT LAMA ──
+var currentLoketQrUrl = <?= json_encode(BASE_URL . '/ambil-sertifikat.php?loket_token=' . urlencode($loketQrToken)) ?>;
+
+function renderLoketQrCode() {
+    var container = document.getElementById('loketQrCanvas');
+    if (!container || typeof QRCode === 'undefined') return;
+    container.innerHTML = '';
+    new QRCode(container, {
+        text: currentLoketQrUrl,
+        width: 220,
+        height: 220,
+        correctLevel: QRCode.CorrectLevel.M
+    });
+}
+
+function regenerateLoketQr() {
+    if (!confirm('Generate ulang QR Code Loket TU? QR Code yang lama tidak akan berlaku lagi.')) return;
+    var btn = document.getElementById('btnRegenLoketQr');
+    btn.disabled = true;
+
+    var formData = new FormData();
+    formData.append('action', 'regenerate_loket_qr');
+    formData.append('csrf_token', <?= json_encode(csrfToken()) ?>);
+
+    fetch('pengambilan-sertifikat.php?ajax=1', { method: 'POST', body: formData })
+    .then(function(r) { return r.json(); })
+    .then(function(res) {
+        btn.disabled = false;
+        if (!res.success) {
+            showToast(res.message || 'Gagal memperbarui QR.', 'error', 4000);
+            return;
+        }
+        currentLoketQrUrl = res.qr_url;
+        document.getElementById('loketQrTokenLabel').textContent = 'Token: ' + res.token;
+        renderLoketQrCode();
+        showToast(res.message, 'success', 3500);
+    })
+    .catch(function(err) {
+        btn.disabled = false;
+        showToast('Kesalahan jaringan: ' + err.message, 'error', 4000);
+    });
+}
+
+function printLoketQr() {
+    var box = document.getElementById('loketQrPrintable');
+    if (!box) return;
+    var w = window.open('', '_blank', 'width=500,height=600');
+    w.document.write('<html><head><title>Cetak QR Loket TU - LPPAI</title></head><body style="font-family:sans-serif;text-align:center;padding:40px;">');
+    w.document.write(box.outerHTML);
+    w.document.write('<script>window.onload=function(){window.print();}<\/script></body></html>');
+    w.document.close();
+}
+
+function runSyncSertifikatLama() {
+    if (!confirm('Jalankan import & sinkronisasi nomor sertifikat lama dari arsip Excel? NIM yang tidak ada di web akan dilewati, dan nomor yang sudah ada akan mengikuti versi file.')) return;
+    var btn = document.getElementById('btnSyncSertifikatLama');
+    btn.disabled = true;
+    btn.innerHTML = '⏳ Sedang Memproses Sinkronisasi...';
+
+    var formData = new FormData();
+    formData.append('action', 'import_sertifikat_lama');
+    formData.append('csrf_token', <?= json_encode(csrfToken()) ?>);
+
+    fetch('pengambilan-sertifikat.php?ajax=1', { method: 'POST', body: formData })
+    .then(function(r) { return r.json(); })
+    .then(function(res) {
+        btn.disabled = false;
+        btn.innerHTML = '🚀 Import &amp; Sinkronkan Nomor Sertifikat Lama Sekarang';
+        if (!res.success) {
+            showToast(res.message || 'Gagal sinkronisasi.', 'error', 5000);
+            return;
+        }
+        showToast(res.message, 'success', 6000);
+        document.getElementById('syncLamaSummary').textContent = res.message;
+        document.getElementById('syncTotalFile').textContent = res.total_file || 0;
+        document.getElementById('syncMatched').textContent = res.matched || 0;
+        document.getElementById('syncInserted').textContent = res.inserted_new || 0;
+        document.getElementById('syncOverwritten').textContent = res.overwritten || 0;
+        document.getElementById('syncUnchanged').textContent = res.unchanged || 0;
+        document.getElementById('syncSkipped').textContent = res.skipped_not_in_web || 0;
+        document.getElementById('syncLamaResultBox').style.display = 'block';
+    })
+    .catch(function(err) {
+        btn.disabled = false;
+        btn.innerHTML = '🚀 Import &amp; Sinkronkan Nomor Sertifikat Lama Sekarang';
+        showToast('Kesalahan jaringan: ' + err.message, 'error', 5000);
+    });
+}
+
 // Inisialisasi saat halaman siap
 document.addEventListener('DOMContentLoaded', function() {
     checkUrlParamLookup();
     initImportDropzone();
+    renderLoketQrCode();
 });
 // Jalankan langsung juga untuk lingkungan SPA
 if (document.readyState === 'complete' || document.readyState === 'interactive') {
     checkUrlParamLookup();
     initImportDropzone();
+    renderLoketQrCode();
 }
 </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
 <?php include __DIR__ . '/../includes/footer.php'; ?>

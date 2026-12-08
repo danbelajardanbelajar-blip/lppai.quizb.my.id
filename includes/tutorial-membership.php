@@ -295,7 +295,7 @@ if (!function_exists('studentCanAccessCertificateScan')) {
         }
         $userId = (int)$user['id'];
         try {
-            $stTut = $pdo->prepare("SELECT 1 FROM tutorial_registrations WHERE user_id = ? AND LOWER(TRIM(COALESCE(status, ''))) = 'lulus' LIMIT 1");
+            $stTut = $pdo->prepare("SELECT 1 FROM tutorial_registrations WHERE user_id = ? AND (LOWER(TRIM(COALESCE(status, ''))) = 'lulus' OR (nomor_sertifikat IS NOT NULL AND TRIM(nomor_sertifikat) != '')) LIMIT 1");
             $stTut->execute([$userId]);
             if ($stTut->fetchColumn()) {
                 return true;
