@@ -4,9 +4,11 @@
  * Terbuka untuk umum (publik) tanpa login untuk verifikasi sertifikat.
  * Dilengkapi fitur konfirmasi pengambilan sertifikat mandiri bagi mahasiswa pemilik sertifikat.
  */
+date_default_timezone_set('Asia/Jakarta');
 require_once __DIR__ . '/includes/auth.php';
 
 $pdo = getDBConnection();
+try { $pdo->exec("SET time_zone = '+07:00'"); } catch (Exception $e) {}
 
 // Auto-migration aman untuk tabel dan kolom pengambilan sertifikat (jika belum ada di server live)
 try {

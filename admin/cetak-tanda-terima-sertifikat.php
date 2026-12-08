@@ -2,10 +2,12 @@
 /**
  * LPPAI Corner - Cetak Tanda Terima & Berita Acara Pengambilan Sertifikat
  */
+date_default_timezone_set('Asia/Jakarta');
 require_once __DIR__ . '/../includes/auth.php';
 requireLogin();
 
 $pdo = getDBConnection();
+try { $pdo->exec("SET time_zone = '+07:00'"); } catch (Exception $e) {}
 $mode = $_GET['mode'] ?? 'single';
 $id   = (int)($_GET['id'] ?? 0);
 $noSert = trim($_GET['no'] ?? '');

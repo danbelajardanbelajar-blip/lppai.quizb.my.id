@@ -3,10 +3,12 @@
  * LPPAI Corner - Pencatatan Pengambilan Sertifikat
  */
 define('PAGE_TITLE', 'Pencatatan Pengambilan Sertifikat');
+date_default_timezone_set('Asia/Jakarta');
 require_once __DIR__ . '/../includes/auth.php';
 requireAdmin();
 
 $pdo = getDBConnection();
+try { $pdo->exec("SET time_zone = '+07:00'"); } catch (Exception $e) {}
 $currentUser = getCurrentUser();
 
 // 1. Auto-migration skema database jika belum ada

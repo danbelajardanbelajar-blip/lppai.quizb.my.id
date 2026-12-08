@@ -1,3 +1,19 @@
+## 2026-12-08 10:50:47 +0700 — Sinkronisasi timezone PHP (Asia/Jakarta) & MySQL (+07:00) pada fitur pengambilan sertifikat
+
+**ID:** SERTIFIKAT-WIB-TIMEZONE · **Parent Git:** 4f3e282.
+
+**Perubahan dan alasan:** Pada server produksi, PHP memakai default timezone `UTC` (menyebabkan tampilan jam di halaman sukses `pages/ambil-sertifikat.php` tertinggal 7 jam, mis. jam 10 tampil jam 03) sementara MySQL memakai `SYSTEM` (`+08:00`, menyebabkan `NOW()` tersimpan 1 jam lebih cepat dari WIB). Kini seluruh endpoint pengambilan sertifikat menyetel `date_default_timezone_set('Asia/Jakarta')` dan `SET time_zone = '+07:00'` pada koneksi PDO.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `pages/ambil-sertifikat.php` — 2026-12-08 10:50:46 WIB: baris 7–12.
+- `sertifikat.php` — 2026-12-08 10:50:47 WIB: baris 7–11.
+- `admin/pengambilan-sertifikat.php` — 2026-12-08 10:50:47 WIB: baris 6–11.
+- `admin/cetak-tanda-terima-sertifikat.php` — 2026-12-08 10:50:47 WIB: baris 5–10.
+- `admin/ajax-import-pengambilan.php` — 2026-12-08 10:50:47 WIB: baris 17–20.
+
+**Verifikasi:** `git diff --check` lulus; akan diverifikasi `php -l` dan jam PHP/DB langsung di server produksi setelah pull.
+
 ## 2026-12-08 10:37:08 +0700 — Import nomor sertifikat lama dari Excel & QR Loket TU untuk scan mandiri mahasiswa
 
 **ID:** SERTIFIKAT-LAMA-QR-IMPORT · **Parent Git:** dd3ce95.

@@ -4,10 +4,12 @@
  * Mahasiswa memindai QR Code pada sertifikat fisik untuk konfirmasi pengambilan mandiri.
  */
 define('PAGE_TITLE', 'Scan Pengambilan Sertifikat');
+date_default_timezone_set('Asia/Jakarta');
 require_once __DIR__ . '/../includes/auth.php';
 requireLogin();
 
 $pdo = getDBConnection();
+try { $pdo->exec("SET time_zone = '+07:00'"); } catch (Exception $e) {}
 $currentUser = getCurrentUser();
 
 // Mahasiswa yang sedang di tahap pretes aktif → tampilkan kartu Tahap Pretes

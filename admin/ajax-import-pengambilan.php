@@ -14,8 +14,10 @@ try {
     require_once __DIR__ . '/../includes/auth.php';
     requireAdmin();
 
+    date_default_timezone_set('Asia/Jakarta');
     $currentUser = getCurrentUser();
     $pdo = getDBConnection();
+    try { $pdo->exec("SET time_zone = '+07:00'"); } catch (Exception $e) {}
 
     // Pastikan kolom metode_pengambilan cukup panjang (VARCHAR 50)
     try {
