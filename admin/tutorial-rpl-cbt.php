@@ -576,7 +576,7 @@ if (isset($_GET['ajax'])) {
 $message = '';
 $msgType = '';
 
-$allowedTabs = ['packages', 'sessions', 'import', 'results'];
+$allowedTabs = ['packages', 'sessions', 'import', 'results', 'face_review'];
 $activeTab = $_GET['tab'] ?? 'packages';
 if ($activeTab === 'questions') {
     $activeTab = 'packages';
@@ -592,7 +592,7 @@ if (!in_array($activeTab, $allowedTabs, true)) {
 // ── Handle POST Actions ──────────────────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
-    if (in_array($action,['delete_package','delete_session','delete_sessions'],true)
+    if (in_array($action,['delete_package','delete_session','delete_sessions','reset_face_photo'],true)
         && (!is_string($_POST['csrf_token'] ?? null) || !verifyCsrf($_POST['csrf_token']))) {
         http_response_code(403);
         $message='Sesi formulir tidak valid. Muat ulang halaman sebelum menghapus.';
@@ -851,6 +851,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msgType = 'danger';
         }
         $activeTab = 'results';
+    } elseif ($action === 'reset_face_photo') {
+        $studentUserId = (int)($_POST['student_user_id'] ?? 0);
+        if ($studentUserId <= 0) {
+            $message = 'ID mahasiswa tidak valid.';
+            $msgType = 'danger';
+        } else {
+            require_once __DIR__ . '/../includes/user-exam-photo.php';
+            try {
+                resetStudentExamPhoto($pdo, $studentUserId);
+                $stmtMhs = $pdo->prepare("SELECT nama_lengkap, nim FROM users WHERE id = ? LIMIT 1");
+                $stmtMhs->execute([$studentUserId]);
+                $mhsInfo = $stmtMhs->fetch(PDO::FETCH_ASSOC);
+                $mhsLabel = $mhsInfo ? ($mhsInfo['nama_lengkap'] . ' (NIM: ' . $mhsInfo['nim'] . ')') : ('ID ' . $studentUserId);
+                $message = 'Foto acuan ' . $mhsLabel . ' berhasil direset. Mahasiswa wajib mengunggah foto wajah asli yang baru.';
+                $msgType = 'success';
+            } catch (Throwable $e) {
+                $message = 'Gagal mereset foto acuan: ' . $e->getMessage();
+                $msgType = 'danger';
+            }
+        }
+        $activeTab = 'face_review';
     }
     } catch (Throwable $e) {
         error_log('Tutorial RPL CBT action: '.$e->getMessage());
@@ -1010,6 +1031,84 @@ if ($activeTab === 'results') {
         $attempts = [];
         $totalFiltered = 0;
     }
+} elseif ($activeTab === 'face_review') {
+    require_once __DIR__ . '/../includes/user-exam-photo.php';
+    $faceSearch = trim((string)($_GET['q'] ?? ''));
+    $faceFilter = (string)($_GET['face_status'] ?? 'all');
+    if (!in_array($faceFilter, ['all', 'has_photo', 'waiting_reset', 'empty'], true)) {
+        $faceFilter = 'all';
+    }
+    $facePage = max(1, (int)($_GET['page'] ?? 1));
+    $facePerPage = (int)($_GET['per_page'] ?? 50);
+    if (!in_array($facePerPage, [25, 50, 100, 200], true)) {
+        $facePerPage = 50;
+    }
+
+    $faceProgCond = $isRegulerCbt
+        ? "LOWER(TRIM(COALESCE(u.jenis_program, 'reguler'))) = 'reguler'"
+        : "LOWER(TRIM(COALESCE(u.jenis_program, ''))) = 'rpl'";
+
+    $faceWhere = ["u.role = 'mahasiswa'", $faceProgCond];
+    $faceParams = [];
+    if ($faceSearch !== '') {
+        $faceWhere[] = "(u.nim LIKE ? OR u.nama_lengkap LIKE ?)";
+        $like = '%' . $faceSearch . '%';
+        $faceParams[] = $like;
+        $faceParams[] = $like;
+    }
+    $faceWhereSql = implode(' AND ', $faceWhere);
+
+    $stmtFaceUsers = $pdo->prepare("
+        SELECT u.id AS user_id, u.nim, u.nama_lengkap, u.program_studi, u.foto, u.exam_photo_reset_token,
+               MAX(c.nama_kelas) AS nama_kelas
+        FROM users u
+        JOIN tutorial_registrations tr ON tr.user_id = u.id
+        LEFT JOIN $cbtClassTable c ON c.id = tr.tutorial_class_id
+        WHERE $faceWhereSql
+        GROUP BY u.id, u.nim, u.nama_lengkap, u.program_studi, u.foto, u.exam_photo_reset_token
+        ORDER BY (u.foto IS NOT NULL AND TRIM(u.foto) != '') DESC,
+                 (u.exam_photo_reset_token IS NOT NULL AND TRIM(u.exam_photo_reset_token) != '') DESC,
+                 u.nama_lengkap ASC
+    ");
+    $stmtFaceUsers->execute($faceParams);
+    $allFaceCandidates = $stmtFaceUsers->fetchAll(PDO::FETCH_ASSOC);
+
+    $faceStats = ['total' => count($allFaceCandidates), 'has_photo' => 0, 'waiting_reset' => 0, 'empty' => 0];
+    $filteredFaceRows = [];
+    foreach ($allFaceCandidates as $fc) {
+        $uid = (int)$fc['user_id'];
+        $refPhoto = getUserExamReferencePhoto($pdo, $uid);
+        $resetToken = trim((string)($fc['exam_photo_reset_token'] ?? ''));
+        if ($refPhoto !== '') {
+            $fStatus = 'has_photo';
+            $faceStats['has_photo']++;
+        } elseif ($resetToken !== '') {
+            $fStatus = 'waiting_reset';
+            $faceStats['waiting_reset']++;
+        } else {
+            $fStatus = 'empty';
+            $faceStats['empty']++;
+        }
+
+        if ($faceFilter !== 'all' && $fStatus !== $faceFilter) {
+            continue;
+        }
+        $filteredFaceRows[] = [
+            'user_id' => $uid,
+            'nim' => (string)($fc['nim'] ?? ''),
+            'nama_lengkap' => (string)($fc['nama_lengkap'] ?? ''),
+            'program_studi' => (string)($fc['program_studi'] ?? ''),
+            'nama_kelas' => (string)($fc['nama_kelas'] ?? ''),
+            'ref_photo' => $refPhoto,
+            'face_status' => $fStatus,
+        ];
+    }
+
+    $faceTotalFiltered = count($filteredFaceRows);
+    $faceTotalPages = max(1, (int)ceil($faceTotalFiltered / $facePerPage));
+    if ($facePage > $faceTotalPages) $facePage = $faceTotalPages;
+    $faceOffset = ($facePage - 1) * $facePerPage;
+    $faceReviewRows = array_slice($filteredFaceRows, $faceOffset, $facePerPage);
 }
 
 include __DIR__ . '/../includes/header.php';
@@ -1089,6 +1188,9 @@ include __DIR__ . '/../includes/header.php';
         </a>
         <a href="?tab=results" class="<?= $activeTab === 'results' ? 'active' : '' ?>">
             📊 Hasil Ujian <span class="bank-tab-count"><?= $totalAttempts ?></span>
+        </a>
+        <a href="?tab=face_review" class="<?= $activeTab === 'face_review' ? 'active' : '' ?>">
+            🪪 Face Review
         </a>
     </div>
 
@@ -1912,6 +2014,155 @@ include __DIR__ . '/../includes/header.php';
                 <?php if (!empty($attempts)): ?><span>Menampilkan sesi pengerjaan CBT dengan kontrol live monitor &amp; paginasi.</span><?php endif; ?>
             </div>
         </section>
+    <?php elseif ($activeTab === 'face_review'): ?>
+        <!-- ═══════════════════════════════════════════════════════════════════════
+             TAB 5: FACE REVIEW (VERIFIKASI & RESET FOTO ACUAN MAHASISWA)
+             ═══════════════════════════════════════════════════════════════════════ -->
+        <section class="bank-panel">
+            <div class="bank-panel-head" style="flex-wrap:wrap; gap:12px;">
+                <div>
+                    <h3>🪪 Face Review — Verifikasi Foto Acuan Mahasiswa</h3>
+                    <p>Periksa apakah foto acuan adalah wajah asli pemilik akun. Jika foto tidak sesuai, klik <strong>Reset</strong> agar mahasiswa wajib mengunggah foto baru.</p>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <span style="background:#dcfce7; color:#15803d; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
+                        ✅ Ada Foto: <?= $faceStats['has_photo'] ?>
+                    </span>
+                    <span style="background:#fef3c7; color:#92400e; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
+                        🔄 Direset: <?= $faceStats['waiting_reset'] ?>
+                    </span>
+                    <span style="background:#f1f5f9; color:#475569; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
+                        ⚪ Belum Ada: <?= $faceStats['empty'] ?>
+                    </span>
+                </div>
+            </div>
+
+            <div class="bank-panel-body">
+                <form method="GET" action="" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
+                    <input type="hidden" name="tab" value="face_review">
+                    <input type="text" name="q" value="<?= htmlspecialchars($faceSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="🔍 Cari NIM atau Nama Mahasiswa..." class="bank-input" style="max-width:280px;">
+                    <select name="face_status" class="bank-select" style="max-width:220px;">
+                        <option value="all" <?= $faceFilter === 'all' ? 'selected' : '' ?>>Semua Status Foto (<?= $faceStats['total'] ?>)</option>
+                        <option value="has_photo" <?= $faceFilter === 'has_photo' ? 'selected' : '' ?>>✅ Ada Foto Acuan (<?= $faceStats['has_photo'] ?>)</option>
+                        <option value="waiting_reset" <?= $faceFilter === 'waiting_reset' ? 'selected' : '' ?>>🔄 Menunggu Upload Ulang (<?= $faceStats['waiting_reset'] ?>)</option>
+                        <option value="empty" <?= $faceFilter === 'empty' ? 'selected' : '' ?>>⚪ Belum Ada Foto (<?= $faceStats['empty'] ?>)</option>
+                    </select>
+                    <select name="per_page" class="bank-select" style="max-width:130px;">
+                        <?php foreach ([25, 50, 100, 200] as $pp): ?>
+                            <option value="<?= $pp ?>" <?= $facePerPage === $pp ? 'selected' : '' ?>><?= $pp ?> / hal</option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button type="submit" class="btn-toolbar btn-toolbar-primary">Terapkan</button>
+                    <?php if ($faceSearch !== '' || $faceFilter !== 'all'): ?>
+                        <a href="?tab=face_review" class="btn-toolbar">Reset Filter</a>
+                    <?php endif; ?>
+                </form>
+
+                <div class="bank-table-wrap">
+                    <table class="bank-table" style="width:100%; border-collapse:collapse;">
+                        <thead>
+                            <tr>
+                                <th style="width:52px; text-align:center;">No</th>
+                                <th style="width:140px;">NIM</th>
+                                <th>Nama Mahasiswa</th>
+                                <th style="width:180px; text-align:center;">Foto Acuan</th>
+                                <th style="width:160px; text-align:center;">Reset</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (empty($faceReviewRows)): ?>
+                                <tr>
+                                    <td colspan="5" style="text-align:center; padding:26px; color:#64748b;">Tidak ada data mahasiswa yang cocok.</td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach ($faceReviewRows as $idx => $fr): ?>
+                                    <tr>
+                                        <td style="text-align:center; color:#64748b; font-weight:600;"><?= $faceOffset + $idx + 1 ?></td>
+                                        <td style="font-family:monospace; font-weight:700; color:#0f172a;"><?= sanitize($fr['nim']) ?></td>
+                                        <td>
+                                            <div style="font-weight:700; color:#1e293b;"><?= sanitize($fr['nama_lengkap']) ?></div>
+                                            <?php if ($fr['program_studi'] !== '' || $fr['nama_kelas'] !== ''): ?>
+                                                <div style="font-size:12px; color:#64748b;">
+                                                    <?= sanitize(trim($fr['program_studi'] . ($fr['nama_kelas'] !== '' ? ' · ' . $fr['nama_kelas'] : ''))) ?>
+                                                </div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td style="text-align:center;">
+                                            <?php if ($fr['ref_photo'] !== ''): ?>
+                                                <?php $photoUrl = BASE_URL . '/' . ltrim($fr['ref_photo'], '/'); ?>
+                                                <img src="<?= htmlspecialchars($photoUrl, ENT_QUOTES, 'UTF-8') ?>"
+                                                     alt="Foto acuan <?= sanitize($fr['nama_lengkap']) ?>"
+                                                     onclick="openAdminFacePreviewModal(<?= htmlspecialchars(json_encode($photoUrl), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($fr['nama_lengkap'] . ' (' . $fr['nim'] . ')'), ENT_QUOTES, 'UTF-8') ?>)"
+                                                     style="width:76px; height:96px; object-fit:cover; border-radius:8px; border:1px solid #cbd5e1; cursor:zoom-in; box-shadow:0 2px 6px rgba(0,0,0,0.08);"
+                                                     title="Klik untuk memperbesar foto">
+                                                <div style="font-size:11px; color:#64748b; margin-top:4px;">Klik untuk perbesar</div>
+                                            <?php elseif ($fr['face_status'] === 'waiting_reset'): ?>
+                                                <span style="display:inline-block; background:#fef3c7; color:#92400e; padding:5px 10px; border-radius:8px; font-size:12px; font-weight:700;">
+                                                    🔄 Menunggu Upload Ulang
+                                                </span>
+                                            <?php else: ?>
+                                                <span style="display:inline-block; background:#f1f5f9; color:#64748b; padding:5px 10px; border-radius:8px; font-size:12px; font-weight:600;">
+                                                    Belum Ada Foto
+                                                </span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td style="text-align:center;">
+                                            <?php if ($fr['face_status'] === 'waiting_reset'): ?>
+                                                <span style="font-size:12px; color:#92400e; font-weight:600;">Sudah Direset</span>
+                                            <?php else: ?>
+                                                <form method="POST" action="?tab=face_review&q=<?= urlencode($faceSearch) ?>&face_status=<?= urlencode($faceFilter) ?>&per_page=<?= (int)$facePerPage ?>&page=<?= (int)$facePage ?>" style="display:inline;"
+                                                      onsubmit="return confirm('Reset foto acuan untuk <?= htmlspecialchars($fr['nama_lengkap'], ENT_QUOTES, 'UTF-8') ?> (NIM: <?= htmlspecialchars($fr['nim'], ENT_QUOTES, 'UTF-8') ?>)? Mahasiswa wajib mengunggah foto wajah asli yang baru.');">
+                                                    <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
+                                                    <input type="hidden" name="action" value="reset_face_photo">
+                                                    <input type="hidden" name="student_user_id" value="<?= (int)$fr['user_id'] ?>">
+                                                    <button type="submit" class="btn-toolbar" style="background:#dc2626; color:#fff; border-color:#dc2626; padding:6px 14px; font-weight:700; border-radius:6px;">
+                                                        🔄 Reset
+                                                    </button>
+                                                </form>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+
+                <?php if ($faceTotalPages > 1): ?>
+                    <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; font-size:13px; color:#64748b;">
+                        <div>Menampilkan <?= $faceTotalFiltered > 0 ? ($faceOffset + 1) : 0 ?>–<?= min($faceOffset + $facePerPage, $faceTotalFiltered) ?> dari <?= $faceTotalFiltered ?> mahasiswa</div>
+                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <?php for ($p = max(1, $facePage - 3); $p <= min($faceTotalPages, $facePage + 3); $p++): ?>
+                                <a href="?tab=face_review&q=<?= urlencode($faceSearch) ?>&face_status=<?= urlencode($faceFilter) ?>&per_page=<?= (int)$facePerPage ?>&page=<?= $p ?>"
+                                   class="cbt-page-link <?= $p === $facePage ? 'active' : '' ?>"><?= $p ?></a>
+                            <?php endfor; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </section>
+
+        <!-- Modal Perbesar Foto Acuan -->
+        <div id="adminFacePreviewModal" onclick="if(event.target===this) closeAdminFacePreviewModal()" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.75); z-index:9999; align-items:center; justify-content:center; padding:20px;">
+            <div style="background:#ffffff; border-radius:14px; max-width:440px; width:100%; padding:18px; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.3);">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                    <strong id="adminFacePreviewTitle" style="font-size:14px; color:#0f172a;"></strong>
+                    <button type="button" onclick="closeAdminFacePreviewModal()" style="border:none; background:#f1f5f9; color:#334155; border-radius:6px; padding:4px 10px; cursor:pointer; font-weight:700;">✕</button>
+                </div>
+                <img id="adminFacePreviewImg" src="" alt="Preview Foto Acuan" style="max-width:100%; max-height:70vh; border-radius:10px; border:1px solid #e2e8f0; object-fit:contain;">
+            </div>
+        </div>
+        <script>
+        function openAdminFacePreviewModal(url, title) {
+            document.getElementById('adminFacePreviewImg').src = url;
+            document.getElementById('adminFacePreviewTitle').textContent = title;
+            document.getElementById('adminFacePreviewModal').style.display = 'flex';
+        }
+        function closeAdminFacePreviewModal() {
+            document.getElementById('adminFacePreviewModal').style.display = 'none';
+            document.getElementById('adminFacePreviewImg').src = '';
+        }
+        </script>
     <?php endif; ?>
 </div>
 

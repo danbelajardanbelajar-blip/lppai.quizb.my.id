@@ -1,3 +1,18 @@
+## 2026-12-09 13:52:10 +0700 — Tab Face Review di Admin Tutorial CBT (sebelah kanan Hasil Ujian)
+
+**ID:** ADMIN-TUTORIAL-CBT-FACE-REVIEW · **Parent Git:** 7f112b3.
+
+**Perubahan dan alasan:** Menambahkan tab `🪪 Face Review` di sebelah kanan tab `📊 Hasil Ujian` pada `admin/tutorial-rpl-cbt.php` (yang juga menjadi mesin halaman `admin/tutorial-cbt.php`) dengan struktur kolom yang sama seperti pada role dosen (**No**, **NIM**, **Nama Mahasiswa**, **Foto Acuan**, dan **Reset**).
+
+- **Keamanan & Reset (`reset_face_photo`):** menambahkan `reset_face_photo` pada validasi CSRF (`verifyCsrf()`) dan memanggil `resetStudentExamPhoto($pdo, $studentUserId)` dari `includes/user-exam-photo.php`.
+- **Query, Filter, & Paginasi (`$activeTab === 'face_review'`):** memuat peserta program terkait (Reguler untuk `tutorial-cbt.php`, RPL untuk `tutorial-rpl-cbt.php`) dengan pengurutan prioritas foto/reset di atas, filter pencarian NIM/Nama, filter status foto, paginasi (default 50/halaman), serta modal perbesar foto `#adminFacePreviewModal`.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `admin/tutorial-rpl-cbt.php` — 2026-12-09 13:52:10 WIB: baris 579 (`$allowedTabs`), baris 595 (CSRF `reset_face_photo`), baris 854–875 (handler `reset_face_photo`), baris 1034–1106 (query & statistik Face Review), baris 1192–1194 (tab link `Face Review`), baris 2017–2162 (tampilan tab `Face Review` & modal preview).
+
+**Verifikasi:** `php -l` sebelum push lulus (`No syntax errors detected`); `git diff --check` lulus; akan diuji di server produksi setelah pull.
+
 ## 2026-12-09 13:28:17 +0700 — Modal riwayat percobaan CBT & tampilan nilai tertinggi pada tab CBT Ujian Tutorial
 
 **ID:** DOSEN-CBT-HISTORY-MODAL · **Parent Git:** e156938.
