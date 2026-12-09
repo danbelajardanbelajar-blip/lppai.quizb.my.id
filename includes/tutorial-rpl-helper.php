@@ -1789,7 +1789,7 @@ if (!function_exists('tutorialRplCbtSaveSession')) {
         if (!in_array($cameraMode, ['wajib', 'opsional', 'tidak_aktif'], true)) {
             $cameraMode = 'tidak_aktif';
         }
-        $proctorIntervalSeconds = max(10, min(300, (int)($input['proctor_interval_seconds'] ?? 30)));
+        $proctorIntervalSeconds = max(5, min(300, (int)($input['proctor_interval_seconds'] ?? 30)));
 
         // Waktu (Durasi Menit)
         $duration = max(5, min(360, (int)($input['duration_minutes'] ?? 90)));

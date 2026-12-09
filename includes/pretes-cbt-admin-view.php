@@ -273,7 +273,7 @@
                         </td>
                         <td>
                             <?php if ($ses['camera_mode'] === 'wajib'): ?>
-                                <span class="bank-badge camera-wajib">📷 WAJIB (<?= max(10, min(300, (int)($ses['proctor_interval_seconds'] ?? 30))) ?>s)</span>
+                                <span class="bank-badge camera-wajib">📷 WAJIB (<?= max(5, min(300, (int)($ses['proctor_interval_seconds'] ?? 30))) ?>s)</span>
                             <?php elseif ($ses['camera_mode'] === 'tidak_aktif'): ?>
                                 <span class="bank-badge camera-bebas">🚫 TANPA KAMERA</span>
                             <?php else: ?>
@@ -978,8 +978,8 @@
                 </div>
                 <div class="bank-field">
                     <label class="bank-label" for="sesModalProctorInterval">Interval Cek Wajah (Detik) *</label>
-                    <input id="sesModalProctorInterval" class="bank-input" type="number" name="proctor_interval_seconds" min="10" max="300" required value="30">
-                    <div class="bank-help">Berlaku saat kamera wajib: jarak pengecekan wajah otomatis selama ujian (10–300 detik, default 30 detik).</div>
+                    <input id="sesModalProctorInterval" class="bank-input" type="number" name="proctor_interval_seconds" min="5" max="300" required value="30">
+                    <div class="bank-help">Berlaku saat kamera wajib: jarak pengecekan wajah otomatis selama ujian (5–300 detik, default 30 detik).</div>
                 </div>
 
                 <!-- 5. Cara Menilai & Nilai KKM -->

@@ -1,3 +1,21 @@
+## 2026-12-09 16:15:26 +0700 — Turunkan batas minimal Interval Cek Wajah per sesi dari 10 detik menjadi 5 detik
+
+**ID:** CBT-PROCTOR-INTERVAL-MIN5 · **Parent Git:** 6bd53db.
+
+**Perubahan dan alasan:** Menyesuaikan batas minimal `proctor_interval_seconds` dari `10` detik menjadi `5` detik (rentang `5`–`300` detik, default tetap `30` detik) pada validasi simpan sesi, input modal admin, lencana daftar sesi, dan clamp di halaman ujian mahasiswa.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir masing-masing file. Riwayat per baris tidak tersedia.
+
+- `includes/tutorial-rpl-helper.php` — 2026-12-09 16:15:24 WIB: baris 1799 (`max(5, min(300, ...))` di `tutorialRplCbtSaveSession`).
+- `includes/pretes-cbt.php` — 2026-12-09 16:15:25 WIB: baris 1149 (`max(5, min(300, ...))` di `cbtSaveSession`).
+- `admin/tutorial-rpl-cbt.php` — 2026-12-09 16:15:25 WIB: baris 1418 (lencana `WAJIB`), baris 2322–2323 (`min="5"` & teks bantuan).
+- `includes/pretes-cbt-admin-view.php` — 2026-12-09 16:15:25 WIB: baris 276 (lencana `WAJIB`), baris 980–981 (`min="5"` & teks bantuan).
+- `pages/tutorial-rpl-cbt.php` — 2026-12-09 16:15:25 WIB: baris 621 (`PROCTOR_INTERVAL_SECONDS` min `5`).
+- `pages/pretes-ujian.php` — 2026-12-09 16:15:26 WIB: baris 567 (`PROCTOR_INTERVAL_SECONDS` min `5`).
+- `pages/tryout.php` — 2026-12-09 16:15:26 WIB: baris 680 (`PROCTOR_INTERVAL_SECONDS` min `5`).
+
+**Verifikasi:** `git diff --check` seluruh file berubah lulus; `php -l` dijalankan langsung di server produksi setelah push & pull.
+
 ## 2026-12-09 16:11:14 +0700 — Tambah pengaturan Interval Cek Wajah (detik) per sesi CBT di admin dan halaman ujian mahasiswa
 
 **ID:** CBT-SESSION-PROCTOR-INTERVAL · **Parent Git:** 432bd04.

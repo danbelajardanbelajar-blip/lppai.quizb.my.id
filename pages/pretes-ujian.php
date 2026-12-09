@@ -564,7 +564,7 @@ window.TOKEN_REQUIRED = <?= json_encode(!empty($activeSession['token_required'])
 
 let proctorInterval = null;
 let countdownTimer = null;
-const PROCTOR_INTERVAL_SECONDS = <?= max(10, min(300, (int)($activeSession['proctor_interval_seconds'] ?? 30))) ?>;
+const PROCTOR_INTERVAL_SECONDS = <?= max(5, min(300, (int)($activeSession['proctor_interval_seconds'] ?? 30))) ?>;
 let secondsRemaining = PROCTOR_INTERVAL_SECONDS;
 let nextProctorCheckAt = 0;
 let periodicCheckPending = false;
