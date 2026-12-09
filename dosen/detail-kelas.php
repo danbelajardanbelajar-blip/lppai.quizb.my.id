@@ -600,16 +600,33 @@ if ($activeTab === 'absensi') {
         }
     }
 
+    // Ambil arsip percobaan CBT sebelumnya per mahasiswa di kelas ini
+    $archivedByUser = [];
+    try {
+        $stmtArc = $pdo->prepare("
+            SELECT *
+            FROM tutorial_rpl_cbt_attempt_archive
+            WHERE class_id = ?
+            ORDER BY attempt_no ASC, id ASC
+        ");
+        $stmtArc->execute([$class_id]);
+        foreach ($stmtArc->fetchAll(PDO::FETCH_ASSOC) as $arc) {
+            $archivedByUser[(int)$arc['user_id']][] = $arc;
+        }
+    } catch (Throwable $e) {}
+
     $tzWib = new DateTimeZone('Asia/Jakarta');
     $nowTs = time();
     $cbtRows = [];
+    $cbtHistoryMap = [];
     $cbtStats = ['total' => count($students), 'ongoing' => 0, 'finished' => 0, 'not_started' => 0];
 
     foreach ($students as $st) {
         $uid = (int)$st['user_id'];
         $att = $attemptsByUser[$uid] ?? null;
+        $userArchived = $archivedByUser[$uid] ?? [];
 
-        if (!$att) {
+        if (!$att && empty($userArchived)) {
             $cbtStats['not_started']++;
             $cbtRows[] = [
                 'user_id' => $uid,
@@ -619,6 +636,7 @@ if ($activeTab === 'absensi') {
                 'has_attempt' => false,
                 'status' => 'not_started',
                 'final_score' => null,
+                'attempt_count' => 0,
                 'live_score' => null,
                 'live_correct' => 0,
                 'answered_count' => 0,
@@ -632,18 +650,46 @@ if ($activeTab === 'absensi') {
             continue;
         }
 
-        $attId = (int)$att['id'];
-        $stat = $cbtItemStats[$attId] ?? null;
+        // Susun riwayat percobaan (arsip + attempt aktif) & hitung nilai tertinggi
+        $historyList = [];
+        $bestScore = null;
+
+        foreach ($userArchived as $arcRow) {
+            $arcScore = ($arcRow['score'] !== null && $arcRow['score'] !== '') ? (float)$arcRow['score'] : null;
+            if ($arcScore !== null) {
+                $bestScore = ($bestScore === null) ? $arcScore : max($bestScore, $arcScore);
+            }
+            $arcStart = (int)($arcRow['started_at'] ?? 0);
+            $arcSub = ($arcRow['submitted_at'] !== null && (int)$arcRow['submitted_at'] > 0) ? (int)$arcRow['submitted_at'] : 0;
+            $arcDead = (int)($arcRow['deadline_at'] ?? 0);
+            $arcEnd = $arcSub > 0 ? $arcSub : $arcDead;
+            $arcDur = ($arcStart > 0 && $arcEnd > 0) ? max(0, $arcEnd - $arcStart) : 0;
+
+            $historyList[] = [
+                'attempt_no' => max(1, (int)($arcRow['attempt_no'] ?? 1)),
+                'status_label' => $arcSub > 0 ? 'Selesai (Arsip)' : 'Waktu Habis (Arsip)',
+                'score' => $arcScore,
+                'correct_count' => (int)($arcRow['correct_count'] ?? 0),
+                'total_questions' => (int)($arcRow['total_questions'] ?? 0),
+                'started_wib' => $arcStart > 0 ? (new DateTimeImmutable('@' . $arcStart))->setTimezone($tzWib)->format('d/m/Y H:i:s') . ' WIB' : '-',
+                'ended_wib' => $arcEnd > 0 ? (new DateTimeImmutable('@' . $arcEnd))->setTimezone($tzWib)->format('d/m/Y H:i:s') . ' WIB' : '-',
+                'duration_text' => formatCbtDurationIndo($arcDur),
+                'is_best' => false,
+            ];
+        }
+
+        $attId = $att ? (int)$att['id'] : 0;
+        $stat = ($attId > 0) ? ($cbtItemStats[$attId] ?? null) : null;
         $totalItems = $stat ? (int)$stat['total_items'] : (int)($att['total_questions'] ?? 25);
         $answeredCount = $stat ? (int)$stat['answered_count'] : 0;
         $liveCorrect = $stat ? (int)$stat['live_correct_count'] : (int)($att['correct_count'] ?? 0);
         $liveScore = $totalItems > 0 ? round(($liveCorrect / $totalItems) * 100, 1) : 0.0;
 
-        $isSubmitted = ($att['submitted_at'] !== null && (int)$att['submitted_at'] > 0);
-        $startedAt = (int)($att['started_at'] ?? 0);
-        $deadlineAt = (int)($att['deadline_at'] ?? ($startedAt + 90 * 60));
-        $isExpired = (!$isSubmitted && $deadlineAt > 0 && $nowTs >= $deadlineAt);
-        $isOngoing = (!$isSubmitted && !$isExpired);
+        $isSubmitted = $att && ($att['submitted_at'] !== null && (int)$att['submitted_at'] > 0);
+        $startedAt = $att ? (int)($att['started_at'] ?? 0) : 0;
+        $deadlineAt = $att ? (int)($att['deadline_at'] ?? ($startedAt + 90 * 60)) : 0;
+        $isExpired = ($att && !$isSubmitted && $deadlineAt > 0 && $nowTs >= $deadlineAt);
+        $isOngoing = ($att && !$isSubmitted && !$isExpired);
 
         if ($isOngoing) {
             $cbtStats['ongoing']++;
@@ -653,7 +699,15 @@ if ($activeTab === 'absensi') {
             $statusKey = $isSubmitted ? 'submitted' : 'expired';
         }
 
-        $finalScore = $isSubmitted ? tutorialCbtOfficialScore($att) : null;
+        $activeOfficialScore = $isSubmitted ? tutorialCbtOfficialScore($att) : null;
+        $activeRawScore = ($isSubmitted && $att['score'] !== null && $att['score'] !== '') ? (float)$att['score'] : null;
+        if ($activeRawScore !== null) {
+            $bestScore = ($bestScore === null) ? $activeRawScore : max($bestScore, $activeRawScore);
+        }
+        if ($activeOfficialScore !== null) {
+            $bestScore = ($bestScore === null) ? $activeOfficialScore : max($bestScore, $activeOfficialScore);
+        }
+
         $remainingSeconds = $isOngoing ? max(0, $deadlineAt - $nowTs) : 0;
         if ($isSubmitted) {
             $durationSeconds = max(0, (int)$att['submitted_at'] - $startedAt);
@@ -677,6 +731,37 @@ if ($activeTab === 'absensi') {
             $endedLabel = '';
         }
 
+        if ($att) {
+            $historyList[] = [
+                'attempt_no' => max(1, (int)($att['attempt_no'] ?? (count($historyList) + 1))),
+                'status_label' => $isSubmitted ? 'Selesai (Terakhir)' : ($isOngoing ? 'Sedang Berlangsung' : 'Waktu Habis'),
+                'score' => $isSubmitted ? $activeRawScore : $liveScore,
+                'correct_count' => $liveCorrect,
+                'total_questions' => $totalItems,
+                'started_wib' => $startedWib,
+                'ended_wib' => $endedWib,
+                'duration_text' => formatCbtDurationIndo($durationSeconds),
+                'is_ongoing' => $isOngoing,
+                'is_best' => false,
+            ];
+        }
+
+        if ($bestScore !== null) {
+            foreach ($historyList as &$hl) {
+                if (empty($hl['is_ongoing']) && $hl['score'] !== null && abs((float)$hl['score'] - $bestScore) < 0.001) {
+                    $hl['is_best'] = true;
+                }
+            }
+            unset($hl);
+        }
+
+        $cbtHistoryMap[$uid] = [
+            'nama' => (string)($st['nama_lengkap'] ?? ''),
+            'nim' => (string)($st['nim'] ?? ''),
+            'best_score' => $bestScore,
+            'history' => $historyList,
+        ];
+
         $cbtRows[] = [
             'user_id' => $uid,
             'nim' => (string)($st['nim'] ?? ''),
@@ -684,7 +769,8 @@ if ($activeTab === 'absensi') {
             'program_studi' => (string)($st['program_studi'] ?? ''),
             'has_attempt' => true,
             'status' => $statusKey,
-            'final_score' => $finalScore,
+            'final_score' => $bestScore,
+            'attempt_count' => count($historyList),
             'live_score' => $liveScore,
             'live_correct' => $liveCorrect,
             'answered_count' => $answeredCount,
@@ -1942,7 +2028,21 @@ include __DIR__ . '/../includes/header.php';
                                     style="border-bottom:1px solid #e2e8f0;">
                                     <td data-label="No" style="padding:11px 8px; text-align:center; color:#64748b; font-weight:600;"><?= $idx + 1 ?></td>
                                     <td data-label="Mahasiswa" style="padding:11px 8px;">
-                                        <div style="font-weight:700; color:#1e293b;"><?= sanitize($cr['nama_lengkap']) ?></div>
+                                        <?php if ($cr['has_attempt']): ?>
+                                            <button type="button"
+                                                    onclick="openCbtHistoryModal(<?= (int)$cr['user_id'] ?>)"
+                                                    style="background:none; border:none; padding:0; text-align:left; cursor:pointer; font-weight:700; color:var(--primary); text-decoration:underline; font-size:13.5px;"
+                                                    title="Klik untuk lihat riwayat percobaan CBT">
+                                                <?= sanitize($cr['nama_lengkap']) ?>
+                                            </button>
+                                            <?php if (($cr['attempt_count'] ?? 0) > 1): ?>
+                                                <span style="display:inline-block; margin-left:4px; padding:1px 6px; border-radius:999px; background:#e0e7ff; color:#3730a3; font-size:10.5px; font-weight:700;">
+                                                    <?= (int)$cr['attempt_count'] ?>x
+                                                </span>
+                                            <?php endif; ?>
+                                        <?php else: ?>
+                                            <div style="font-weight:700; color:#1e293b;"><?= sanitize($cr['nama_lengkap']) ?></div>
+                                        <?php endif; ?>
                                         <div style="font-family:monospace; font-size:12px; color:#64748b;"><?= sanitize($cr['nim']) ?></div>
                                     </td>
                                     <td data-label="Nilai Akhir" style="padding:11px 8px; text-align:center;">
@@ -1951,6 +2051,9 @@ include __DIR__ . '/../includes/header.php';
                                             <span style="display:inline-block; padding:4px 10px; border-radius:8px; font-weight:800; font-size:13px; background:<?= $isPass ? '#dcfce7' : '#fee2e2' ?>; color:<?= $isPass ? '#15803d' : '#b91c1c' ?>;">
                                                 <?= number_format($cr['final_score'], 1) ?>
                                             </span>
+                                            <?php if (($cr['attempt_count'] ?? 0) > 1): ?>
+                                                <div style="font-size:10.5px; color:#64748b; margin-top:2px;">Tertinggi (<?= (int)$cr['attempt_count'] ?>x)</div>
+                                            <?php endif; ?>
                                         <?php elseif ($cr['status'] === 'ongoing'): ?>
                                             <span style="font-size:12px; color:#1e40af; font-weight:600;">Berlangsung</span>
                                         <?php else: ?>
@@ -2024,7 +2127,81 @@ include __DIR__ . '/../includes/header.php';
         </div>
     </div>
 
+    <!-- Modal Riwayat Percobaan CBT -->
+    <div id="cbtHistoryModal" onclick="if(event.target===this) closeCbtHistoryModal()" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.75); z-index:9999; align-items:center; justify-content:center; padding:20px;">
+        <div style="background:#ffffff; border-radius:14px; max-width:780px; width:100%; max-height:85vh; display:flex; flex-direction:column; box-shadow:0 20px 50px rgba(0,0,0,0.3); overflow:hidden;">
+            <div style="padding:16px 20px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; background:#f8fafc;">
+                <div>
+                    <h4 id="cbtHistoryTitle" style="margin:0; font-size:16px; color:#0f172a;">Riwayat Percobaan CBT</h4>
+                    <div id="cbtHistorySubtitle" style="font-size:12.5px; color:#64748b; margin-top:2px;"></div>
+                </div>
+                <button type="button" onclick="closeCbtHistoryModal()" style="border:none; background:#e2e8f0; color:#334155; border-radius:6px; padding:5px 12px; cursor:pointer; font-weight:700;">✕</button>
+            </div>
+            <div style="padding:18px 20px; overflow-y:auto;">
+                <table style="width:100%; border-collapse:collapse; font-size:13px;">
+                    <thead>
+                        <tr style="background:#f8fafc; border-bottom:2px solid #e2e8f0; text-align:left;">
+                            <th style="padding:10px 8px; text-align:center;">Percobaan</th>
+                            <th style="padding:10px 8px;">Status</th>
+                            <th style="padding:10px 8px; text-align:center;">Nilai</th>
+                            <th style="padding:10px 8px; text-align:center;">Benar / Soal</th>
+                            <th style="padding:10px 8px;">Waktu Mulai</th>
+                            <th style="padding:10px 8px;">Waktu Akhir</th>
+                            <th style="padding:10px 8px; text-align:center;">Lama</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cbtHistoryTbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <script>
+    var cbtHistoryData = <?= json_encode($cbtHistoryMap, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    var cbtPassGradeVal = <?= json_encode($cbtPassingGrade) ?>;
+
+    function openCbtHistoryModal(userId) {
+        var info = cbtHistoryData[String(userId)] || cbtHistoryData[userId];
+        if (!info) return;
+        document.getElementById('cbtHistoryTitle').textContent = 'Riwayat CBT — ' + info.nama + ' (' + info.nim + ')';
+        document.getElementById('cbtHistorySubtitle').innerHTML = info.best_score !== null
+            ? 'Nilai Tertinggi: <strong style="color:#15803d;">' + Number(info.best_score).toFixed(1) + '</strong> · Total Percobaan: <strong>' + info.history.length + 'x</strong>'
+            : 'Total Percobaan: <strong>' + info.history.length + 'x</strong>';
+
+        var tbody = document.getElementById('cbtHistoryTbody');
+        tbody.innerHTML = '';
+        info.history.forEach(function(h) {
+            var tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid #e2e8f0';
+            if (h.is_best) tr.style.background = '#f0fdf4';
+
+            var scoreHtml = '-';
+            if (h.score !== null) {
+                var isPass = Number(h.score) >= Number(cbtPassGradeVal);
+                scoreHtml = '<span style="font-weight:800; color:' + (isPass ? '#15803d' : '#b91c1c') + ';">' + Number(h.score).toFixed(1) + '</span>';
+                if (h.is_best) {
+                    scoreHtml += ' <span style="display:inline-block; margin-left:4px; padding:1px 6px; border-radius:999px; background:#dcfce7; color:#15803d; font-size:10.5px; font-weight:700;">⭐ Tertinggi</span>';
+                }
+            }
+
+            tr.innerHTML =
+                '<td style="padding:10px 8px; text-align:center; font-weight:700;">#' + h.attempt_no + '</td>' +
+                '<td style="padding:10px 8px;">' + escapeHtmlCbt(h.status_label) + '</td>' +
+                '<td style="padding:10px 8px; text-align:center;">' + scoreHtml + '</td>' +
+                '<td style="padding:10px 8px; text-align:center;">' + h.correct_count + ' / ' + h.total_questions + '</td>' +
+                '<td style="padding:10px 8px; white-space:nowrap;">' + escapeHtmlCbt(h.started_wib) + '</td>' +
+                '<td style="padding:10px 8px; white-space:nowrap;">' + escapeHtmlCbt(h.ended_wib) + '</td>' +
+                '<td style="padding:10px 8px; text-align:center; font-family:monospace;">' + escapeHtmlCbt(h.duration_text) + '</td>';
+            tbody.appendChild(tr);
+        });
+        document.getElementById('cbtHistoryModal').style.display = 'flex';
+    }
+    function closeCbtHistoryModal() {
+        document.getElementById('cbtHistoryModal').style.display = 'none';
+    }
+    function escapeHtmlCbt(str) {
+        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
     function filterCbtTutorialTable() {
         var input = document.getElementById('cbtTutorialSearchInput');
         if (!input) return;

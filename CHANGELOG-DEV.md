@@ -1,3 +1,17 @@
+## 2026-12-09 13:28:17 +0700 — Modal riwayat percobaan CBT & tampilan nilai tertinggi pada tab CBT Ujian Tutorial
+
+**ID:** DOSEN-CBT-HISTORY-MODAL · **Parent Git:** e156938.
+
+**Perubahan dan alasan:** Memperbarui tab `CBT Ujian Tutorial` pada `dosen/detail-kelas.php` agar:
+- Kolom **Nilai Akhir** pada tabel utama menampilkan **nilai tertinggi** (`$bestScore`) dari seluruh percobaan (arsip `tutorial_rpl_cbt_attempt_archive` + percobaan aktif `tutorial_rpl_cbt_attempts`), disertai penanda `Tertinggi (Nx)` jika mahasiswa mencoba lebih dari 1 kali.
+- **Nama mahasiswa dapat diklik** (`openCbtHistoryModal`) untuk membuka modal `#cbtHistoryModal` yang menampilkan rincian seluruh percobaan CBT (percobaan ke-, status, nilai + penanda `⭐ Tertinggi`, benar/soal, waktu mulai & akhir WIB, serta lama mengerjakan).
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `dosen/detail-kelas.php` — 2026-12-09 13:28:17 WIB: baris 603–794 (query `tutorial_rpl_cbt_attempt_archive`, kalkulasi `$bestScore` & `$cbtHistoryMap`), baris 2030–2056 (tombol nama mahasiswa klik & badge nilai tertinggi), baris 2131–2203 (modal `#cbtHistoryModal` & fungsi JS `openCbtHistoryModal`/`closeCbtHistoryModal`).
+
+**Verifikasi:** `php -l` sebelum push lulus (`No syntax errors detected`); `git diff --check` lulus; akan diuji query arsip & attempt di DB live setelah pull.
+
 ## 2026-12-09 13:23:29 +0700 — Tab CBT Ujian Tutorial pada Detail Kelas Dosen (monitoring nilai live/akhir, waktu, & reset ujian)
 
 **ID:** DOSEN-CBT-TUTORIAL-TAB · **Parent Git:** e245076.
