@@ -2018,169 +2018,171 @@ include __DIR__ . '/../includes/header.php';
         <!-- ═══════════════════════════════════════════════════════════════════════
              TAB 5: FACE REVIEW (VERIFIKASI & RESET FOTO ACUAN MAHASISWA)
              ═══════════════════════════════════════════════════════════════════════ -->
+        <?php
+            $facePageUrl = static function (array $o = []) use ($faceSearch, $faceFilter, $facePerPage, $facePage): string {
+                $q = array_merge(['tab' => 'face_review', 'q' => $faceSearch, 'face_status' => $faceFilter, 'per_page' => $facePerPage, 'page' => $facePage], $o);
+                if ($q['q'] === '') unset($q['q']);
+                if ($q['face_status'] === 'all') unset($q['face_status']);
+                if ((int)$q['per_page'] === 50) unset($q['per_page']);
+                if ((int)$q['page'] <= 1) unset($q['page']);
+                return '?' . http_build_query($q);
+            };
+            $faceHasFilter = ($faceSearch !== '' || $faceFilter !== 'all');
+        ?>
         <section class="bank-panel">
-            <div class="bank-panel-head" style="flex-wrap:wrap; gap:12px;">
+            <div class="bank-panel-head">
                 <div>
                     <h3>🪪 Face Review — Verifikasi Foto Acuan Mahasiswa</h3>
                     <p>Periksa apakah foto acuan adalah wajah asli pemilik akun. Jika foto tidak sesuai, klik <strong>Reset</strong> agar mahasiswa wajib mengunggah foto baru.</p>
                 </div>
-                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                    <span style="background:#dcfce7; color:#15803d; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
-                        ✅ Ada Foto: <?= $faceStats['has_photo'] ?>
-                    </span>
-                    <span style="background:#fef3c7; color:#92400e; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
-                        🔄 Direset: <?= $faceStats['waiting_reset'] ?>
-                    </span>
-                    <span style="background:#f1f5f9; color:#475569; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
-                        ⚪ Belum Ada: <?= $faceStats['empty'] ?>
-                    </span>
+            </div>
+
+            <div class="bank-panel-body" style="padding-bottom:12px">
+                <div class="cbt-result-filters" style="margin-bottom:0">
+                    <div class="cbt-filter-row">
+                        <span class="cbt-filter-label">Status</span>
+                        <div class="cbt-filter-chips">
+                            <a href="<?= $facePageUrl(['face_status' => 'all', 'page' => 1]) ?>" class="cbt-chip <?= $faceFilter === 'all' ? 'active' : '' ?>">Semua <span><?= (int)$faceStats['total'] ?></span></a>
+                            <a href="<?= $facePageUrl(['face_status' => 'has_photo', 'page' => 1]) ?>" class="cbt-chip cbt-chip-pass <?= $faceFilter === 'has_photo' ? 'active' : '' ?>">✓ Ada Foto Acuan <span><?= (int)$faceStats['has_photo'] ?></span></a>
+                            <a href="<?= $facePageUrl(['face_status' => 'waiting_reset', 'page' => 1]) ?>" class="cbt-chip <?= $faceFilter === 'waiting_reset' ? 'active' : '' ?>">🔄 Menunggu Upload Ulang <span><?= (int)$faceStats['waiting_reset'] ?></span></a>
+                            <a href="<?= $facePageUrl(['face_status' => 'empty', 'page' => 1]) ?>" class="cbt-chip <?= $faceFilter === 'empty' ? 'active' : '' ?>">Belum Ada Foto <span><?= (int)$faceStats['empty'] ?></span></a>
+                        </div>
+                    </div>
+                    <form method="get" action="" class="cbt-filter-form" data-no-spa role="search">
+                        <input type="hidden" name="tab" value="face_review">
+                        <?php if ($faceFilter !== 'all'): ?><input type="hidden" name="face_status" value="<?= sanitize($faceFilter) ?>"><?php endif; ?>
+                        <?php if ($facePerPage !== 50): ?><input type="hidden" name="per_page" value="<?= (int)$facePerPage ?>"><?php endif; ?>
+                        <label class="cbt-filter-field cbt-filter-search">
+                            <span class="cbt-filter-label">Cari</span>
+                            <span class="cbt-search-box">
+                                <span class="cbt-search-icon" aria-hidden="true">🔍</span>
+                                <input type="search" name="q" value="<?= sanitize($faceSearch) ?>" placeholder="NIM atau nama mahasiswa…" maxlength="100" autocomplete="off" enterkeyhint="search" aria-label="Cari mahasiswa berdasarkan NIM atau nama">
+                            </span>
+                        </label>
+                        <div class="cbt-filter-actions">
+                            <button type="submit" class="bank-button primary">Cari</button>
+                            <?php if ($faceHasFilter): ?>
+                                <a href="?tab=face_review" class="bank-button" title="Hapus pencarian dan filter status">✕ Reset</a>
+                            <?php endif; ?>
+                        </div>
+                    </form>
                 </div>
             </div>
 
-            <div class="bank-panel-body">
-                <form method="GET" action="" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
-                    <input type="hidden" name="tab" value="face_review">
-                    <input type="text" name="q" value="<?= htmlspecialchars($faceSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="🔍 Cari NIM atau Nama Mahasiswa..." class="bank-input" style="max-width:280px;">
-                    <select name="face_status" class="bank-select" style="max-width:220px;">
-                        <option value="all" <?= $faceFilter === 'all' ? 'selected' : '' ?>>Semua Status Foto (<?= $faceStats['total'] ?>)</option>
-                        <option value="has_photo" <?= $faceFilter === 'has_photo' ? 'selected' : '' ?>>✅ Ada Foto Acuan (<?= $faceStats['has_photo'] ?>)</option>
-                        <option value="waiting_reset" <?= $faceFilter === 'waiting_reset' ? 'selected' : '' ?>>🔄 Menunggu Upload Ulang (<?= $faceStats['waiting_reset'] ?>)</option>
-                        <option value="empty" <?= $faceFilter === 'empty' ? 'selected' : '' ?>>⚪ Belum Ada Foto (<?= $faceStats['empty'] ?>)</option>
-                    </select>
-                    <select name="per_page" class="bank-select" style="max-width:130px;">
-                        <?php foreach ([25, 50, 100, 200] as $pp): ?>
-                            <option value="<?= $pp ?>" <?= $facePerPage === $pp ? 'selected' : '' ?>><?= $pp ?> / hal</option>
-                        <?php endforeach; ?>
-                    </select>
-                    <button type="submit" class="btn-toolbar btn-toolbar-primary">Terapkan</button>
-                    <?php if ($faceSearch !== '' || $faceFilter !== 'all'): ?>
-                        <a href="?tab=face_review" class="btn-toolbar">Reset Filter</a>
-                    <?php endif; ?>
-                </form>
-
-                <div class="bank-table-wrap">
-                    <table class="bank-table no-datatable" style="width:100%; border-collapse:collapse;">
-                        <thead>
-                            <tr>
-                                <th style="width:52px; text-align:center;">No</th>
-                                <th style="width:140px;">NIM</th>
-                                <th>Nama Mahasiswa</th>
-                                <th style="width:180px; text-align:center;">Foto Acuan</th>
-                                <th style="width:160px; text-align:center;">Reset</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (empty($faceReviewRows)): ?>
+            <div class="bank-table-scroll">
+                <table class="bank-table no-datatable">
+                    <thead>
+                        <tr>
+                            <th style="width:52px; text-align:center;">No</th>
+                            <th>NIM</th>
+                            <th>Nama Mahasiswa</th>
+                            <th style="text-align:center;">Foto Acuan</th>
+                            <th style="text-align:center;">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($faceReviewRows)): ?>
+                            <tr><td colspan="5" class="bank-empty">Tidak ada data mahasiswa yang cocok.</td></tr>
+                        <?php else: ?>
+                            <?php foreach ($faceReviewRows as $idx => $fr): ?>
                                 <tr>
-                                    <td colspan="5" style="text-align:center; padding:26px; color:#64748b;">Tidak ada data mahasiswa yang cocok.</td>
+                                    <td style="text-align:center; color:#64748b; font-weight:600;"><?= $faceOffset + $idx + 1 ?></td>
+                                    <td style="font-family:monospace; font-weight:700;"><?= sanitize($fr['nim']) ?></td>
+                                    <td>
+                                        <div><strong><?= sanitize($fr['nama_lengkap']) ?></strong></div>
+                                        <?php if ($fr['program_studi'] !== '' || $fr['nama_kelas'] !== ''): ?>
+                                            <div class="cbt-user-prodi"><?= sanitize(trim($fr['program_studi'] . ($fr['nama_kelas'] !== '' ? ' · ' . $fr['nama_kelas'] : ''))) ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td style="text-align:center;">
+                                        <?php if ($fr['ref_photo'] !== ''): ?>
+                                            <?php $photoUrl = BASE_URL . '/' . ltrim($fr['ref_photo'], '/'); ?>
+                                            <img src="<?= htmlspecialchars($photoUrl, ENT_QUOTES, 'UTF-8') ?>"
+                                                 alt="Foto acuan <?= sanitize($fr['nama_lengkap']) ?>"
+                                                 loading="lazy"
+                                                 onclick="openAdminFacePreviewModal(<?= htmlspecialchars(json_encode($photoUrl), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($fr['nama_lengkap'] . ' (' . $fr['nim'] . ')'), ENT_QUOTES, 'UTF-8') ?>)"
+                                                 style="width:60px; height:76px; object-fit:cover; border-radius:8px; border:1px solid #cbd5e1; cursor:zoom-in;"
+                                                 title="Klik untuk memperbesar foto">
+                                        <?php elseif ($fr['face_status'] === 'waiting_reset'): ?>
+                                            <span class="bank-badge" style="background:#fef3c7;color:#92400e">🔄 Menunggu Upload Ulang</span>
+                                        <?php else: ?>
+                                            <span class="bank-badge" style="background:#f1f5f9;color:#64748b">Belum Ada Foto</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td style="text-align:center;">
+                                        <?php if ($fr['face_status'] === 'waiting_reset'): ?>
+                                            <span style="font-size:12px; color:#92400e; font-weight:600;">Sudah Direset</span>
+                                        <?php else: ?>
+                                            <form method="POST" action="<?= $facePageUrl() ?>" data-no-spa style="display:inline; margin:0;"
+                                                  onsubmit="return confirm('Reset foto acuan untuk <?= htmlspecialchars($fr['nama_lengkap'], ENT_QUOTES, 'UTF-8') ?> (NIM: <?= htmlspecialchars($fr['nim'], ENT_QUOTES, 'UTF-8') ?>)? Mahasiswa wajib mengunggah foto wajah asli yang baru.');">
+                                                <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
+                                                <input type="hidden" name="action" value="reset_face_photo">
+                                                <input type="hidden" name="student_user_id" value="<?= (int)$fr['user_id'] ?>">
+                                                <button type="submit" class="bank-button danger" style="font-size:12px;min-height:30px;padding:4px 12px">🔄 Reset</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </td>
                                 </tr>
-                            <?php else: ?>
-                                <?php foreach ($faceReviewRows as $idx => $fr): ?>
-                                    <tr>
-                                        <td style="text-align:center; color:#64748b; font-weight:600;"><?= $faceOffset + $idx + 1 ?></td>
-                                        <td style="font-family:monospace; font-weight:700; color:#0f172a;"><?= sanitize($fr['nim']) ?></td>
-                                        <td>
-                                            <div style="font-weight:700; color:#1e293b;"><?= sanitize($fr['nama_lengkap']) ?></div>
-                                            <?php if ($fr['program_studi'] !== '' || $fr['nama_kelas'] !== ''): ?>
-                                                <div style="font-size:12px; color:#64748b;">
-                                                    <?= sanitize(trim($fr['program_studi'] . ($fr['nama_kelas'] !== '' ? ' · ' . $fr['nama_kelas'] : ''))) ?>
-                                                </div>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td style="text-align:center;">
-                                            <?php if ($fr['ref_photo'] !== ''): ?>
-                                                <?php $photoUrl = BASE_URL . '/' . ltrim($fr['ref_photo'], '/'); ?>
-                                                <img src="<?= htmlspecialchars($photoUrl, ENT_QUOTES, 'UTF-8') ?>"
-                                                     alt="Foto acuan <?= sanitize($fr['nama_lengkap']) ?>"
-                                                     onclick="openAdminFacePreviewModal(<?= htmlspecialchars(json_encode($photoUrl), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($fr['nama_lengkap'] . ' (' . $fr['nim'] . ')'), ENT_QUOTES, 'UTF-8') ?>)"
-                                                     style="width:76px; height:96px; object-fit:cover; border-radius:8px; border:1px solid #cbd5e1; cursor:zoom-in; box-shadow:0 2px 6px rgba(0,0,0,0.08);"
-                                                     title="Klik untuk memperbesar foto">
-                                                <div style="font-size:11px; color:#64748b; margin-top:4px;">Klik untuk perbesar</div>
-                                            <?php elseif ($fr['face_status'] === 'waiting_reset'): ?>
-                                                <span style="display:inline-block; background:#fef3c7; color:#92400e; padding:5px 10px; border-radius:8px; font-size:12px; font-weight:700;">
-                                                    🔄 Menunggu Upload Ulang
-                                                </span>
-                                            <?php else: ?>
-                                                <span style="display:inline-block; background:#f1f5f9; color:#64748b; padding:5px 10px; border-radius:8px; font-size:12px; font-weight:600;">
-                                                    Belum Ada Foto
-                                                </span>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td style="text-align:center;">
-                                            <?php if ($fr['face_status'] === 'waiting_reset'): ?>
-                                                <span style="font-size:12px; color:#92400e; font-weight:600;">Sudah Direset</span>
-                                            <?php else: ?>
-                                                <form method="POST" action="?tab=face_review&q=<?= urlencode($faceSearch) ?>&face_status=<?= urlencode($faceFilter) ?>&per_page=<?= (int)$facePerPage ?>&page=<?= (int)$facePage ?>" style="display:inline;"
-                                                      onsubmit="return confirm('Reset foto acuan untuk <?= htmlspecialchars($fr['nama_lengkap'], ENT_QUOTES, 'UTF-8') ?> (NIM: <?= htmlspecialchars($fr['nim'], ENT_QUOTES, 'UTF-8') ?>)? Mahasiswa wajib mengunggah foto wajah asli yang baru.');">
-                                                    <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
-                                                    <input type="hidden" name="action" value="reset_face_photo">
-                                                    <input type="hidden" name="student_user_id" value="<?= (int)$fr['user_id'] ?>">
-                                                    <button type="submit" class="btn-toolbar" style="background:#dc2626; color:#fff; border-color:#dc2626; padding:6px 14px; font-weight:700; border-radius:6px;">
-                                                        🔄 Reset
-                                                    </button>
-                                                </form>
-                                            <?php endif; ?>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-
-                <?php if ($faceTotalFiltered > 0): ?>
-                    <?php
-                        $facePageUrl = static function (int $p) use ($faceSearch, $faceFilter, $facePerPage): string {
-                            return '?tab=face_review&q=' . urlencode($faceSearch)
-                                . '&face_status=' . urlencode($faceFilter)
-                                . '&per_page=' . (int)$facePerPage
-                                . '&page=' . $p;
-                        };
-                        $showStart = $faceOffset + 1;
-                        $showEnd = min($faceOffset + $facePerPage, $faceTotalFiltered);
-                    ?>
-                    <div class="cbt-pagination-bar" style="margin-top:14px;">
-                        <div class="cbt-pagination-info">
-                            Menampilkan <strong><?= $showStart ?>&ndash;<?= $showEnd ?></strong> dari <strong><?= $faceTotalFiltered ?></strong> mahasiswa (Halaman <?= $facePage ?> dari <?= $faceTotalPages ?>)
-                        </div>
-                        <?php if ($faceTotalPages > 1): ?>
-                            <nav class="cbt-pagination-nav" aria-label="Paginasi Face Review">
-                                <?php if ($facePage > 1): ?>
-                                    <a href="<?= $facePageUrl(1) ?>" class="cbt-page-link" title="Halaman Pertama">&laquo;</a>
-                                    <a href="<?= $facePageUrl($facePage - 1) ?>" class="cbt-page-link" title="Sebelumnya">&lsaquo;</a>
-                                <?php else: ?>
-                                    <span class="cbt-page-link disabled">&laquo;</span>
-                                    <span class="cbt-page-link disabled">&lsaquo;</span>
-                                <?php endif; ?>
-
-                                <?php
-                                    $winStart = max(1, $facePage - 2);
-                                    $winEnd = min($faceTotalPages, $facePage + 2);
-                                    if ($winStart > 1) {
-                                        echo '<a href="' . $facePageUrl(1) . '" class="cbt-page-link">1</a>';
-                                        if ($winStart > 2) echo '<span class="cbt-page-ellipsis">&hellip;</span>';
-                                    }
-                                    for ($p = $winStart; $p <= $winEnd; $p++) {
-                                        $activeCls = ($p === $facePage) ? ' active' : '';
-                                        echo '<a href="' . $facePageUrl($p) . '" class="cbt-page-link' . $activeCls . '">' . $p . '</a>';
-                                    }
-                                    if ($winEnd < $faceTotalPages) {
-                                        if ($winEnd < $faceTotalPages - 1) echo '<span class="cbt-page-ellipsis">&hellip;</span>';
-                                        echo '<a href="' . $facePageUrl($faceTotalPages) . '" class="cbt-page-link">' . $faceTotalPages . '</a>';
-                                    }
-                                ?>
-
-                                <?php if ($facePage < $faceTotalPages): ?>
-                                    <a href="<?= $facePageUrl($facePage + 1) ?>" class="cbt-page-link" title="Berikutnya">&rsaquo;</a>
-                                    <a href="<?= $facePageUrl($faceTotalPages) ?>" class="cbt-page-link" title="Halaman Terakhir">&raquo;</a>
-                                <?php else: ?>
-                                    <span class="cbt-page-link disabled">&rsaquo;</span>
-                                    <span class="cbt-page-link disabled">&raquo;</span>
-                                <?php endif; ?>
-                            </nav>
+                            <?php endforeach; ?>
                         <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="cbt-pagination-bar" style="display:flex;justify-content:space-between;align-items:center;padding:12px 20px;border-top:1px solid #e2e8f0;background:#fafcfb;flex-wrap:wrap;gap:12px">
+                <div class="cbt-pagination-info" style="font-size:12px;color:#475569">
+                    Menampilkan <strong><?= $faceTotalFiltered > 0 ? ($faceOffset + 1) : 0 ?></strong> &ndash; <strong><?= min($faceOffset + $facePerPage, $faceTotalFiltered) ?></strong> dari <strong><?= (int)$faceTotalFiltered ?></strong> mahasiswa
+                    <?php if ($faceTotalPages > 1): ?>
+                        <span style="color:#94a3b8;margin-left:6px">(Halaman <strong><?= $facePage ?></strong> dari <strong><?= $faceTotalPages ?></strong>)</span>
+                    <?php endif; ?>
+                </div>
+                <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                    <div style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#64748b">
+                        <label for="facePerPageSelect">Per halaman:</label>
+                        <select id="facePerPageSelect" class="bank-input" style="min-height:28px;padding:2px 8px;font-size:12px;width:auto;margin:0" onchange="window.location.href = this.value">
+                            <?php foreach ([25, 50, 100, 200] as $pp): ?>
+                                <option value="<?= $facePageUrl(['per_page' => $pp, 'page' => 1]) ?>" <?= $facePerPage === $pp ? 'selected' : '' ?>><?= $pp ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
-                <?php endif; ?>
+                    <?php if ($faceTotalPages > 1): ?>
+                        <nav class="cbt-pagination-nav" aria-label="Paginasi Face Review" style="display:flex;gap:4px;align-items:center">
+                            <?php if ($facePage > 1): ?>
+                                <a href="<?= $facePageUrl(['page' => 1]) ?>" class="cbt-page-link" title="Halaman Pertama">&laquo;</a>
+                                <a href="<?= $facePageUrl(['page' => $facePage - 1]) ?>" class="cbt-page-link" title="Sebelumnya">&lsaquo;</a>
+                            <?php else: ?>
+                                <span class="cbt-page-link disabled">&laquo;</span>
+                                <span class="cbt-page-link disabled">&lsaquo;</span>
+                            <?php endif; ?>
+                            <?php
+                                $winStart = max(1, $facePage - 2);
+                                $winEnd = min($faceTotalPages, $facePage + 2);
+                                if ($winStart > 1) {
+                                    echo '<a href="' . $facePageUrl(['page' => 1]) . '" class="cbt-page-link">1</a>';
+                                    if ($winStart > 2) echo '<span class="cbt-page-ellipsis">&hellip;</span>';
+                                }
+                                for ($p = $winStart; $p <= $winEnd; $p++) {
+                                    if ($p === $facePage) {
+                                        echo '<span class="cbt-page-link active" aria-current="page">' . $p . '</span>';
+                                    } else {
+                                        echo '<a href="' . $facePageUrl(['page' => $p]) . '" class="cbt-page-link">' . $p . '</a>';
+                                    }
+                                }
+                                if ($winEnd < $faceTotalPages) {
+                                    if ($winEnd < $faceTotalPages - 1) echo '<span class="cbt-page-ellipsis">&hellip;</span>';
+                                    echo '<a href="' . $facePageUrl(['page' => $faceTotalPages]) . '" class="cbt-page-link">' . $faceTotalPages . '</a>';
+                                }
+                            ?>
+                            <?php if ($facePage < $faceTotalPages): ?>
+                                <a href="<?= $facePageUrl(['page' => $facePage + 1]) ?>" class="cbt-page-link" title="Berikutnya">&rsaquo;</a>
+                                <a href="<?= $facePageUrl(['page' => $faceTotalPages]) ?>" class="cbt-page-link" title="Halaman Terakhir">&raquo;</a>
+                            <?php else: ?>
+                                <span class="cbt-page-link disabled">&rsaquo;</span>
+                                <span class="cbt-page-link disabled">&raquo;</span>
+                            <?php endif; ?>
+                        </nav>
+                    <?php endif; ?>
+                </div>
             </div>
         </section>
 

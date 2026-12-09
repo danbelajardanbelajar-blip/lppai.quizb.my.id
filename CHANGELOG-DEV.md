@@ -1,3 +1,15 @@
+## 2026-12-09 14:02:13 +0700 — Rapikan tampilan tab Face Review Admin Tutorial CBT agar seragam dengan tab Hasil Ujian
+
+**ID:** ADMIN-FACE-REVIEW-UI-ALIGN · **Parent Git:** 772f4bb.
+
+**Perubahan dan alasan:** Tab Face Review memakai class yang tidak punya definisi CSS di halaman ini (`bank-select`, `bank-table-wrap`, `btn-toolbar`, `btn-toolbar-primary`; `btn-toolbar` hanya ada di halaman cetak), sehingga filter, tombol, dan tabel tampil tanpa gaya. Kini memakai komponen yang sama dengan tab Hasil Ujian: filter status berupa chip (`cbt-chip`) dengan jumlah, kotak cari `cbt-filter-form`, tombol `bank-button` (Cari/Reset/danger), `bank-table-scroll`, `bank-badge`, `bank-empty`, serta bilah paginasi dengan pilihan "Per halaman". Lencana statistik di header diganti chip berjumlah. Logika query, reset, dan modal foto tidak diubah.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `admin/tutorial-rpl-cbt.php` — 2026-12-09 14:02:13 WIB: baris 2017–2185 (blok tab `face_review`; helper `$facePageUrl` di baris 2022–2031).
+
+**Verifikasi:** `php -l` lulus untuk `tutorial-rpl-cbt.php` dan `tutorial-cbt.php`; `git diff --check` tanpa error whitespace. Render visual belum diuji (halaman butuh login admin).
+
 ## 2026-12-09 13:56:00 +0700 — Perbaikan paginasi ganda pada tab Face Review Admin Tutorial CBT
 
 **ID:** ADMIN-FACE-REVIEW-PAGINATION · **Parent Git:** f549172.
