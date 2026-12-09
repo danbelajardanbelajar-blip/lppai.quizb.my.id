@@ -1,3 +1,18 @@
+## 2026-12-09 13:11:46 +0700 — Tab Face Review pada Detail Kelas Dosen untuk pengecekan & reset foto acuan mahasiswa
+
+**ID:** DOSEN-FACE-REVIEW · **Parent Git:** b430def.
+
+**Perubahan dan alasan:** Dosen memerlukan tab khusus di `dosen/detail-kelas.php` (di sebelah kanan tab `Rekap Kehadiran`) untuk memeriksa apakah foto acuan wajah (`users.foto` / fallback `pretes_registrations.foto` melalui `getUserExamReferencePhoto()`) benar merupakan wajah asli pemilik akun, serta mereset foto acuan bila tidak sesuai.
+
+- **Handler `reset_face_photo`:** memvalidasi kepemilikan kelas dosen, proteksi CSRF (`verifyCsrf()`), dan memastikan `student_user_id` terdaftar pada `tutorial_registrations` kelas tersebut sebelum memanggil `resetStudentExamPhoto($pdo, $studentUserId)` dari `includes/user-exam-photo.php`.
+- **Tab & UI `Face Review`:** menambahkan tab `🪪 Face Review` (`?id=...&tab=face_review`) berisi statistik ringkas, pencarian NIM/Nama, tabel dengan kolom **No**, **NIM**, **Nama Mahasiswa**, **Foto Acuan** (thumbnail + modal perbesar foto), dan tombol **Reset**.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `dosen/detail-kelas.php` — 2026-12-09 13:11:46 WIB: baris 281–318 (handler POST `reset_face_photo`), baris 468–497 (persiapan data & statistik `$faceReviewRows`), baris 532 (tab link `Face Review`), baris 1553–1680 (tampilan tab `Face Review`, modal preview, & JS filter).
+
+**Verifikasi:** `git diff --check` lulus; akan diverifikasi `php -l` dan pengujian fungsi `getUserExamReferencePhoto()` di server produksi setelah pull.
+
 ## 2026-12-08 10:50:47 +0700 — Sinkronisasi timezone PHP (Asia/Jakarta) & MySQL (+07:00) pada fitur pengambilan sertifikat
 
 **ID:** SERTIFIKAT-WIB-TIMEZONE · **Parent Git:** 4f3e282.

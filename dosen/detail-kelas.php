@@ -278,6 +278,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $msgType = 'danger';
                 }
             }
+        } elseif ($action === 'reset_face_photo') {
+            $studentUserId = (int)($_POST['student_user_id'] ?? 0);
+            if ($studentUserId <= 0) {
+                if ($isAjax) {
+                    sendJsonResponse(['success' => false, 'message' => 'ID mahasiswa tidak valid.'], 400);
+                }
+                $message = 'ID mahasiswa tidak valid.';
+                $msgType = 'danger';
+            } else {
+                $stmtOwn = $pdo->prepare("SELECT tr.user_id, u.nama_lengkap, u.nim FROM tutorial_registrations tr JOIN users u ON tr.user_id = u.id WHERE tr.user_id = ? AND tr.tutorial_class_id = ? LIMIT 1");
+                $stmtOwn->execute([$studentUserId, $class_id]);
+                $targetStudent = $stmtOwn->fetch(PDO::FETCH_ASSOC);
+
+                if (!$targetStudent) {
+                    if ($isAjax) {
+                        sendJsonResponse(['success' => false, 'message' => 'Mahasiswa tidak terdaftar di kelas ini.'], 403);
+                    }
+                    $message = 'Mahasiswa tidak terdaftar di kelas ini.';
+                    $msgType = 'danger';
+                } else {
+                    require_once __DIR__ . '/../includes/user-exam-photo.php';
+                    try {
+                        resetStudentExamPhoto($pdo, $studentUserId);
+                        $msgText = 'Foto acuan ' . $targetStudent['nama_lengkap'] . ' (NIM: ' . $targetStudent['nim'] . ') berhasil direset. Mahasiswa wajib mengunggah foto wajah asli yang baru.';
+                        if ($isAjax) {
+                            sendJsonResponse(['success' => true, 'message' => $msgText]);
+                        }
+                        $message = $msgText;
+                        $msgType = 'success';
+                    } catch (Throwable $e) {
+                        if ($isAjax) {
+                            sendJsonResponse(['success' => false, 'message' => 'Gagal mereset foto acuan: ' . $e->getMessage()], 500);
+                        }
+                        $message = 'Gagal mereset foto acuan: ' . $e->getMessage();
+                        $msgType = 'danger';
+                    }
+                }
+            }
         }
     }
 }
@@ -427,6 +465,35 @@ if ($activeTab === 'absensi') {
     }
 
     $avgStudentPct = count($students) > 0 ? round($totalHadirAll / count($students), 1) : 0;
+} elseif ($activeTab === 'face_review') {
+    require_once __DIR__ . '/../includes/user-exam-photo.php';
+    $faceReviewRows = [];
+    $faceStats = ['total' => count($students), 'has_photo' => 0, 'waiting_reset' => 0, 'empty' => 0];
+    foreach ($students as $st) {
+        $uid = (int)$st['user_id'];
+        $refPhoto = getUserExamReferencePhoto($pdo, $uid);
+        $resetToken = getUserExamPhotoResetToken($pdo, $uid);
+        if ($refPhoto !== '') {
+            $faceStatus = 'has_photo';
+            $faceStats['has_photo']++;
+        } elseif ($resetToken !== '') {
+            $faceStatus = 'waiting_reset';
+            $faceStats['waiting_reset']++;
+        } else {
+            $faceStatus = 'empty';
+            $faceStats['empty']++;
+        }
+        $faceReviewRows[] = [
+            'user_id' => $uid,
+            'nim' => (string)($st['nim'] ?? ''),
+            'nama_lengkap' => (string)($st['nama_lengkap'] ?? ''),
+            'program_studi' => (string)($st['program_studi'] ?? ''),
+            'jenis_program' => (string)($st['jenis_program'] ?? 'Reguler'),
+            'ref_photo' => $refPhoto,
+            'reset_token' => $resetToken,
+            'face_status' => $faceStatus,
+        ];
+    }
 }
 
 include __DIR__ . '/../includes/header.php';
@@ -462,6 +529,7 @@ include __DIR__ . '/../includes/header.php';
     <a href="?id=<?= $class_id ?>&tab=nilai" style="padding:10px 20px; text-decoration:none; color:<?= $activeTab==='nilai' ? 'var(--primary)' : '#64748b' ?>; border-bottom:2px solid <?= $activeTab==='nilai' ? 'var(--primary)' : 'transparent' ?>; font-weight:<?= $activeTab==='nilai' ? 'bold' : 'normal' ?>;">📝 Penilaian</a>
     <a href="?id=<?= $class_id ?>&tab=absensi" style="padding:10px 20px; text-decoration:none; color:<?= $activeTab==='absensi' ? 'var(--primary)' : '#64748b' ?>; border-bottom:2px solid <?= $activeTab==='absensi' ? 'var(--primary)' : 'transparent' ?>; font-weight:<?= $activeTab==='absensi' ? 'bold' : 'normal' ?>;">📱 Input Absensi & QR</a>
     <a href="?id=<?= $class_id ?>&tab=rekap_absensi" style="padding:10px 20px; text-decoration:none; color:<?= $activeTab==='rekap_absensi' ? 'var(--primary)' : '#64748b' ?>; border-bottom:2px solid <?= $activeTab==='rekap_absensi' ? 'var(--primary)' : 'transparent' ?>; font-weight:<?= $activeTab==='rekap_absensi' ? 'bold' : 'normal' ?>;">📊 Rekap Kehadiran</a>
+    <a href="?id=<?= $class_id ?>&tab=face_review" style="padding:10px 20px; text-decoration:none; color:<?= $activeTab==='face_review' ? 'var(--primary)' : '#64748b' ?>; border-bottom:2px solid <?= $activeTab==='face_review' ? 'var(--primary)' : 'transparent' ?>; font-weight:<?= $activeTab==='face_review' ? 'bold' : 'normal' ?>;">🪪 Face Review</a>
 </div>
 
 <?php if ($activeTab === 'nilai'):
@@ -1480,6 +1548,139 @@ include __DIR__ . '/../includes/header.php';
                 r.style.display = 'none';
             }
         });
+    }
+    </script>
+<?php elseif ($activeTab === 'face_review'): ?>
+    <!-- TAB FACE REVIEW -->
+    <div class="card">
+        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+            <div>
+                <h3 style="margin:0; font-size:16px;">🪪 Face Review — Verifikasi Foto Acuan Mahasiswa</h3>
+                <p style="margin:4px 0 0; font-size:12.5px; color:#64748b;">
+                    Periksa apakah foto acuan adalah wajah asli pemilik akun. Jika foto tidak sesuai/bukan wajah asli, klik <strong>Reset</strong> agar mahasiswa wajib mengunggah foto baru.
+                </p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <span style="background:#dcfce7; color:#15803d; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
+                    ✅ Ada Foto: <?= $faceStats['has_photo'] ?>
+                </span>
+                <span style="background:#fef3c7; color:#92400e; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
+                    🔄 Direset: <?= $faceStats['waiting_reset'] ?>
+                </span>
+                <span style="background:#f1f5f9; color:#475569; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
+                    ⚪ Belum Ada: <?= $faceStats['empty'] ?>
+                </span>
+            </div>
+        </div>
+        <div class="card-body">
+            <div style="margin-bottom:14px; max-width:340px;">
+                <input type="text" id="faceReviewSearchInput" class="form-control" placeholder="🔍 Cari NIM atau Nama Mahasiswa..." oninput="filterFaceReviewTable()">
+            </div>
+
+            <div class="table-responsive dosen-table-wrap">
+                <table class="dosen-stack-table" style="width:100%; border-collapse:collapse;">
+                    <thead>
+                        <tr style="background:#f8fafc; border-bottom:2px solid #e2e8f0; text-align:left;">
+                            <th style="padding:12px 10px; width:50px; text-align:center;">No</th>
+                            <th style="padding:12px 10px; width:140px;">NIM</th>
+                            <th style="padding:12px 10px;">Nama Mahasiswa</th>
+                            <th style="padding:12px 10px; width:180px; text-align:center;">Foto Acuan</th>
+                            <th style="padding:12px 10px; width:160px; text-align:center;">Reset</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($faceReviewRows)): ?>
+                            <tr>
+                                <td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Belum ada mahasiswa terdaftar di kelas ini.</td>
+                            </tr>
+                        <?php else: ?>
+                            <?php foreach ($faceReviewRows as $idx => $fr): ?>
+                                <tr class="face-review-row"
+                                    data-name="<?= htmlspecialchars(strtolower($fr['nama_lengkap']), ENT_QUOTES) ?>"
+                                    data-nim="<?= htmlspecialchars(strtolower($fr['nim']), ENT_QUOTES) ?>"
+                                    style="border-bottom:1px solid #e2e8f0;">
+                                    <td data-label="No" style="padding:12px 10px; text-align:center; color:#64748b; font-weight:600;"><?= $idx + 1 ?></td>
+                                    <td data-label="NIM" style="padding:12px 10px; font-family:monospace; font-weight:700; color:#0f172a;"><?= sanitize($fr['nim']) ?></td>
+                                    <td data-label="Nama Mahasiswa" style="padding:12px 10px;">
+                                        <div style="font-weight:700; color:#1e293b;"><?= sanitize($fr['nama_lengkap']) ?></div>
+                                        <?php if ($fr['program_studi'] !== ''): ?>
+                                            <div style="font-size:12px; color:#64748b;"><?= sanitize($fr['program_studi']) ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td data-label="Foto Acuan" style="padding:12px 10px; text-align:center;">
+                                        <?php if ($fr['ref_photo'] !== ''): ?>
+                                            <?php $photoUrl = BASE_URL . '/' . ltrim($fr['ref_photo'], '/'); ?>
+                                            <img src="<?= htmlspecialchars($photoUrl) ?>"
+                                                 alt="Foto acuan <?= sanitize($fr['nama_lengkap']) ?>"
+                                                 onclick="openFacePreviewModal(<?= htmlspecialchars(json_encode($photoUrl), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($fr['nama_lengkap'] . ' (' . $fr['nim'] . ')'), ENT_QUOTES) ?>)"
+                                                 style="width:76px; height:96px; object-fit:cover; border-radius:8px; border:1px solid #cbd5e1; cursor:zoom-in; box-shadow:0 2px 6px rgba(0,0,0,0.08);"
+                                                 title="Klik untuk memperbesar foto">
+                                            <div style="font-size:11px; color:#64748b; margin-top:4px;">Klik untuk perbesar</div>
+                                        <?php elseif ($fr['face_status'] === 'waiting_reset'): ?>
+                                            <span style="display:inline-block; background:#fef3c7; color:#92400e; padding:5px 10px; border-radius:8px; font-size:12px; font-weight:700;">
+                                                🔄 Menunggu Upload Ulang
+                                            </span>
+                                        <?php else: ?>
+                                            <span style="display:inline-block; background:#f1f5f9; color:#64748b; padding:5px 10px; border-radius:8px; font-size:12px; font-weight:600;">
+                                                Belum Ada Foto
+                                            </span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td data-label="Reset" style="padding:12px 10px; text-align:center;">
+                                        <?php if ($fr['face_status'] === 'waiting_reset'): ?>
+                                            <span style="font-size:12px; color:#92400e; font-weight:600;">Sudah Direset</span>
+                                        <?php else: ?>
+                                            <form method="POST" action="?id=<?= $class_id ?>&tab=face_review" style="display:inline;"
+                                                  onsubmit="return confirm('Reset foto acuan untuk <?= htmlspecialchars($fr['nama_lengkap'], ENT_QUOTES) ?> (NIM: <?= htmlspecialchars($fr['nim'], ENT_QUOTES) ?>)? Mahasiswa wajib mengunggah foto wajah asli yang baru.');">
+                                                <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
+                                                <input type="hidden" name="action" value="reset_face_photo">
+                                                <input type="hidden" name="student_user_id" value="<?= (int)$fr['user_id'] ?>">
+                                                <button type="submit" class="btn btn-sm btn-danger" style="padding:6px 14px; font-weight:700; border-radius:6px;">
+                                                    🔄 Reset
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Perbesar Foto Acuan -->
+    <div id="facePreviewModal" onclick="if(event.target===this) closeFacePreviewModal()" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.75); z-index:9999; align-items:center; justify-content:center; padding:20px;">
+        <div style="background:#ffffff; border-radius:14px; max-width:440px; width:100%; padding:18px; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.3);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <strong id="facePreviewTitle" style="font-size:14px; color:#0f172a;"></strong>
+                <button type="button" onclick="closeFacePreviewModal()" style="border:none; background:#f1f5f9; color:#334155; border-radius:6px; padding:4px 10px; cursor:pointer; font-weight:700;">✕</button>
+            </div>
+            <img id="facePreviewImg" src="" alt="Preview Foto Acuan" style="max-width:100%; max-height:70vh; border-radius:10px; border:1px solid #e2e8f0; object-fit:contain;">
+        </div>
+    </div>
+
+    <script>
+    function filterFaceReviewTable() {
+        var input = document.getElementById('faceReviewSearchInput');
+        if (!input) return;
+        var filter = input.value.toLowerCase().trim();
+        document.querySelectorAll('.face-review-row').forEach(function(r) {
+            var name = r.getAttribute('data-name') || '';
+            var nim = r.getAttribute('data-nim') || '';
+            r.style.display = (name.indexOf(filter) > -1 || nim.indexOf(filter) > -1) ? '' : 'none';
+        });
+    }
+    function openFacePreviewModal(url, title) {
+        var modal = document.getElementById('facePreviewModal');
+        document.getElementById('facePreviewImg').src = url;
+        document.getElementById('facePreviewTitle').textContent = title;
+        modal.style.display = 'flex';
+    }
+    function closeFacePreviewModal() {
+        document.getElementById('facePreviewModal').style.display = 'none';
+        document.getElementById('facePreviewImg').src = '';
     }
     </script>
 <?php endif; ?>
