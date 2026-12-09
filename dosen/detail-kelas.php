@@ -820,6 +820,34 @@ include __DIR__ . '/../includes/header.php';
     <a href="?id=<?= $class_id ?>&tab=face_review" style="padding:10px 20px; text-decoration:none; color:<?= $activeTab==='face_review' ? 'var(--primary)' : '#64748b' ?>; border-bottom:2px solid <?= $activeTab==='face_review' ? 'var(--primary)' : 'transparent' ?>; font-weight:<?= $activeTab==='face_review' ? 'bold' : 'normal' ?>;">🪪 Face Review</a>
     <a href="?id=<?= $class_id ?>&tab=cbt_tutorial" style="padding:10px 20px; text-decoration:none; color:<?= $activeTab==='cbt_tutorial' ? 'var(--primary)' : '#64748b' ?>; border-bottom:2px solid <?= $activeTab==='cbt_tutorial' ? 'var(--primary)' : 'transparent' ?>; font-weight:<?= $activeTab==='cbt_tutorial' ? 'bold' : 'normal' ?>;">💻 CBT Ujian Tutorial</a>
 </div>
+<style>
+@media (min-width: 768px) {
+    .dosen-face-table td { padding: 12px 10px; }
+    .dosen-cbt-table td { padding: 11px 8px; }
+    .dosen-td-center { text-align: center; }
+    .dosen-td-nowrap { white-space: nowrap; }
+}
+@media (max-width: 767.98px) {
+    .dosen-face-table tbody td.dosen-td-center,
+    .dosen-cbt-table tbody td.dosen-td-center {
+        text-align: right;
+    }
+    .dosen-cbt-table tbody td.dosen-td-nowrap {
+        white-space: normal;
+        word-break: break-word;
+    }
+    .dosen-face-table tbody td.dosen-cell-actions form,
+    .dosen-cbt-table tbody td.dosen-cell-actions form {
+        display: block !important;
+        width: 100%;
+    }
+    .dosen-face-table tbody td.dosen-cell-actions .btn,
+    .dosen-cbt-table tbody td.dosen-cell-actions .btn {
+        width: 100%;
+        min-height: 44px;
+    }
+}
+</style>
 
 <?php if ($activeTab === 'nilai'):
     $categories = [
@@ -1867,7 +1895,7 @@ include __DIR__ . '/../includes/header.php';
             </div>
 
             <div class="table-responsive dosen-table-wrap">
-                <table class="dosen-stack-table" style="width:100%; border-collapse:collapse;">
+                <table class="dosen-stack-table dosen-face-table no-datatable" style="width:100%; border-collapse:collapse;">
                     <thead>
                         <tr style="background:#f8fafc; border-bottom:2px solid #e2e8f0; text-align:left;">
                             <th style="padding:12px 10px; width:50px; text-align:center;">No</th>
@@ -1888,23 +1916,25 @@ include __DIR__ . '/../includes/header.php';
                                     data-name="<?= htmlspecialchars(strtolower($fr['nama_lengkap']), ENT_QUOTES) ?>"
                                     data-nim="<?= htmlspecialchars(strtolower($fr['nim']), ENT_QUOTES) ?>"
                                     style="border-bottom:1px solid #e2e8f0;">
-                                    <td data-label="No" style="padding:12px 10px; text-align:center; color:#64748b; font-weight:600;"><?= $idx + 1 ?></td>
-                                    <td data-label="NIM" style="padding:12px 10px; font-family:monospace; font-weight:700; color:#0f172a;"><?= sanitize($fr['nim']) ?></td>
-                                    <td data-label="Nama Mahasiswa" style="padding:12px 10px;">
+                                    <td data-label="No" class="dosen-td-center" style="color:#64748b; font-weight:600;"><?= $idx + 1 ?></td>
+                                    <td data-label="NIM" style="font-family:monospace; font-weight:700; color:#0f172a;"><?= sanitize($fr['nim']) ?></td>
+                                    <td data-label="Nama Mahasiswa">
                                         <div style="font-weight:700; color:#1e293b;"><?= sanitize($fr['nama_lengkap']) ?></div>
                                         <?php if ($fr['program_studi'] !== ''): ?>
                                             <div style="font-size:12px; color:#64748b;"><?= sanitize($fr['program_studi']) ?></div>
                                         <?php endif; ?>
                                     </td>
-                                    <td data-label="Foto Acuan" style="padding:12px 10px; text-align:center;">
+                                    <td data-label="Foto Acuan" class="dosen-td-center">
                                         <?php if ($fr['ref_photo'] !== ''): ?>
                                             <?php $photoUrl = BASE_URL . '/' . ltrim($fr['ref_photo'], '/'); ?>
-                                            <img src="<?= htmlspecialchars($photoUrl) ?>"
-                                                 alt="Foto acuan <?= sanitize($fr['nama_lengkap']) ?>"
-                                                 onclick="openFacePreviewModal(<?= htmlspecialchars(json_encode($photoUrl), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($fr['nama_lengkap'] . ' (' . $fr['nim'] . ')'), ENT_QUOTES) ?>)"
-                                                 style="width:76px; height:96px; object-fit:cover; border-radius:8px; border:1px solid #cbd5e1; cursor:zoom-in; box-shadow:0 2px 6px rgba(0,0,0,0.08);"
-                                                 title="Klik untuk memperbesar foto">
-                                            <div style="font-size:11px; color:#64748b; margin-top:4px;">Klik untuk perbesar</div>
+                                            <div>
+                                                <img src="<?= htmlspecialchars($photoUrl) ?>"
+                                                     alt="Foto acuan <?= sanitize($fr['nama_lengkap']) ?>"
+                                                     onclick="openFacePreviewModal(<?= htmlspecialchars(json_encode($photoUrl), ENT_QUOTES) ?>, <?= htmlspecialchars(json_encode($fr['nama_lengkap'] . ' (' . $fr['nim'] . ')'), ENT_QUOTES) ?>)"
+                                                     style="width:76px; height:96px; object-fit:cover; border-radius:8px; border:1px solid #cbd5e1; cursor:zoom-in; box-shadow:0 2px 6px rgba(0,0,0,0.08);"
+                                                     title="Klik untuk memperbesar foto">
+                                                <div style="font-size:11px; color:#64748b; margin-top:4px;">Klik untuk perbesar</div>
+                                            </div>
                                         <?php elseif ($fr['face_status'] === 'waiting_reset'): ?>
                                             <span style="display:inline-block; background:#fef3c7; color:#92400e; padding:5px 10px; border-radius:8px; font-size:12px; font-weight:700;">
                                                 🔄 Menunggu Upload Ulang
@@ -1915,7 +1945,7 @@ include __DIR__ . '/../includes/header.php';
                                             </span>
                                         <?php endif; ?>
                                     </td>
-                                    <td data-label="Reset" style="padding:12px 10px; text-align:center;">
+                                    <td data-label="Reset" class="dosen-td-center dosen-cell-actions">
                                         <?php if ($fr['face_status'] === 'waiting_reset'): ?>
                                             <span style="font-size:12px; color:#92400e; font-weight:600;">Sudah Direset</span>
                                         <?php else: ?>
@@ -2001,7 +2031,7 @@ include __DIR__ . '/../includes/header.php';
             </div>
 
             <div class="table-responsive dosen-table-wrap">
-                <table class="dosen-stack-table" style="width:100%; border-collapse:collapse; font-size:13px;">
+                <table class="dosen-stack-table dosen-cbt-table no-datatable" style="width:100%; border-collapse:collapse; font-size:13px;">
                     <thead>
                         <tr style="background:#f8fafc; border-bottom:2px solid #e2e8f0; text-align:left;">
                             <th style="padding:11px 8px; width:44px; text-align:center;">No</th>
@@ -2026,64 +2056,72 @@ include __DIR__ . '/../includes/header.php';
                                     data-name="<?= htmlspecialchars(strtolower($cr['nama_lengkap']), ENT_QUOTES) ?>"
                                     data-nim="<?= htmlspecialchars(strtolower($cr['nim']), ENT_QUOTES) ?>"
                                     style="border-bottom:1px solid #e2e8f0;">
-                                    <td data-label="No" style="padding:11px 8px; text-align:center; color:#64748b; font-weight:600;"><?= $idx + 1 ?></td>
-                                    <td data-label="Mahasiswa" style="padding:11px 8px;">
-                                        <?php if ($cr['has_attempt']): ?>
-                                            <button type="button"
-                                                    onclick="openCbtHistoryModal(<?= (int)$cr['user_id'] ?>)"
-                                                    style="background:none; border:none; padding:0; text-align:left; cursor:pointer; font-weight:700; color:var(--primary); text-decoration:underline; font-size:13.5px;"
-                                                    title="Klik untuk lihat riwayat percobaan CBT">
-                                                <?= sanitize($cr['nama_lengkap']) ?>
-                                            </button>
-                                            <?php if (($cr['attempt_count'] ?? 0) > 1): ?>
-                                                <span style="display:inline-block; margin-left:4px; padding:1px 6px; border-radius:999px; background:#e0e7ff; color:#3730a3; font-size:10.5px; font-weight:700;">
-                                                    <?= (int)$cr['attempt_count'] ?>x
+                                    <td data-label="No" class="dosen-td-center" style="color:#64748b; font-weight:600;"><?= $idx + 1 ?></td>
+                                    <td data-label="Mahasiswa">
+                                        <div>
+                                            <?php if ($cr['has_attempt']): ?>
+                                                <button type="button"
+                                                        onclick="openCbtHistoryModal(<?= (int)$cr['user_id'] ?>)"
+                                                        style="background:none; border:none; padding:0; text-align:left; cursor:pointer; font-weight:700; color:var(--primary); text-decoration:underline; font-size:13.5px;"
+                                                        title="Klik untuk lihat riwayat percobaan CBT">
+                                                    <?= sanitize($cr['nama_lengkap']) ?>
+                                                </button>
+                                                <?php if (($cr['attempt_count'] ?? 0) > 1): ?>
+                                                    <span style="display:inline-block; margin-left:4px; padding:1px 6px; border-radius:999px; background:#e0e7ff; color:#3730a3; font-size:10.5px; font-weight:700;">
+                                                        <?= (int)$cr['attempt_count'] ?>x
+                                                    </span>
+                                                <?php endif; ?>
+                                            <?php else: ?>
+                                                <div style="font-weight:700; color:#1e293b;"><?= sanitize($cr['nama_lengkap']) ?></div>
+                                            <?php endif; ?>
+                                            <div style="font-family:monospace; font-size:12px; color:#64748b;"><?= sanitize($cr['nim']) ?></div>
+                                        </div>
+                                    </td>
+                                    <td data-label="Nilai Akhir" class="dosen-td-center">
+                                        <div>
+                                            <?php if ($cr['final_score'] !== null): ?>
+                                                <?php $isPass = $cr['final_score'] >= $cbtPassingGrade; ?>
+                                                <span style="display:inline-block; padding:4px 10px; border-radius:8px; font-weight:800; font-size:13px; background:<?= $isPass ? '#dcfce7' : '#fee2e2' ?>; color:<?= $isPass ? '#15803d' : '#b91c1c' ?>;">
+                                                    <?= number_format($cr['final_score'], 1) ?>
                                                 </span>
+                                                <?php if (($cr['attempt_count'] ?? 0) > 1): ?>
+                                                    <div style="font-size:10.5px; color:#64748b; margin-top:2px;">Tertinggi (<?= (int)$cr['attempt_count'] ?>x)</div>
+                                                <?php endif; ?>
+                                            <?php elseif ($cr['status'] === 'ongoing'): ?>
+                                                <span style="font-size:12px; color:#1e40af; font-weight:600;">Berlangsung</span>
+                                            <?php else: ?>
+                                                <span style="color:#94a3b8;">-</span>
                                             <?php endif; ?>
-                                        <?php else: ?>
-                                            <div style="font-weight:700; color:#1e293b;"><?= sanitize($cr['nama_lengkap']) ?></div>
-                                        <?php endif; ?>
-                                        <div style="font-family:monospace; font-size:12px; color:#64748b;"><?= sanitize($cr['nim']) ?></div>
+                                        </div>
                                     </td>
-                                    <td data-label="Nilai Akhir" style="padding:11px 8px; text-align:center;">
-                                        <?php if ($cr['final_score'] !== null): ?>
-                                            <?php $isPass = $cr['final_score'] >= $cbtPassingGrade; ?>
-                                            <span style="display:inline-block; padding:4px 10px; border-radius:8px; font-weight:800; font-size:13px; background:<?= $isPass ? '#dcfce7' : '#fee2e2' ?>; color:<?= $isPass ? '#15803d' : '#b91c1c' ?>;">
-                                                <?= number_format($cr['final_score'], 1) ?>
-                                            </span>
-                                            <?php if (($cr['attempt_count'] ?? 0) > 1): ?>
-                                                <div style="font-size:10.5px; color:#64748b; margin-top:2px;">Tertinggi (<?= (int)$cr['attempt_count'] ?>x)</div>
+                                    <td data-label="Nilai Live" class="dosen-td-center">
+                                        <div>
+                                            <?php if ($cr['has_attempt']): ?>
+                                                <div style="font-weight:800; color:#0f172a;"><?= number_format((float)$cr['live_score'], 1) ?></div>
+                                                <div style="font-size:11px; color:#64748b;">
+                                                    <?= (int)$cr['live_correct'] ?> benar / <?= (int)$cr['answered_count'] ?> dari <?= (int)$cr['total_items'] ?> soal
+                                                </div>
+                                            <?php else: ?>
+                                                <span style="color:#94a3b8;">-</span>
                                             <?php endif; ?>
-                                        <?php elseif ($cr['status'] === 'ongoing'): ?>
-                                            <span style="font-size:12px; color:#1e40af; font-weight:600;">Berlangsung</span>
-                                        <?php else: ?>
-                                            <span style="color:#94a3b8;">-</span>
-                                        <?php endif; ?>
+                                        </div>
                                     </td>
-                                    <td data-label="Nilai Live" style="padding:11px 8px; text-align:center;">
-                                        <?php if ($cr['has_attempt']): ?>
-                                            <div style="font-weight:800; color:#0f172a;"><?= number_format((float)$cr['live_score'], 1) ?></div>
-                                            <div style="font-size:11px; color:#64748b;">
-                                                <?= (int)$cr['live_correct'] ?> benar / <?= (int)$cr['answered_count'] ?> dari <?= (int)$cr['total_items'] ?> soal
-                                            </div>
-                                        <?php else: ?>
-                                            <span style="color:#94a3b8;">-</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td data-label="Waktu Mulai" style="padding:11px 8px; white-space:nowrap; color:#334155;">
+                                    <td data-label="Waktu Mulai" class="dosen-td-nowrap" style="color:#334155;">
                                         <?= htmlspecialchars($cr['started_wib']) ?>
                                     </td>
-                                    <td data-label="Waktu Akhir" style="padding:11px 8px; white-space:nowrap; color:#334155;">
-                                        <?php if ($cr['ended_wib'] !== '-'): ?>
-                                            <div><?= htmlspecialchars($cr['ended_wib']) ?></div>
-                                            <?php if ($cr['ended_label'] !== ''): ?>
-                                                <div style="font-size:11px; color:#64748b;"><?= htmlspecialchars($cr['ended_label']) ?></div>
+                                    <td data-label="Waktu Akhir" class="dosen-td-nowrap" style="color:#334155;">
+                                        <div>
+                                            <?php if ($cr['ended_wib'] !== '-'): ?>
+                                                <div><?= htmlspecialchars($cr['ended_wib']) ?></div>
+                                                <?php if ($cr['ended_label'] !== ''): ?>
+                                                    <div style="font-size:11px; color:#64748b;"><?= htmlspecialchars($cr['ended_label']) ?></div>
+                                                <?php endif; ?>
+                                            <?php else: ?>
+                                                <span style="color:#94a3b8;">-</span>
                                             <?php endif; ?>
-                                        <?php else: ?>
-                                            <span style="color:#94a3b8;">-</span>
-                                        <?php endif; ?>
+                                        </div>
                                     </td>
-                                    <td data-label="Sisa Waktu" style="padding:11px 8px; text-align:center; white-space:nowrap;">
+                                    <td data-label="Sisa Waktu" class="dosen-td-center dosen-td-nowrap">
                                         <?php if (!$cr['has_attempt']): ?>
                                             <span style="color:#94a3b8;">-</span>
                                         <?php elseif ($cr['status'] === 'ongoing'): ?>
@@ -2094,7 +2132,7 @@ include __DIR__ . '/../includes/header.php';
                                             <span style="font-size:12px; color:#64748b;"><?= $cr['status'] === 'submitted' ? 'Selesai' : 'Habis' ?></span>
                                         <?php endif; ?>
                                     </td>
-                                    <td data-label="Lama Mengerjakan" style="padding:11px 8px; text-align:center; white-space:nowrap;">
+                                    <td data-label="Lama Mengerjakan" class="dosen-td-center dosen-td-nowrap">
                                         <?php if ($cr['has_attempt']): ?>
                                             <span class="<?= $cr['status'] === 'ongoing' ? 'cbt-live-elapsed' : '' ?>" data-seconds="<?= (int)$cr['duration_seconds'] ?>" style="font-weight:600; color:#1e293b; font-family:monospace;">
                                                 <?= htmlspecialchars(formatCbtDurationIndo((int)$cr['duration_seconds'])) ?>
@@ -2103,7 +2141,7 @@ include __DIR__ . '/../includes/header.php';
                                             <span style="color:#94a3b8;">-</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td data-label="Reset Ujian" style="padding:11px 8px; text-align:center;">
+                                    <td data-label="Reset Ujian" class="dosen-td-center dosen-cell-actions">
                                         <?php if ($cr['has_attempt']): ?>
                                             <form method="POST" action="?id=<?= $class_id ?>&tab=cbt_tutorial" style="display:inline;"
                                                   onsubmit="return confirm('Reset ujian CBT Tutorial untuk <?= htmlspecialchars($cr['nama_lengkap'], ENT_QUOTES) ?> (NIM: <?= htmlspecialchars($cr['nim'], ENT_QUOTES) ?>)? Seluruh jawaban & nilai CBT percobaan sebelumnya akan dihapus agar mahasiswa bisa mengulang.');">
@@ -2137,8 +2175,8 @@ include __DIR__ . '/../includes/header.php';
                 </div>
                 <button type="button" onclick="closeCbtHistoryModal()" style="border:none; background:#e2e8f0; color:#334155; border-radius:6px; padding:5px 12px; cursor:pointer; font-weight:700;">✕</button>
             </div>
-            <div style="padding:18px 20px; overflow-y:auto;">
-                <table style="width:100%; border-collapse:collapse; font-size:13px;">
+            <div style="padding:18px 20px; overflow-x:auto; overflow-y:auto; -webkit-overflow-scrolling:touch;">
+                <table style="width:100%; min-width:580px; border-collapse:collapse; font-size:13px;">
                     <thead>
                         <tr style="background:#f8fafc; border-bottom:2px solid #e2e8f0; text-align:left;">
                             <th style="padding:10px 8px; text-align:center;">Percobaan</th>
