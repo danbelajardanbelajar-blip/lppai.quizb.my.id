@@ -306,14 +306,21 @@
     async function finish(expired, fromPause) {
         if (finishing || (interruption && !fromPause) || !attempt || attempt.submitted) return;
         finishing = true;
-        if (!expired && !needsSubmit && !window.confirm('Kumpulkan ujian? ' + (attempt.total - answered()) + ' soal belum dijawab. Jawaban tidak dapat diubah setelah dikumpulkan.')) {
+        const unanswered = Math.max(0, attempt.total - answered());
+        const confirmText = unanswered > 0
+            ? 'Kumpulkan ujian? ' + unanswered + ' soal belum dijawab. Jawaban tidak dapat diubah setelah dikumpulkan.'
+            : 'Kumpulkan ujian? Semua soal sudah dijawab. Jawaban tidak dapat diubah setelah dikumpulkan.';
+        if (!expired && !needsSubmit && !window.confirm(confirmText)) {
             finishing = false;
             return;
         }
+        const pausedSubmit = el('cbtSubmitPaused');
         el('cbtSubmit').disabled = true;
+        if (pausedSubmit) pausedSubmit.disabled = true;
         renderQuestion();
         try {
             if (fromPause) {
+                if (el('cbtInterruptionStatus')) el('cbtInterruptionStatus').textContent = 'Mengonfirmasi jeda sebelum mengumpulkan…';
                 // Simpan jawaban tertunda lewat konfirmasi jeda; bila gagal tetap lanjut mengumpulkan.
                 try { await confirmInterruption(); } catch (error) {}
                 if (attempt.submitted) return;
@@ -321,14 +328,23 @@
                 try { await flush(); } catch (error) { if (!expired) throw error; }
             }
             if (attempt.submitted) return;
-            message(expired ? 'Waktu habis. Mengumpulkan jawaban yang tersimpan…' : 'Mengumpulkan ujian…');
-            apply(await config.request({ action: 'submit', revision: attempt.revision || 0 }));        } catch (error) {
+            const statusText = expired ? 'Waktu habis. Mengumpulkan jawaban yang tersimpan…' : 'Mengumpulkan ujian…';
+            message(statusText);
+            if ((fromPause || interruption) && el('cbtInterruptionStatus')) {
+                el('cbtInterruptionStatus').textContent = statusText;
+            }
+            apply(await config.request({ action: 'submit', revision: attempt.revision || 0 }));
+        } catch (error) {
             needsSubmit = true;
             message('Pengumpulan belum terkonfirmasi: ' + error.message + ' Tekan Coba Simpan Lagi.', true);
             el('cbtRetry').style.display = 'block';
+            if ((fromPause || interruption) && el('cbtInterruptionStatus')) {
+                el('cbtInterruptionStatus').textContent = 'Pengumpulan belum terkonfirmasi: ' + error.message + ' Tekan Kumpulkan Sekarang untuk mencoba lagi.';
+            }
         } finally {
             finishing = false;
             el('cbtSubmit').disabled = false;
+            if (pausedSubmit) pausedSubmit.disabled = false;
             if (!attempt.submitted) renderQuestion();
         }
     }

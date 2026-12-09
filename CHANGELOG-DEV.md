@@ -1,3 +1,15 @@
+## 2026-12-09 15:35:45 +0700 — Perbaiki umpan balik error, status disabled tombol Kumpulkan Sekarang saat jeda, dan teks konfirmasi di pretes-cbt.js
+
+**ID:** CBT-SUBMIT-PAUSED-FEEDBACK · **Parent Git:** 249b81e.
+
+**Perubahan dan alasan:** Saat modal jeda `#cbtInterruption` terbuka, `#cbtWorkspace` berstatus `inert = true` dan tertutup oleh dialog. Sebelumnya, bila tombol `#cbtSubmitPaused` ("Kumpulkan Sekarang") gagal submit, error hanya tampil di `#cbtMessage` dan tombol `#cbtRetry` muncul di belakang modal sehingga mahasiswa tidak melihat pesan error maupun cara mencoba lagi; selain itu `#cbtSubmitPaused` belum ikut di-disable selama proses submit, dan pesan `window.confirm` tetap menulis `"0 soal belum dijawab"` ketika semua soal sudah dijawab. Kini `finish(expired, fromPause)` menampilkan status proses & pesan error ke `#cbtInterruptionStatus` saat jeda terbuka, men-disable `#cbtSubmitPaused` selama proses berlangsung, dan menyesuaikan teks konfirmasi ketika seluruh soal telah terjawab.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file `assets/js/pretes-cbt.js`. Riwayat per baris tidak tersedia.
+
+- `assets/js/pretes-cbt.js` — 2026-12-09 15:35:45 WIB: baris 306–350 (`finish(expired, fromPause)`, teks konfirmasi baris 309–313, disable `#cbtSubmitPaused` baris 317–319 & 347, status/error ke `#cbtInterruptionStatus` baris 323, 333–335, 341–343).
+
+**Verifikasi:** `node --check assets/js/pretes-cbt.js` lulus (`node --check OK`); `git diff --check -- assets/js/pretes-cbt.js` lulus tanpa error. Interaksi tombol di browser belum diuji secara otomatis.
+
 ## 2026-12-09 15:05:06 +0700 — Submit Tutorial CBT mahasiswa tidak lagi terblokir oleh jeda pengawasan / revision basi
 
 **ID:** TUTORIAL-CBT-SUBMIT-WHILE-PAUSED · **Parent Git:** 8566f98.
