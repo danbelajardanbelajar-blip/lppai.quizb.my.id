@@ -1,3 +1,15 @@
+## 2026-12-09 14:19:52 +0700 — Susun vertikal seluruh tab Detail Kelas Dosen di mobile view (tanpa geser kanan-kiri)
+
+**ID:** DOSEN-MOBILE-TABS-STACK · **Parent Git:** b3952a9.
+
+**Perubahan dan alasan:** Sebelumnya `.dosen-kelas-tabs` pada `@media (max-width: 767.98px)` di `assets/css/style.css` menggunakan `flex-wrap: nowrap; overflow-x: auto;` sehingga tab harus digeser kanan-kiri di layar HP. Kini diubah menjadi susunan vertikal penuh (`flex-direction: column`, lebar `100%`, tinggi sentuh `min-height: 44px`, kartu putih berborder) agar seluruh tab langsung terlihat ke bawah tanpa scroll horizontal.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `assets/css/style.css` — 2026-12-09 14:19:52 WIB: baris 2515–2534 (`.dosen-kelas-tabs` dan `.dosen-kelas-tabs a` pada `@media (max-width: 767.98px)`).
+
+**Verifikasi:** `git diff --check` lulus; diverifikasi pull ke server produksi.
+
 ## 2026-12-09 14:16:40 +0700 — Perbaikan responsivitas mobile view pada tab Face Review & CBT Ujian Tutorial
 
 **ID:** DOSEN-MOBILE-UI-POLISH · **Parent Git:** 47c172a.

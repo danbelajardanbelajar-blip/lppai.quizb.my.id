@@ -2514,18 +2514,23 @@ table tbody tr.removing {
 
 @media (max-width: 767.98px) {
     .dosen-kelas-tabs {
+        flex-direction: column !important;
         flex-wrap: nowrap !important;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-        gap: 4px !important;
+        overflow-x: visible !important;
+        gap: 6px !important;
+        border-bottom: none !important;
     }
-    .dosen-kelas-tabs::-webkit-scrollbar { display: none; }
     .dosen-kelas-tabs a {
-        flex: 0 0 auto;
-        white-space: nowrap;
-        padding: 12px 14px !important;
+        display: flex;
+        align-items: center;
+        width: 100%;
+        box-sizing: border-box;
+        white-space: normal;
+        padding: 10px 14px !important;
         min-height: 44px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
     }
 
     /* Tabel bertumpuk: tiap baris menjadi kartu */
