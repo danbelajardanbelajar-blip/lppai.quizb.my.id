@@ -864,7 +864,9 @@ function tutorialRplCbtChange(PDO $pdo, int $userId, int $classId, string $actio
             $attempt = tutorialRplCbtInterrupt($pdo, $attempt, $input, $now);
         } elseif (!$isDone && $action === 'resume') {
             $attempt = tutorialRplCbtResume($pdo, $attempt, $now);
-        } elseif (!$isDone) {
+        } elseif (!$isDone && $action !== 'submit') {
+            // Submit sengaja dikecualikan: pengumpulan bersifat final dan tidak boleh terblokir oleh jeda
+            // pengawasan atau revision basi (jawaban yang sudah tersimpan di server tetap dinilai).
             if ($attempt['paused_at'] !== null) throw new RuntimeException('Ujian dijeda. Tutup popup melalui tombol Lanjutkan Ujian.');
             if ((int)($input['revision'] ?? 0) !== (int)$attempt['revision']) throw new RuntimeException('Urutan soal berubah. Muat ulang halaman.');
         }

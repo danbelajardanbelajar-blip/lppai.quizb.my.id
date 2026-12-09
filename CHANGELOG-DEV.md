@@ -1,3 +1,19 @@
+## 2026-12-09 15:05:06 +0700 — Submit Tutorial CBT mahasiswa tidak lagi terblokir oleh jeda pengawasan / revision basi
+
+**ID:** TUTORIAL-CBT-SUBMIT-WHILE-PAUSED · **Parent Git:** 8566f98.
+
+**Perubahan dan alasan:** Hasil identifikasi: blur/visibilitychange memicu jeda, dan selama jeda submit ditolak server ("Ujian dijeda") serta klien; submit dengan `revision` basi juga ditolak ("Urutan soal berubah"). Mahasiswa yang gagal lolos cek wajah saat melanjutkan, atau membuka ujian di dua tab, tidak bisa mengumpulkan. Perbaikan: (1) server mengecualikan aksi `submit` dari pemeriksaan jeda & revision (pengumpulan bersifat final, jawaban tersimpan tetap dinilai); (2) tombol "Kumpulkan Sekarang" di dialog jeda, aktif hanya untuk Tutorial CBT lewat opsi `allowSubmitWhilePaused` (Pretes/Tryout tidak berubah); `finish(expired, fromPause)` menyimpan jawaban tertunda via konfirmasi jeda lalu submit. Aksi `save` tetap diblokir saat jeda/revision basi.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir tiap file; riwayat per baris tidak tersedia.
+
+- `includes/tutorial-rpl-cbt-engine.php` — 2026-12-09 15:04:38 WIB: baris 867–869 (`tutorialRplCbtChange`, cabang `!$isDone && $action !== 'submit'`).
+- `assets/js/pretes-cbt.js` — 2026-12-09 15:04:51 WIB: baris 306–325 (`finish`), 387–388 (`showInterruption`), 469 (`init`, handler tombol).
+- `includes/pretes-cbt-view.php` — 2026-12-09 15:04:38 WIB: baris 63 (tombol `cbtSubmitPaused`).
+- `pages/tutorial-rpl-cbt.php` — 2026-12-09 15:04:51 WIB: baris 1032 (`allowSubmitWhilePaused: true`).
+- `tests/tutorial-cbt-submit-while-paused-test.php` — 2026-12-09 15:05:06 WIB: file baru.
+
+**Verifikasi:** `php -l` 4 file PHP dan `node --check` JS lulus; `git diff --check` lulus; tes baru lulus; `tutorial-cbt-retake-test`, `tutorial-rpl-cbt-answer-key-test`, `tutorial-rpl-cbt-proctoring-parity-test` lulus. `tutorial-rpl-cbt-parity-test` (jumlah butir soal) dan `tutorial-reguler-cbt-duplication-test` gagal juga di HEAD 8566f98 (sudah ada sebelumnya). UI tombol belum diuji di browser. Attempt yang dijeda lalu ditinggalkan belum difinalkan otomatis.
+
 ## 2026-12-09 14:48:31 +0700 — Tambahkan meta-tag verifikasi domain Meta Business Suite di halaman utama
 
 **ID:** META-FB-DOMAIN-VERIFY · **Parent Git:** 298a60c.

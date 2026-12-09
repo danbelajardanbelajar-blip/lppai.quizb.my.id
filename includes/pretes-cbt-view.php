@@ -60,5 +60,6 @@ $cbtTitle = $cbtViewOptions['title'] ?? 'CBT Pretes Ubudiyah';
         <p id="cbtInterruptionAction"></p>
         <p id="cbtInterruptionStatus" role="status" aria-live="polite"></p>
         <button type="button" id="cbtResume" class="btn btn-success">Lanjutkan Ujian</button>
+        <button type="button" id="cbtSubmitPaused" class="btn btn-outline" style="display:none;margin-top:8px">Kumpulkan Sekarang</button>
     </div>
 </dialog>

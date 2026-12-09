@@ -303,8 +303,8 @@
         return savePromise;
     }
 
-    async function finish(expired) {
-        if (finishing || interruption || !attempt || attempt.submitted) return;
+    async function finish(expired, fromPause) {
+        if (finishing || (interruption && !fromPause) || !attempt || attempt.submitted) return;
         finishing = true;
         if (!expired && !needsSubmit && !window.confirm('Kumpulkan ujian? ' + (attempt.total - answered()) + ' soal belum dijawab. Jawaban tidak dapat diubah setelah dikumpulkan.')) {
             finishing = false;
@@ -313,11 +313,16 @@
         el('cbtSubmit').disabled = true;
         renderQuestion();
         try {
-            try { await flush(); } catch (error) { if (!expired) throw error; }
+            if (fromPause) {
+                // Simpan jawaban tertunda lewat konfirmasi jeda; bila gagal tetap lanjut mengumpulkan.
+                try { await confirmInterruption(); } catch (error) {}
+                if (attempt.submitted) return;
+            } else {
+                try { await flush(); } catch (error) { if (!expired) throw error; }
+            }
             if (attempt.submitted) return;
             message(expired ? 'Waktu habis. Mengumpulkan jawaban yang tersimpan…' : 'Mengumpulkan ujian…');
-            apply(await config.request({ action: 'submit', revision: attempt.revision || 0 }));
-        } catch (error) {
+            apply(await config.request({ action: 'submit', revision: attempt.revision || 0 }));        } catch (error) {
             needsSubmit = true;
             message('Pengumpulan belum terkonfirmasi: ' + error.message + ' Tekan Coba Simpan Lagi.', true);
             el('cbtRetry').style.display = 'block';
@@ -379,6 +384,8 @@
         el('cbtWorkspace').inert = true;
         if (dialog.showModal && !dialog.open) dialog.showModal();
         dialog.style.display = 'flex';
+        const pausedSubmit = el('cbtSubmitPaused');
+        if (pausedSubmit) pausedSubmit.style.display = config && config.allowSubmitWhilePaused ? 'inline-block' : 'none';
         el('cbtResume').focus?.();
     }
 
@@ -459,6 +466,7 @@
             if (config || !el('pretesCbt')) return;
             config = settings;
             el('cbtResume').onclick = resumeInterruption;
+            if (el('cbtSubmitPaused')) el('cbtSubmitPaused').onclick = () => finish(false, true);
             el('cbtInterruption').addEventListener('cancel', event => event.preventDefault());
             document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt('page_hidden'); });
             window.addEventListener('pagehide', () => interrupt('page_hidden'));

@@ -1029,6 +1029,7 @@ function initProctoringExamRoom() {
 
     if (window.PretesCbt) {
         window.PretesCbt.init({
+            allowSubmitWhilePaused: true,
             request: function(payload) { return requestProctoringCheck(payload, CBT_API_URL); },
             verifyAttention: async function() {
                 if (!IS_CAMERA_REQUIRED) return;
