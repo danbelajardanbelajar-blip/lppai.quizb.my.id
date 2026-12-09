@@ -1060,7 +1060,8 @@ if ($activeTab === 'results') {
 
     $stmtFaceUsers = $pdo->prepare("
         SELECT u.id AS user_id, u.nim, u.nama_lengkap, u.program_studi, u.foto, u.exam_photo_reset_token,
-               MAX(c.nama_kelas) AS nama_kelas
+               MAX($cbtClassNameCol) AS nama_kelas,
+               MAX($cbtClassDosenCol) AS nama_tutor
         FROM users u
         JOIN tutorial_registrations tr ON tr.user_id = u.id
         LEFT JOIN $cbtClassTable c ON c.id = tr.tutorial_class_id
@@ -1099,6 +1100,7 @@ if ($activeTab === 'results') {
             'nama_lengkap' => (string)($fc['nama_lengkap'] ?? ''),
             'program_studi' => (string)($fc['program_studi'] ?? ''),
             'nama_kelas' => (string)($fc['nama_kelas'] ?? ''),
+            'nama_tutor' => (string)($fc['nama_tutor'] ?? ''),
             'ref_photo' => $refPhoto,
             'face_status' => $fStatus,
         ];
@@ -2092,6 +2094,9 @@ include __DIR__ . '/../includes/header.php';
                                         <div><strong><?= sanitize($fr['nama_lengkap']) ?></strong></div>
                                         <?php if ($fr['program_studi'] !== '' || $fr['nama_kelas'] !== ''): ?>
                                             <div class="cbt-user-prodi"><?= sanitize(trim($fr['program_studi'] . ($fr['nama_kelas'] !== '' ? ' · ' . $fr['nama_kelas'] : ''))) ?></div>
+                                        <?php endif; ?>
+                                        <?php if ($fr['nama_tutor'] !== ''): ?>
+                                            <div style="font-size:11.5px; color:#475569; margin-top:2px;">👤 Tutor: <strong><?= sanitize($fr['nama_tutor']) ?></strong></div>
                                         <?php endif; ?>
                                     </td>
                                     <td style="text-align:center;">

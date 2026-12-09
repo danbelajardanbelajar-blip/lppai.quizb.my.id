@@ -1,3 +1,15 @@
+## 2026-12-09 14:33:24 +0700 — Tampilkan nama tutor pada daftar mahasiswa di tab Face Review Admin Tutorial CBT
+
+**ID:** ADMIN-FACE-REVIEW-TUTOR · **Parent Git:** fe53e93.
+
+**Perubahan dan alasan:** Menambahkan informasi nama tutor (`$cbtClassDosenCol`, yaitu `tutorial_classes.dosen_pengampu` untuk Reguler / `tutorial_rpl_classes.dosen_nama` untuk RPL) di bawah jurusan & nama kelas pada daftar mahasiswa tab `Face Review` di `admin/tutorial-rpl-cbt.php` (juga berlaku untuk `admin/tutorial-cbt.php`). Sekaligus memakai `$cbtClassNameCol` agar kompatibel untuk Reguler maupun RPL.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `admin/tutorial-rpl-cbt.php` — 2026-12-09 14:33:24 WIB: baris 1063–1064 (`MAX($cbtClassNameCol)` & `MAX($cbtClassDosenCol)`), baris 1103 (`nama_tutor`), baris 2097–2099 (tampilan `👤 Tutor: ...`).
+
+**Verifikasi:** `php -l` sebelum push lulus (`No syntax errors detected`); `git diff --check` lulus; diverifikasi pull & query tutor di server produksi.
+
 ## 2026-12-09 14:19:52 +0700 — Susun vertikal seluruh tab Detail Kelas Dosen di mobile view (tanpa geser kanan-kiri)
 
 **ID:** DOSEN-MOBILE-TABS-STACK · **Parent Git:** b3952a9.
