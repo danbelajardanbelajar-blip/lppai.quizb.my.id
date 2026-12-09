@@ -318,6 +318,7 @@
             get('sesModalDesc').value = data.description || '';
             get('sesModalDuration').value = data.duration_minutes || 30;
             get('sesModalCameraMode').value = data.camera_mode || 'wajib';
+            if (get('sesModalProctorInterval')) get('sesModalProctorInterval').value = data.proctor_interval_seconds || 30;
             get('sesModalScoringMethod').value = data.scoring_method || 'standar';
             get('sesModalPassingGrade').value = data.passing_grade || '65.00';
             get('sesModalStartTime').value = data.start_time ? data.start_time.replace(' ', 'T') : '';
@@ -348,6 +349,7 @@
             get('sesModalDesc').value = '';
             get('sesModalDuration').value = 30;
             get('sesModalCameraMode').value = 'wajib';
+            if (get('sesModalProctorInterval')) get('sesModalProctorInterval').value = 30;
             get('sesModalScoringMethod').value = 'standar';
             get('sesModalPassingGrade').value = '65.00';
             get('sesModalStartTime').value = '';

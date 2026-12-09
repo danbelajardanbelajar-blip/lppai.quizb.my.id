@@ -273,7 +273,7 @@
                         </td>
                         <td>
                             <?php if ($ses['camera_mode'] === 'wajib'): ?>
-                                <span class="bank-badge camera-wajib">📷 WAJIB</span>
+                                <span class="bank-badge camera-wajib">📷 WAJIB (<?= max(10, min(300, (int)($ses['proctor_interval_seconds'] ?? 30))) ?>s)</span>
                             <?php elseif ($ses['camera_mode'] === 'tidak_aktif'): ?>
                                 <span class="bank-badge camera-bebas">🚫 TANPA KAMERA</span>
                             <?php else: ?>
@@ -966,7 +966,7 @@
                     <div class="bank-field">
                         <label class="bank-label" for="sesModalCameraMode">Kewajiban Kamera &amp; Proctoring *</label>
                         <select id="sesModalCameraMode" class="bank-input" name="camera_mode" required>
-                            <option value="wajib">📷 Wajib Kamera (Verifikasi Scan Wajah + Proctoring 30s)</option>
+                            <option value="wajib">📷 Wajib Kamera (Verifikasi &amp; Proctoring Berkala)</option>
                             <option value="tidak_aktif">🚫 Bebas / Tanpa Kamera (Langsung Masuk Lembar Soal)</option>
                             <option value="opsional">📷 Kamera Opsional (Bisa Ujian Tanpa Kamera)</option>
                         </select>
@@ -975,6 +975,11 @@
                         <label class="bank-label" for="sesModalDuration">Durasi Waktu Ujian (Menit) *</label>
                         <input id="sesModalDuration" class="bank-input" type="number" name="duration_minutes" min="5" max="360" required value="30">
                     </div>
+                </div>
+                <div class="bank-field">
+                    <label class="bank-label" for="sesModalProctorInterval">Interval Cek Wajah (Detik) *</label>
+                    <input id="sesModalProctorInterval" class="bank-input" type="number" name="proctor_interval_seconds" min="10" max="300" required value="30">
+                    <div class="bank-help">Berlaku saat kamera wajib: jarak pengecekan wajah otomatis selama ujian (10–300 detik, default 30 detik).</div>
                 </div>
 
                 <!-- 5. Cara Menilai & Nilai KKM -->

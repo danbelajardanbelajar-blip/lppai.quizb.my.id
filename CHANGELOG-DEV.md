@@ -1,3 +1,22 @@
+## 2026-12-09 16:11:14 +0700 — Tambah pengaturan Interval Cek Wajah (detik) per sesi CBT di admin dan halaman ujian mahasiswa
+
+**ID:** CBT-SESSION-PROCTOR-INTERVAL · **Parent Git:** 432bd04.
+
+**Perubahan dan alasan:** Sebelumnya interval cek wajah berkala dipatok `const PROCTOR_INTERVAL_SECONDS = 30;` di seluruh halaman ujian mahasiswa. Kini admin dapat mengatur kolom `proctor_interval_seconds` (10–300 detik, default 30 detik) langsung pada modal Tambah/Edit Sesi di CBT Tutorial (RPL & Reguler) maupun CBT Pretes/Tryout, dan halaman ujian mahasiswa membaca interval dari sesi aktif.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir masing-masing file. Riwayat per baris tidak tersedia.
+
+- `includes/tutorial-rpl-helper.php` — 2026-12-09 16:10:55 WIB: baris 1037 (kolom `proctor_interval_seconds` di `tutorial_rpl_cbt_sessions`), baris 1614 (default sesi), baris 1799 (validasi 10–300 detik), baris 1886–1932 (`UPDATE`/`INSERT` `proctor_interval_seconds`).
+- `includes/pretes-cbt.php` — 2026-12-09 16:10:55 WIB: baris 215–231 (kolom `proctor_interval_seconds` di `pretes_cbt_sessions`), baris 1149 (validasi 10–300 detik), baris 1223–1252 (`UPDATE`/`INSERT` `proctor_interval_seconds`).
+- `admin/tutorial-rpl-cbt.php` — 2026-12-09 16:11:08 WIB: baris 1418 (tampilan interval di lencana kamera), baris 2321–2325 (input `sesModalProctorInterval`), baris 2762 & 2801 (binding JS edit/baru).
+- `includes/pretes-cbt-admin-view.php` — 2026-12-09 16:11:08 WIB: baris 276 (tampilan interval di lencana kamera), baris 979–983 (input `sesModalProctorInterval`).
+- `assets/js/pretes-cbt-admin.js` — 2026-12-09 16:11:08 WIB: baris 321 & 352 (binding JS `sesModalProctorInterval`).
+- `pages/tutorial-rpl-cbt.php` — 2026-12-09 16:11:14 WIB: baris 621 (`PROCTOR_INTERVAL_SECONDS` dari `$activeSession['proctor_interval_seconds']`).
+- `pages/pretes-ujian.php` — 2026-12-09 16:11:14 WIB: baris 567 (`PROCTOR_INTERVAL_SECONDS` dari `$activeSession['proctor_interval_seconds']`).
+- `pages/tryout.php` — 2026-12-09 16:11:14 WIB: baris 680 (`PROCTOR_INTERVAL_SECONDS` dari `$session['proctor_interval_seconds']`).
+
+**Verifikasi:** `node --check assets/js/pretes-cbt-admin.js` lulus; `git diff --check` seluruh file berubah lulus; `php -l` dan verifikasi skema kolom MySQL dijalankan di server produksi setelah push & pull.
+
 ## 2026-12-09 16:03:51 +0700 — Cegah implicit commit MySQL (DDL di dalam transaksi) saat submit Tutorial CBT
 
 **ID:** TUTORIAL-CBT-TX-DDL-FIX · **Parent Git:** 7b6d7d0.

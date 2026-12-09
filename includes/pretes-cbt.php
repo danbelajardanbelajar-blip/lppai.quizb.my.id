@@ -212,6 +212,24 @@ function ensurePretesCbtTables(PDO $pdo): void {
         }
     } catch (Throwable $e) {}
 
+    // Pastikan kolom proctor_interval_seconds ada di pretes_cbt_sessions
+    try {
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $hasCol = false;
+        if ($driver === 'sqlite') {
+            $cols = $pdo->query("PRAGMA table_info(pretes_cbt_sessions)")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($cols as $col) {
+                if (strtolower((string)($col['name'] ?? '')) === 'proctor_interval_seconds') { $hasCol = true; break; }
+            }
+        } else {
+            $cols = $pdo->query("SHOW COLUMNS FROM pretes_cbt_sessions LIKE 'proctor_interval_seconds'")->fetchAll(PDO::FETCH_ASSOC);
+            $hasCol = !empty($cols);
+        }
+        if (!$hasCol) {
+            $pdo->exec("ALTER TABLE pretes_cbt_sessions ADD COLUMN proctor_interval_seconds INTEGER NOT NULL DEFAULT 30");
+        }
+    } catch (Throwable $e) {}
+
     // Mode sesi: 'resmi' (ujian pretes resmi) atau 'tryout' (latihan, attempt terpisah, bisa diulang)
     foreach ([
         ['mode', "VARCHAR(20) NOT NULL DEFAULT 'resmi'"],
@@ -1128,6 +1146,7 @@ function pretesCbtSaveSession(PDO $pdo, array $input): int {
     if (!in_array($cameraMode, ['wajib', 'opsional', 'tidak_aktif'], true)) {
         $cameraMode = 'wajib';
     }
+    $proctorIntervalSeconds = max(10, min(300, (int)($input['proctor_interval_seconds'] ?? 30)));
 
     // Waktu (Durasi Menit)
     $duration = max(5, min(360, (int)($input['duration_minutes'] ?? 30)));
@@ -1203,10 +1222,10 @@ function pretesCbtSaveSession(PDO $pdo, array $input): int {
         }
 
         if ($sessionId > 0) {
-            $stmt = $pdo->prepare("UPDATE pretes_cbt_sessions SET title = ?, description = ?, package_ids_json = ?, category_quotas_json = ?, camera_mode = ?, duration_minutes = ?, scoring_method = ?, passing_grade = ?, start_time = ?, end_time = ?, token = ?, token_required = ?, shuffle_on_violation = ?, is_active = ?, mode = ?, max_attempts = ? WHERE id = ? AND {$scopeWhere['sql']}");
+            $stmt = $pdo->prepare("UPDATE pretes_cbt_sessions SET title = ?, description = ?, package_ids_json = ?, category_quotas_json = ?, camera_mode = ?, proctor_interval_seconds = ?, duration_minutes = ?, scoring_method = ?, passing_grade = ?, start_time = ?, end_time = ?, token = ?, token_required = ?, shuffle_on_violation = ?, is_active = ?, mode = ?, max_attempts = ? WHERE id = ? AND {$scopeWhere['sql']}");
             $stmt->execute(array_merge([
                 $title, $description !== '' ? $description : null, $packageIdsJson, $categoryQuotasJson,
-                $cameraMode, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
+                $cameraMode, $proctorIntervalSeconds, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
                 $token, $tokenRequired, $shuffleOnViolation, $isActive, $mode, $maxAttempts, $sessionId
             ], $scopeWhere['params']));
             if ($examOpen !== null) {
@@ -1218,17 +1237,17 @@ function pretesCbtSaveSession(PDO $pdo, array $input): int {
                 $code = 'SESI-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
             }
             if ($programScope !== null) {
-                $stmt = $pdo->prepare('INSERT INTO pretes_cbt_sessions (code, title, description, package_ids_json, category_quotas_json, camera_mode, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, created_at, mode, max_attempts, program_scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                $stmt = $pdo->prepare('INSERT INTO pretes_cbt_sessions (code, title, description, package_ids_json, category_quotas_json, camera_mode, proctor_interval_seconds, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, created_at, mode, max_attempts, program_scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
                 $stmt->execute([
                     $code, $title, $description !== '' ? $description : null, $packageIdsJson, $categoryQuotasJson,
-                    $cameraMode, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
+                    $cameraMode, $proctorIntervalSeconds, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
                     $token, $tokenRequired, $shuffleOnViolation, $isActive, time(), $mode, $maxAttempts, $programScope
                 ]);
             } else {
-                $stmt = $pdo->prepare('INSERT INTO pretes_cbt_sessions (code, title, description, package_ids_json, category_quotas_json, camera_mode, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, created_at, mode, max_attempts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                $stmt = $pdo->prepare('INSERT INTO pretes_cbt_sessions (code, title, description, package_ids_json, category_quotas_json, camera_mode, proctor_interval_seconds, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, created_at, mode, max_attempts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
                 $stmt->execute([
                     $code, $title, $description !== '' ? $description : null, $packageIdsJson, $categoryQuotasJson,
-                    $cameraMode, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
+                    $cameraMode, $proctorIntervalSeconds, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
                     $token, $tokenRequired, $shuffleOnViolation, $isActive, time(), $mode, $maxAttempts
                 ]);
             }

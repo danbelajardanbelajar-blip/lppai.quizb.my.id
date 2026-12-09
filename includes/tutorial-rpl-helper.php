@@ -1027,6 +1027,7 @@ if (!function_exists('ensureTutorialRplCbtTables')) {
             ['description', 'TEXT DEFAULT NULL'],
             ['category_quotas_json', 'TEXT DEFAULT NULL'],
             ['camera_mode', "VARCHAR(20) NOT NULL DEFAULT 'tidak_aktif'"],
+            ['proctor_interval_seconds', 'INT NOT NULL DEFAULT 30'],
             ['scoring_method', "VARCHAR(30) NOT NULL DEFAULT 'standar'"],
             ['start_time', 'VARCHAR(30) DEFAULT NULL'],
             ['end_time', 'VARCHAR(30) DEFAULT NULL'],
@@ -1603,6 +1604,7 @@ if (!function_exists('tutorialRplCbtGetSession')) {
                 'category_quotas_json' => null,
                 'category_quotas' => [],
                 'camera_mode' => 'tidak_aktif',
+                'proctor_interval_seconds' => 30,
                 'duration_minutes' => 90,
                 'scoring_method' => 'standar',
                 'passing_grade' => 70.00,
@@ -1787,6 +1789,7 @@ if (!function_exists('tutorialRplCbtSaveSession')) {
         if (!in_array($cameraMode, ['wajib', 'opsional', 'tidak_aktif'], true)) {
             $cameraMode = 'tidak_aktif';
         }
+        $proctorIntervalSeconds = max(10, min(300, (int)($input['proctor_interval_seconds'] ?? 30)));
 
         // Waktu (Durasi Menit)
         $duration = max(5, min(360, (int)($input['duration_minutes'] ?? 90)));
@@ -1874,12 +1877,12 @@ if (!function_exists('tutorialRplCbtSaveSession')) {
             $code = trim((string)($input['code'] ?? ''));
             $sql = "UPDATE tutorial_rpl_cbt_sessions SET
                 title = ?, description = ?, package_ids_json = ?, category_quotas_json = ?,
-                camera_mode = ?, duration_minutes = ?, scoring_method = ?, passing_grade = ?,
+                camera_mode = ?, proctor_interval_seconds = ?, duration_minutes = ?, scoring_method = ?, passing_grade = ?,
                 start_time = ?, end_time = ?, token = ?, token_required = ?,
                 shuffle_on_violation = ?, is_active = ?, mode = ?, max_attempts = ?, allow_retake = ?";
             $params = [
                 $title, $description !== '' ? $description : null, $packageIdsJson, $categoryQuotasJson,
-                $cameraMode, $duration, $scoringMethod, $passingGrade,
+                $cameraMode, $proctorIntervalSeconds, $duration, $scoringMethod, $passingGrade,
                 $startTime, $endTime, $token, $tokenRequired,
                 $shuffleOnViolation, $isActive, $mode, $maxAttempts, $allowRetake
             ];
@@ -1904,20 +1907,20 @@ if (!function_exists('tutorialRplCbtSaveSession')) {
             }
             if ($programScope !== null) {
                 $stmt = $pdo->prepare("INSERT INTO tutorial_rpl_cbt_sessions
-                    (code, title, description, package_ids_json, category_quotas_json, camera_mode, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, mode, max_attempts, allow_retake, exam_open, program_scope)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                    (code, title, description, package_ids_json, category_quotas_json, camera_mode, proctor_interval_seconds, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, mode, max_attempts, allow_retake, exam_open, program_scope)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 $stmt->execute([
                     $code, $title, $description !== '' ? $description : null, $packageIdsJson, $categoryQuotasJson,
-                    $cameraMode, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
+                    $cameraMode, $proctorIntervalSeconds, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
                     $token, $tokenRequired, $shuffleOnViolation, $isActive, $mode, $maxAttempts, $allowRetake, $examOpen ?? 1, $programScope
                 ]);
             } else {
                 $stmt = $pdo->prepare("INSERT INTO tutorial_rpl_cbt_sessions
-                    (code, title, description, package_ids_json, category_quotas_json, camera_mode, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, mode, max_attempts, allow_retake, exam_open)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                    (code, title, description, package_ids_json, category_quotas_json, camera_mode, proctor_interval_seconds, duration_minutes, scoring_method, passing_grade, start_time, end_time, token, token_required, shuffle_on_violation, is_active, mode, max_attempts, allow_retake, exam_open)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 $stmt->execute([
                     $code, $title, $description !== '' ? $description : null, $packageIdsJson, $categoryQuotasJson,
-                    $cameraMode, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
+                    $cameraMode, $proctorIntervalSeconds, $duration, $scoringMethod, $passingGrade, $startTime, $endTime,
                     $token, $tokenRequired, $shuffleOnViolation, $isActive, $mode, $maxAttempts, $allowRetake, $examOpen ?? 1
                 ]);
             }
