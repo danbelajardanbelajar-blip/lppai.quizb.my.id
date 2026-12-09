@@ -2059,7 +2059,7 @@ include __DIR__ . '/../includes/header.php';
                 </form>
 
                 <div class="bank-table-wrap">
-                    <table class="bank-table" style="width:100%; border-collapse:collapse;">
+                    <table class="bank-table no-datatable" style="width:100%; border-collapse:collapse;">
                         <thead>
                             <tr>
                                 <th style="width:52px; text-align:center;">No</th>
@@ -2128,15 +2128,57 @@ include __DIR__ . '/../includes/header.php';
                     </table>
                 </div>
 
-                <?php if ($faceTotalPages > 1): ?>
-                    <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; font-size:13px; color:#64748b;">
-                        <div>Menampilkan <?= $faceTotalFiltered > 0 ? ($faceOffset + 1) : 0 ?>–<?= min($faceOffset + $facePerPage, $faceTotalFiltered) ?> dari <?= $faceTotalFiltered ?> mahasiswa</div>
-                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                            <?php for ($p = max(1, $facePage - 3); $p <= min($faceTotalPages, $facePage + 3); $p++): ?>
-                                <a href="?tab=face_review&q=<?= urlencode($faceSearch) ?>&face_status=<?= urlencode($faceFilter) ?>&per_page=<?= (int)$facePerPage ?>&page=<?= $p ?>"
-                                   class="cbt-page-link <?= $p === $facePage ? 'active' : '' ?>"><?= $p ?></a>
-                            <?php endfor; ?>
+                <?php if ($faceTotalFiltered > 0): ?>
+                    <?php
+                        $facePageUrl = static function (int $p) use ($faceSearch, $faceFilter, $facePerPage): string {
+                            return '?tab=face_review&q=' . urlencode($faceSearch)
+                                . '&face_status=' . urlencode($faceFilter)
+                                . '&per_page=' . (int)$facePerPage
+                                . '&page=' . $p;
+                        };
+                        $showStart = $faceOffset + 1;
+                        $showEnd = min($faceOffset + $facePerPage, $faceTotalFiltered);
+                    ?>
+                    <div class="cbt-pagination-bar" style="margin-top:14px;">
+                        <div class="cbt-pagination-info">
+                            Menampilkan <strong><?= $showStart ?>&ndash;<?= $showEnd ?></strong> dari <strong><?= $faceTotalFiltered ?></strong> mahasiswa (Halaman <?= $facePage ?> dari <?= $faceTotalPages ?>)
                         </div>
+                        <?php if ($faceTotalPages > 1): ?>
+                            <nav class="cbt-pagination-nav" aria-label="Paginasi Face Review">
+                                <?php if ($facePage > 1): ?>
+                                    <a href="<?= $facePageUrl(1) ?>" class="cbt-page-link" title="Halaman Pertama">&laquo;</a>
+                                    <a href="<?= $facePageUrl($facePage - 1) ?>" class="cbt-page-link" title="Sebelumnya">&lsaquo;</a>
+                                <?php else: ?>
+                                    <span class="cbt-page-link disabled">&laquo;</span>
+                                    <span class="cbt-page-link disabled">&lsaquo;</span>
+                                <?php endif; ?>
+
+                                <?php
+                                    $winStart = max(1, $facePage - 2);
+                                    $winEnd = min($faceTotalPages, $facePage + 2);
+                                    if ($winStart > 1) {
+                                        echo '<a href="' . $facePageUrl(1) . '" class="cbt-page-link">1</a>';
+                                        if ($winStart > 2) echo '<span class="cbt-page-ellipsis">&hellip;</span>';
+                                    }
+                                    for ($p = $winStart; $p <= $winEnd; $p++) {
+                                        $activeCls = ($p === $facePage) ? ' active' : '';
+                                        echo '<a href="' . $facePageUrl($p) . '" class="cbt-page-link' . $activeCls . '">' . $p . '</a>';
+                                    }
+                                    if ($winEnd < $faceTotalPages) {
+                                        if ($winEnd < $faceTotalPages - 1) echo '<span class="cbt-page-ellipsis">&hellip;</span>';
+                                        echo '<a href="' . $facePageUrl($faceTotalPages) . '" class="cbt-page-link">' . $faceTotalPages . '</a>';
+                                    }
+                                ?>
+
+                                <?php if ($facePage < $faceTotalPages): ?>
+                                    <a href="<?= $facePageUrl($facePage + 1) ?>" class="cbt-page-link" title="Berikutnya">&rsaquo;</a>
+                                    <a href="<?= $facePageUrl($faceTotalPages) ?>" class="cbt-page-link" title="Halaman Terakhir">&raquo;</a>
+                                <?php else: ?>
+                                    <span class="cbt-page-link disabled">&rsaquo;</span>
+                                    <span class="cbt-page-link disabled">&raquo;</span>
+                                <?php endif; ?>
+                            </nav>
+                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
             </div>

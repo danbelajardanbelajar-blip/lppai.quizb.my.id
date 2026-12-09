@@ -1,3 +1,15 @@
+## 2026-12-09 13:56:00 +0700 — Perbaikan paginasi ganda pada tab Face Review Admin Tutorial CBT
+
+**ID:** ADMIN-FACE-REVIEW-PAGINATION · **Parent Git:** f549172.
+
+**Perubahan dan alasan:** Sebelumnya tabel Face Review menggunakan class `bank-table` tanpa `no-datatable`, sehingga `includes/footer.php` otomatis menginisialisasi jQuery DataTables (memunculkan paginasi & pencarian kedua di atas paginasi server-side). Kini ditambahkan class `no-datatable` dan bilah paginasi dirapikan memakai `.cbt-pagination-bar` / `.cbt-pagination-nav` yang seragam dengan tab Hasil Ujian.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `admin/tutorial-rpl-cbt.php` — 2026-12-09 13:56:00 WIB: baris 2062 (tambah class `no-datatable`), baris 2131–2184 (bilah `.cbt-pagination-bar` dengan tombol `&laquo;`, `&lsaquo;`, elipsis halaman, `&rsaquo;`, `&raquo;`).
+
+**Verifikasi:** `php -l` sebelum push lulus (`No syntax errors detected`); `git diff --check` lulus; diverifikasi pull & `php -l` di server produksi.
+
 ## 2026-12-09 13:52:10 +0700 — Tab Face Review di Admin Tutorial CBT (sebelah kanan Hasil Ujian)
 
 **ID:** ADMIN-TUTORIAL-CBT-FACE-REVIEW · **Parent Git:** 7f112b3.
