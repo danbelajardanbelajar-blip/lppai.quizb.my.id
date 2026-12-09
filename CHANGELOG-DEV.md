@@ -1,3 +1,18 @@
+## 2026-12-09 13:23:29 +0700 — Tab CBT Ujian Tutorial pada Detail Kelas Dosen (monitoring nilai live/akhir, waktu, & reset ujian)
+
+**ID:** DOSEN-CBT-TUTORIAL-TAB · **Parent Git:** e245076.
+
+**Perubahan dan alasan:** Menambahkan tab `💻 CBT Ujian Tutorial` di sebelah kanan tab `Face Review` pada `dosen/detail-kelas.php` agar dosen pengampu dapat memantau langsung pengerjaan CBT Tutorial mahasiswa di kelasnya serta mereset ujian bila diperlukan.
+
+- **Handler `reset_cbt_attempt`:** memvalidasi kepemilikan kelas, CSRF (`verifyCsrf()`), serta keanggotaan mahasiswa pada `tutorial_registrations` kelas tersebut sebelum memanggil `tutorialRplCbtResetAttempt($pdo, $studentUserId, $class_id)`.
+- **Pengambilan data & kalkulasi live (`$activeTab === 'cbt_tutorial'`):** mengambil attempt terbaru dari `tutorial_rpl_cbt_attempts` (`WHERE class_id = ?`) beserta agregasi `tutorial_rpl_cbt_items` untuk menghitung nilai live real-time, nilai akhir resmi (`tutorialCbtOfficialScore`), waktu mulai & waktu akhir dalam WIB (`Asia/Jakarta`), sisa waktu, dan lama mengerjakan (dengan countdown/countup JS real-time untuk ujian yang sedang berlangsung).
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `dosen/detail-kelas.php` — 2026-12-09 13:23:29 WIB: baris 319–365 (handler POST `reset_cbt_attempt`), baris 543–695 (query attempt/items, kalkulasi nilai & waktu, `formatCbtDurationIndo`), baris 735 (tab link `CBT Ujian Tutorial`), baris 1889–2064 (tampilan tabel, pencarian, dan timer JS real-time).
+
+**Verifikasi:** `php -l` sebelum push lulus (`No syntax errors detected`); `git diff --check` lulus; akan diuji query live DB setelah pull di server produksi.
+
 ## 2026-12-09 13:11:46 +0700 — Tab Face Review pada Detail Kelas Dosen untuk pengecekan & reset foto acuan mahasiswa
 
 **ID:** DOSEN-FACE-REVIEW · **Parent Git:** b430def.

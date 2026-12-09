@@ -316,6 +316,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     }
                 }
             }
+        } elseif ($action === 'reset_cbt_attempt') {
+            $studentUserId = (int)($_POST['student_user_id'] ?? 0);
+            if ($studentUserId <= 0) {
+                if ($isAjax) {
+                    sendJsonResponse(['success' => false, 'message' => 'ID mahasiswa tidak valid.'], 400);
+                }
+                $message = 'ID mahasiswa tidak valid.';
+                $msgType = 'danger';
+            } else {
+                $stmtOwn = $pdo->prepare("SELECT tr.user_id, u.nama_lengkap, u.nim FROM tutorial_registrations tr JOIN users u ON tr.user_id = u.id WHERE tr.user_id = ? AND tr.tutorial_class_id = ? LIMIT 1");
+                $stmtOwn->execute([$studentUserId, $class_id]);
+                $targetStudent = $stmtOwn->fetch(PDO::FETCH_ASSOC);
+
+                if (!$targetStudent) {
+                    if ($isAjax) {
+                        sendJsonResponse(['success' => false, 'message' => 'Mahasiswa tidak terdaftar di kelas ini.'], 403);
+                    }
+                    $message = 'Mahasiswa tidak terdaftar di kelas ini.';
+                    $msgType = 'danger';
+                } else {
+                    require_once __DIR__ . '/../includes/tutorial-rpl-helper.php';
+                    try {
+                        $resetOk = tutorialRplCbtResetAttempt($pdo, $studentUserId, $class_id);
+                        if ($resetOk) {
+                            $msgText = 'Ujian CBT Tutorial untuk ' . $targetStudent['nama_lengkap'] . ' (NIM: ' . $targetStudent['nim'] . ') berhasil di-reset. Mahasiswa dapat mengerjakan ujian ulang.';
+                            if ($isAjax) {
+                                sendJsonResponse(['success' => true, 'message' => $msgText]);
+                            }
+                            $message = $msgText;
+                            $msgType = 'success';
+                        } else {
+                            if ($isAjax) {
+                                sendJsonResponse(['success' => false, 'message' => 'Gagal me-reset ujian CBT mahasiswa.'], 500);
+                            }
+                            $message = 'Gagal me-reset ujian CBT mahasiswa.';
+                            $msgType = 'danger';
+                        }
+                    } catch (Throwable $e) {
+                        if ($isAjax) {
+                            sendJsonResponse(['success' => false, 'message' => 'Gagal me-reset ujian CBT: ' . $e->getMessage()], 500);
+                        }
+                        $message = 'Gagal me-reset ujian CBT: ' . $e->getMessage();
+                        $msgType = 'danger';
+                    }
+                }
+            }
         }
     }
 }
@@ -494,6 +540,162 @@ if ($activeTab === 'absensi') {
             'face_status' => $faceStatus,
         ];
     }
+} elseif ($activeTab === 'cbt_tutorial') {
+    require_once __DIR__ . '/../includes/tutorial-rpl-helper.php';
+    ensureTutorialRplCbtTables($pdo);
+
+    if (!function_exists('formatCbtDurationIndo')) {
+        function formatCbtDurationIndo(int $seconds): string {
+            if ($seconds <= 0) return '0d';
+            $h = intdiv($seconds, 3600);
+            $m = intdiv($seconds % 3600, 60);
+            $s = $seconds % 60;
+            $parts = [];
+            if ($h > 0) $parts[] = $h . 'j';
+            if ($m > 0 || $h > 0) $parts[] = $m . 'm';
+            $parts[] = $s . 'd';
+            return implode(' ', $parts);
+        }
+    }
+
+    $cbtSession = tutorialRplCbtGetSession($pdo, null, 'reguler');
+    $cbtPassingGrade = (float)($cbtSession['passing_grade'] ?? 70.0);
+
+    // Ambil attempt CBT terbaru per mahasiswa di kelas ini
+    $stmtCbt = $pdo->prepare("
+        SELECT a.*, s.title AS session_title
+        FROM tutorial_rpl_cbt_attempts a
+        LEFT JOIN tutorial_rpl_cbt_sessions s ON s.id = a.session_id
+        WHERE a.class_id = ?
+        ORDER BY a.id DESC
+    ");
+    $stmtCbt->execute([$class_id]);
+    $attemptsByUser = [];
+    $attemptIds = [];
+    foreach ($stmtCbt->fetchAll(PDO::FETCH_ASSOC) as $att) {
+        $uid = (int)$att['user_id'];
+        if (!isset($attemptsByUser[$uid])) {
+            $attemptsByUser[$uid] = $att;
+            $attemptIds[] = (int)$att['id'];
+        }
+    }
+
+    // Statistik jawaban live dari tutorial_rpl_cbt_items
+    $cbtItemStats = [];
+    if (!empty($attemptIds)) {
+        $ph = implode(',', array_fill(0, count($attemptIds), '?'));
+        $stmtItems = $pdo->prepare("
+            SELECT
+                attempt_id,
+                COUNT(*) AS total_items,
+                SUM(CASE WHEN answer IS NOT NULL AND answer != '' THEN 1 ELSE 0 END) AS answered_count,
+                SUM(CASE WHEN answer IS NOT NULL AND answer != '' AND answer = correct_answer THEN 1 ELSE 0 END) AS live_correct_count
+            FROM tutorial_rpl_cbt_items
+            WHERE attempt_id IN ($ph)
+            GROUP BY attempt_id
+        ");
+        $stmtItems->execute($attemptIds);
+        foreach ($stmtItems->fetchAll(PDO::FETCH_ASSOC) as $ir) {
+            $cbtItemStats[(int)$ir['attempt_id']] = $ir;
+        }
+    }
+
+    $tzWib = new DateTimeZone('Asia/Jakarta');
+    $nowTs = time();
+    $cbtRows = [];
+    $cbtStats = ['total' => count($students), 'ongoing' => 0, 'finished' => 0, 'not_started' => 0];
+
+    foreach ($students as $st) {
+        $uid = (int)$st['user_id'];
+        $att = $attemptsByUser[$uid] ?? null;
+
+        if (!$att) {
+            $cbtStats['not_started']++;
+            $cbtRows[] = [
+                'user_id' => $uid,
+                'nim' => (string)($st['nim'] ?? ''),
+                'nama_lengkap' => (string)($st['nama_lengkap'] ?? ''),
+                'program_studi' => (string)($st['program_studi'] ?? ''),
+                'has_attempt' => false,
+                'status' => 'not_started',
+                'final_score' => null,
+                'live_score' => null,
+                'live_correct' => 0,
+                'answered_count' => 0,
+                'total_items' => 0,
+                'started_wib' => '-',
+                'ended_wib' => '-',
+                'ended_label' => '',
+                'remaining_seconds' => 0,
+                'duration_seconds' => 0,
+            ];
+            continue;
+        }
+
+        $attId = (int)$att['id'];
+        $stat = $cbtItemStats[$attId] ?? null;
+        $totalItems = $stat ? (int)$stat['total_items'] : (int)($att['total_questions'] ?? 25);
+        $answeredCount = $stat ? (int)$stat['answered_count'] : 0;
+        $liveCorrect = $stat ? (int)$stat['live_correct_count'] : (int)($att['correct_count'] ?? 0);
+        $liveScore = $totalItems > 0 ? round(($liveCorrect / $totalItems) * 100, 1) : 0.0;
+
+        $isSubmitted = ($att['submitted_at'] !== null && (int)$att['submitted_at'] > 0);
+        $startedAt = (int)($att['started_at'] ?? 0);
+        $deadlineAt = (int)($att['deadline_at'] ?? ($startedAt + 90 * 60));
+        $isExpired = (!$isSubmitted && $deadlineAt > 0 && $nowTs >= $deadlineAt);
+        $isOngoing = (!$isSubmitted && !$isExpired);
+
+        if ($isOngoing) {
+            $cbtStats['ongoing']++;
+            $statusKey = 'ongoing';
+        } else {
+            $cbtStats['finished']++;
+            $statusKey = $isSubmitted ? 'submitted' : 'expired';
+        }
+
+        $finalScore = $isSubmitted ? tutorialCbtOfficialScore($att) : null;
+        $remainingSeconds = $isOngoing ? max(0, $deadlineAt - $nowTs) : 0;
+        if ($isSubmitted) {
+            $durationSeconds = max(0, (int)$att['submitted_at'] - $startedAt);
+        } elseif ($isExpired) {
+            $durationSeconds = max(0, $deadlineAt - $startedAt);
+        } else {
+            $durationSeconds = max(0, $nowTs - $startedAt);
+        }
+
+        $startedWib = $startedAt > 0
+            ? (new DateTimeImmutable('@' . $startedAt))->setTimezone($tzWib)->format('d/m/Y H:i:s') . ' WIB'
+            : '-';
+        if ($isSubmitted) {
+            $endedWib = (new DateTimeImmutable('@' . (int)$att['submitted_at']))->setTimezone($tzWib)->format('d/m/Y H:i:s') . ' WIB';
+            $endedLabel = 'Selesai';
+        } elseif ($deadlineAt > 0) {
+            $endedWib = (new DateTimeImmutable('@' . $deadlineAt))->setTimezone($tzWib)->format('d/m/Y H:i:s') . ' WIB';
+            $endedLabel = $isExpired ? 'Waktu Habis' : 'Batas';
+        } else {
+            $endedWib = '-';
+            $endedLabel = '';
+        }
+
+        $cbtRows[] = [
+            'user_id' => $uid,
+            'nim' => (string)($st['nim'] ?? ''),
+            'nama_lengkap' => (string)($st['nama_lengkap'] ?? ''),
+            'program_studi' => (string)($st['program_studi'] ?? ''),
+            'has_attempt' => true,
+            'status' => $statusKey,
+            'final_score' => $finalScore,
+            'live_score' => $liveScore,
+            'live_correct' => $liveCorrect,
+            'answered_count' => $answeredCount,
+            'total_items' => $totalItems,
+            'started_wib' => $startedWib,
+            'ended_wib' => $endedWib,
+            'ended_label' => $endedLabel,
+            'remaining_seconds' => $remainingSeconds,
+            'duration_seconds' => $durationSeconds,
+        ];
+    }
 }
 
 include __DIR__ . '/../includes/header.php';
@@ -530,6 +732,7 @@ include __DIR__ . '/../includes/header.php';
     <a href="?id=<?= $class_id ?>&tab=absensi" style="padding:10px 20px; text-decoration:none; color:<?= $activeTab==='absensi' ? 'var(--primary)' : '#64748b' ?>; border-bottom:2px solid <?= $activeTab==='absensi' ? 'var(--primary)' : 'transparent' ?>; font-weight:<?= $activeTab==='absensi' ? 'bold' : 'normal' ?>;">📱 Input Absensi & QR</a>
     <a href="?id=<?= $class_id ?>&tab=rekap_absensi" style="padding:10px 20px; text-decoration:none; color:<?= $activeTab==='rekap_absensi' ? 'var(--primary)' : '#64748b' ?>; border-bottom:2px solid <?= $activeTab==='rekap_absensi' ? 'var(--primary)' : 'transparent' ?>; font-weight:<?= $activeTab==='rekap_absensi' ? 'bold' : 'normal' ?>;">📊 Rekap Kehadiran</a>
     <a href="?id=<?= $class_id ?>&tab=face_review" style="padding:10px 20px; text-decoration:none; color:<?= $activeTab==='face_review' ? 'var(--primary)' : '#64748b' ?>; border-bottom:2px solid <?= $activeTab==='face_review' ? 'var(--primary)' : 'transparent' ?>; font-weight:<?= $activeTab==='face_review' ? 'bold' : 'normal' ?>;">🪪 Face Review</a>
+    <a href="?id=<?= $class_id ?>&tab=cbt_tutorial" style="padding:10px 20px; text-decoration:none; color:<?= $activeTab==='cbt_tutorial' ? 'var(--primary)' : '#64748b' ?>; border-bottom:2px solid <?= $activeTab==='cbt_tutorial' ? 'var(--primary)' : 'transparent' ?>; font-weight:<?= $activeTab==='cbt_tutorial' ? 'bold' : 'normal' ?>;">💻 CBT Ujian Tutorial</a>
 </div>
 
 <?php if ($activeTab === 'nilai'):
@@ -1682,6 +1885,188 @@ include __DIR__ . '/../includes/header.php';
         document.getElementById('facePreviewModal').style.display = 'none';
         document.getElementById('facePreviewImg').src = '';
     }
+    </script>
+<?php elseif ($activeTab === 'cbt_tutorial'): ?>
+    <!-- TAB CBT UJIAN TUTORIAL -->
+    <div class="card">
+        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+            <div>
+                <h3 style="margin:0; font-size:16px;">💻 CBT Ujian Tutorial — Monitoring &amp; Nilai Mahasiswa</h3>
+                <p style="margin:4px 0 0; font-size:12.5px; color:#64748b;">
+                    Pantau nilai akhir, nilai live saat ujian berlangsung, waktu pengerjaan, dan reset ujian mahasiswa kelas ini (KKM: <strong><?= number_format($cbtPassingGrade, 0) ?></strong>).
+                </p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <span style="background:#dbeafe; color:#1e40af; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
+                    🔵 Sedang Ujian: <?= $cbtStats['ongoing'] ?>
+                </span>
+                <span style="background:#dcfce7; color:#15803d; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
+                    ✅ Selesai: <?= $cbtStats['finished'] ?>
+                </span>
+                <span style="background:#f1f5f9; color:#475569; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
+                    ⚪ Belum Mulai: <?= $cbtStats['not_started'] ?>
+                </span>
+            </div>
+        </div>
+        <div class="card-body">
+            <div style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <input type="text" id="cbtTutorialSearchInput" class="form-control" style="max-width:340px;" placeholder="🔍 Cari NIM atau Nama Mahasiswa..." oninput="filterCbtTutorialTable()">
+                <a href="?id=<?= $class_id ?>&tab=cbt_tutorial" class="btn btn-sm btn-outline" style="padding:6px 14px;">🔄 Muat Ulang Data Live</a>
+            </div>
+
+            <div class="table-responsive dosen-table-wrap">
+                <table class="dosen-stack-table" style="width:100%; border-collapse:collapse; font-size:13px;">
+                    <thead>
+                        <tr style="background:#f8fafc; border-bottom:2px solid #e2e8f0; text-align:left;">
+                            <th style="padding:11px 8px; width:44px; text-align:center;">No</th>
+                            <th style="padding:11px 8px;">NIM &amp; Nama Mahasiswa</th>
+                            <th style="padding:11px 8px; text-align:center;">Nilai Akhir</th>
+                            <th style="padding:11px 8px; text-align:center;">Nilai Live</th>
+                            <th style="padding:11px 8px;">Waktu Mulai</th>
+                            <th style="padding:11px 8px;">Waktu Akhir</th>
+                            <th style="padding:11px 8px; text-align:center;">Sisa Waktu</th>
+                            <th style="padding:11px 8px; text-align:center;">Lama Mengerjakan</th>
+                            <th style="padding:11px 8px; text-align:center;">Reset Ujian</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($cbtRows)): ?>
+                            <tr>
+                                <td colspan="9" style="text-align:center; padding:24px; color:#64748b;">Belum ada mahasiswa terdaftar di kelas ini.</td>
+                            </tr>
+                        <?php else: ?>
+                            <?php foreach ($cbtRows as $idx => $cr): ?>
+                                <tr class="cbt-tutorial-row"
+                                    data-name="<?= htmlspecialchars(strtolower($cr['nama_lengkap']), ENT_QUOTES) ?>"
+                                    data-nim="<?= htmlspecialchars(strtolower($cr['nim']), ENT_QUOTES) ?>"
+                                    style="border-bottom:1px solid #e2e8f0;">
+                                    <td data-label="No" style="padding:11px 8px; text-align:center; color:#64748b; font-weight:600;"><?= $idx + 1 ?></td>
+                                    <td data-label="Mahasiswa" style="padding:11px 8px;">
+                                        <div style="font-weight:700; color:#1e293b;"><?= sanitize($cr['nama_lengkap']) ?></div>
+                                        <div style="font-family:monospace; font-size:12px; color:#64748b;"><?= sanitize($cr['nim']) ?></div>
+                                    </td>
+                                    <td data-label="Nilai Akhir" style="padding:11px 8px; text-align:center;">
+                                        <?php if ($cr['final_score'] !== null): ?>
+                                            <?php $isPass = $cr['final_score'] >= $cbtPassingGrade; ?>
+                                            <span style="display:inline-block; padding:4px 10px; border-radius:8px; font-weight:800; font-size:13px; background:<?= $isPass ? '#dcfce7' : '#fee2e2' ?>; color:<?= $isPass ? '#15803d' : '#b91c1c' ?>;">
+                                                <?= number_format($cr['final_score'], 1) ?>
+                                            </span>
+                                        <?php elseif ($cr['status'] === 'ongoing'): ?>
+                                            <span style="font-size:12px; color:#1e40af; font-weight:600;">Berlangsung</span>
+                                        <?php else: ?>
+                                            <span style="color:#94a3b8;">-</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td data-label="Nilai Live" style="padding:11px 8px; text-align:center;">
+                                        <?php if ($cr['has_attempt']): ?>
+                                            <div style="font-weight:800; color:#0f172a;"><?= number_format((float)$cr['live_score'], 1) ?></div>
+                                            <div style="font-size:11px; color:#64748b;">
+                                                <?= (int)$cr['live_correct'] ?> benar / <?= (int)$cr['answered_count'] ?> dari <?= (int)$cr['total_items'] ?> soal
+                                            </div>
+                                        <?php else: ?>
+                                            <span style="color:#94a3b8;">-</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td data-label="Waktu Mulai" style="padding:11px 8px; white-space:nowrap; color:#334155;">
+                                        <?= htmlspecialchars($cr['started_wib']) ?>
+                                    </td>
+                                    <td data-label="Waktu Akhir" style="padding:11px 8px; white-space:nowrap; color:#334155;">
+                                        <?php if ($cr['ended_wib'] !== '-'): ?>
+                                            <div><?= htmlspecialchars($cr['ended_wib']) ?></div>
+                                            <?php if ($cr['ended_label'] !== ''): ?>
+                                                <div style="font-size:11px; color:#64748b;"><?= htmlspecialchars($cr['ended_label']) ?></div>
+                                            <?php endif; ?>
+                                        <?php else: ?>
+                                            <span style="color:#94a3b8;">-</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td data-label="Sisa Waktu" style="padding:11px 8px; text-align:center; white-space:nowrap;">
+                                        <?php if (!$cr['has_attempt']): ?>
+                                            <span style="color:#94a3b8;">-</span>
+                                        <?php elseif ($cr['status'] === 'ongoing'): ?>
+                                            <span class="cbt-live-remaining" data-seconds="<?= (int)$cr['remaining_seconds'] ?>" style="display:inline-block; padding:3px 9px; border-radius:6px; background:#dbeafe; color:#1e40af; font-weight:700; font-family:monospace;">
+                                                <?= htmlspecialchars(formatCbtDurationIndo((int)$cr['remaining_seconds'])) ?>
+                                            </span>
+                                        <?php else: ?>
+                                            <span style="font-size:12px; color:#64748b;"><?= $cr['status'] === 'submitted' ? 'Selesai' : 'Habis' ?></span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td data-label="Lama Mengerjakan" style="padding:11px 8px; text-align:center; white-space:nowrap;">
+                                        <?php if ($cr['has_attempt']): ?>
+                                            <span class="<?= $cr['status'] === 'ongoing' ? 'cbt-live-elapsed' : '' ?>" data-seconds="<?= (int)$cr['duration_seconds'] ?>" style="font-weight:600; color:#1e293b; font-family:monospace;">
+                                                <?= htmlspecialchars(formatCbtDurationIndo((int)$cr['duration_seconds'])) ?>
+                                            </span>
+                                        <?php else: ?>
+                                            <span style="color:#94a3b8;">-</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td data-label="Reset Ujian" style="padding:11px 8px; text-align:center;">
+                                        <?php if ($cr['has_attempt']): ?>
+                                            <form method="POST" action="?id=<?= $class_id ?>&tab=cbt_tutorial" style="display:inline;"
+                                                  onsubmit="return confirm('Reset ujian CBT Tutorial untuk <?= htmlspecialchars($cr['nama_lengkap'], ENT_QUOTES) ?> (NIM: <?= htmlspecialchars($cr['nim'], ENT_QUOTES) ?>)? Seluruh jawaban & nilai CBT percobaan sebelumnya akan dihapus agar mahasiswa bisa mengulang.');">
+                                                <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
+                                                <input type="hidden" name="action" value="reset_cbt_attempt">
+                                                <input type="hidden" name="student_user_id" value="<?= (int)$cr['user_id'] ?>">
+                                                <button type="submit" class="btn btn-sm btn-danger" style="padding:5px 12px; font-weight:700; border-radius:6px;">
+                                                    🔄 Reset Ujian
+                                                </button>
+                                            </form>
+                                        <?php else: ?>
+                                            <span style="font-size:12px; color:#94a3b8;">Belum Ujian</span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    function filterCbtTutorialTable() {
+        var input = document.getElementById('cbtTutorialSearchInput');
+        if (!input) return;
+        var filter = input.value.toLowerCase().trim();
+        document.querySelectorAll('.cbt-tutorial-row').forEach(function(r) {
+            var name = r.getAttribute('data-name') || '';
+            var nim = r.getAttribute('data-nim') || '';
+            r.style.display = (name.indexOf(filter) > -1 || nim.indexOf(filter) > -1) ? '' : 'none';
+        });
+    }
+    function formatDurationJs(sec) {
+        if (sec <= 0) return '0d';
+        var h = Math.floor(sec / 3600);
+        var m = Math.floor((sec % 3600) / 60);
+        var s = sec % 60;
+        var parts = [];
+        if (h > 0) parts.push(h + 'j');
+        if (m > 0 || h > 0) parts.push(m + 'm');
+        parts.push(s + 'd');
+        return parts.join(' ');
+    }
+    (function initLiveCbtTimers() {
+        var remEls = document.querySelectorAll('.cbt-live-remaining');
+        var elEls = document.querySelectorAll('.cbt-live-elapsed');
+        if (!remEls.length && !elEls.length) return;
+        setInterval(function() {
+            remEls.forEach(function(el) {
+                var s = parseInt(el.getAttribute('data-seconds') || '0', 10);
+                if (s > 0) {
+                    s -= 1;
+                    el.setAttribute('data-seconds', String(s));
+                    el.textContent = formatDurationJs(s);
+                }
+            });
+            elEls.forEach(function(el) {
+                var s = parseInt(el.getAttribute('data-seconds') || '0', 10);
+                s += 1;
+                el.setAttribute('data-seconds', String(s));
+                el.textContent = formatDurationJs(s);
+            });
+        }, 1000);
+    })();
     </script>
 <?php endif; ?>
 
