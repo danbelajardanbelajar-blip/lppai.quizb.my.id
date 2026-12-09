@@ -1,3 +1,19 @@
+## 2026-12-09 14:16:40 +0700 — Perbaikan responsivitas mobile view pada tab Face Review & CBT Ujian Tutorial
+
+**ID:** DOSEN-MOBILE-UI-POLISH · **Parent Git:** 47c172a.
+
+**Perubahan dan alasan:** Pada `dosen/detail-kelas.php`, beberapa gaya inline (`padding`, `text-align:center`, `white-space:nowrap`) pada `<td>` tab `Face Review` dan `CBT Ujian Tutorial` sebelumnya menimpa aturan kartu mobile `.dosen-stack-table` di `assets/css/style.css`. Selain itu, tabel 7 kolom pada modal `#cbtHistoryModal` belum memiliki scroll horizontal di layar sempit.
+
+- Memindahkan perataan tengah, padding sel, dan `white-space:nowrap` ke media query desktop (`@media (min-width: 768px)`) melalui class `.dosen-face-table`, `.dosen-cbt-table`, `.dosen-td-center`, dan `.dosen-td-nowrap`.
+- Pada mobile (`<= 767.98px`), sel kartu otomatis rata kanan (`text-align: right`), teks tanggal dapat membungkus (`white-space: normal`), dan tombol aksi (`Reset` / `Reset Ujian`) melebar penuh dengan tinggi sentuh `min-height: 44px`.
+- Menambahkan `overflow-x: auto` dan `min-width: 580px` pada tabel di dalam modal `#cbtHistoryModal`.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file. Riwayat per baris tidak tersedia.
+
+- `dosen/detail-kelas.php` — 2026-12-09 14:16:40 WIB: baris 818–845 (CSS responsif mobile/desktop), baris 1896–1964 (markup tabel `Face Review`), baris 2030–2156 (markup tabel `CBT Ujian Tutorial`), baris 2167–2168 (scroll horizontal `#cbtHistoryModal`).
+
+**Verifikasi:** `php -l` sebelum push lulus (`No syntax errors detected`); `git diff --check` lulus; diverifikasi pull & `php -l` di server produksi.
+
 ## 2026-12-09 14:02:13 +0700 — Rapikan tampilan tab Face Review Admin Tutorial CBT agar seragam dengan tab Hasil Ujian
 
 **ID:** ADMIN-FACE-REVIEW-UI-ALIGN · **Parent Git:** 772f4bb.
