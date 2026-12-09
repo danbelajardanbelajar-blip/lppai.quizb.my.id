@@ -939,6 +939,13 @@ if (!function_exists('tutorialRplBatchVerify')) {
  */
 if (!function_exists('ensureTutorialRplCbtTables')) {
     function ensureTutorialRplCbtTables(PDO $pdo): void {
+        // DDL (CREATE/ALTER TABLE) memicu implicit commit di MySQL; hindari eksekusi di dalam transaksi.
+        if ($pdo->inTransaction()) return;
+        static $done = [];
+        $oid = spl_object_id($pdo);
+        if (!empty($done[$oid])) return;
+        $done[$oid] = true;
+
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         $idType = ($driver === 'sqlite') ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT AUTO_INCREMENT PRIMARY KEY';
         $engine = ($driver === 'mysql') ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
@@ -1335,6 +1342,7 @@ if (!function_exists('tutorialRplCbtSeedPackagesAndQuestions')) {
  */
 if (!function_exists('ensureTutorialRplCbtProgramScopeColumns')) {
     function ensureTutorialRplCbtProgramScopeColumns(PDO $pdo): void {
+        if ($pdo->inTransaction()) return;
         static $ready = [];
         $oid = spl_object_id($pdo);
         if (isset($ready[$oid])) return;

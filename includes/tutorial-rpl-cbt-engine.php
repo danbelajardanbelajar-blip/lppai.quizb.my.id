@@ -15,6 +15,7 @@ if (!defined('TUTORIAL_RPL_CBT_SECONDS')) {
 
 function ensureTutorialRplCbtProctoringTables(PDO $pdo): void {
     ensureTutorialRplCbtTables($pdo);
+    if ($pdo->inTransaction()) return;
     static $done = [];
     $key = spl_object_id($pdo);
     if (!empty($done[$key])) return;

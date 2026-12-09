@@ -1,3 +1,16 @@
+## 2026-12-09 16:03:51 +0700 — Cegah implicit commit MySQL (DDL di dalam transaksi) saat submit Tutorial CBT
+
+**ID:** TUTORIAL-CBT-TX-DDL-FIX · **Parent Git:** 7b6d7d0.
+
+**Perubahan dan alasan:** Pada `POST /tutorial-cbt.php?cbt_api=1` (action `submit`), `tutorialRplCbtChange()` membuka transaksi dengan `$pdo->beginTransaction()`, lalu memanggil `tutorialRplCbtFinalize()` dan `tutorialRplCbtPublic()` yang memanggil `tutorialRplCbtGetSession()` → `ensureTutorialRplCbtTables($pdo)`. Di MySQL, perintah DDL (`CREATE TABLE IF NOT EXISTS ...`) memicu *implicit commit* dan menutup transaksi di tengah jalan, sehingga `$pdo->commit()` melempar `PDOException: There is no active transaction` dan mengembalikan HTTP 503 ("Penyimpanan ujian belum tersedia..."). Kini `ensureTutorialRplCbtTables()`, `ensureTutorialRplCbtProgramScopeColumns()`, dan `ensureTutorialRplCbtProctoringTables()` dilewati bila `$pdo->inTransaction()` bernilai `true`, serta `ensureTutorialRplCbtTables()` diberi cache per instance `$pdo` (`spl_object_id`) agar DDL hanya dijalankan sekali di luar transaksi.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir masing-masing file. Riwayat per baris tidak tersedia.
+
+- `includes/tutorial-rpl-helper.php` — 2026-12-09 16:03:51 WIB: baris 941–948 (`ensureTutorialRplCbtTables`, guard `inTransaction()` & cache per `$pdo`), baris 1344–1348 (`ensureTutorialRplCbtProgramScopeColumns`, guard `inTransaction()`).
+- `includes/tutorial-rpl-cbt-engine.php` — 2026-12-09 16:03:51 WIB: baris 16–18 (`ensureTutorialRplCbtProctoringTables`, guard `inTransaction()`).
+
+**Verifikasi:** `git diff --check` pada kedua file lulus tanpa error; `php -l` dan verifikasi eksekusi transaksi MySQL dijalankan langsung di server produksi setelah push & pull (karena binary `php` tidak tersedia di PATH Windows lokal).
+
 ## 2026-12-09 15:35:45 +0700 — Perbaiki umpan balik error, status disabled tombol Kumpulkan Sekarang saat jeda, dan teks konfirmasi di pretes-cbt.js
 
 **ID:** CBT-SUBMIT-PAUSED-FEEDBACK · **Parent Git:** 249b81e.
