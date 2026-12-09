@@ -1,3 +1,15 @@
+## 2026-12-09 14:48:31 +0700 — Tambahkan meta-tag verifikasi domain Meta Business Suite di halaman utama
+
+**ID:** META-FB-DOMAIN-VERIFY · **Parent Git:** 298a60c.
+
+**Perubahan dan alasan:** Menambahkan `<meta name="facebook-domain-verification" content="f3g616iw7rj7q4udspahpmq24uq7qy" />` di dalam bagian `<head>...</head>` pada `index.php` agar domain `lppai.quizb.my.id` dapat diverifikasi di Meta Business Suite.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file `index.php`. Riwayat per baris tidak tersedia.
+
+- `index.php` — 2026-12-09 14:48:31 WIB: baris 99 (bagian `<head>...</head>`, penambahan meta-tag `facebook-domain-verification`).
+
+**Verifikasi:** `git diff --check -- index.php` lulus tanpa error spasi/baris; `php -l` belum dijalankan di lokal karena binary `php` tidak tersedia di PATH Windows (akan diverifikasi langsung di server produksi setelah pull).
+
 ## 2026-12-09 14:33:24 +0700 — Tampilkan nama tutor pada daftar mahasiswa di tab Face Review Admin Tutorial CBT
 
 **ID:** ADMIN-FACE-REVIEW-TUTOR · **Parent Git:** fe53e93.
