@@ -1,3 +1,15 @@
+## 2026-12-10 14:40:04 +0700 — Tambah penilaian kolektif (checkbox mahasiswa + modal 2 kolom kanan-kiri) di tab Penilaian Dosen
+
+**ID:** DOSEN-NILAI-KOLEKTIF-MODAL · **Parent Git:** 375f95c.
+
+**Perubahan dan alasan:** Pada `dosen/detail-kelas.php?tab=nilai`, sebelumnya dosen hanya bisa menilai mahasiswa satu per satu melalui modal rincian. Kini ditambahkan kolom centang per mahasiswa (`#bulkNilaiSelectAll` & `.bulk-nilai-check`), toolbar pemilihan (`⚡ Nilai Kolektif` & `Bersihkan Pilihan`), handler backend `action=save_nilai_bulk` (yang menggabungkan nilai baru ke `nilai_detail` masing-masing mahasiswa tanpa menimpa kategori/materi lain, menghitung ulang rata-rata seluruh kategori, serta mencatat kehadiran QR bila aktif), dan modal dua kolom kanan–kiri (`#bulkNilaiModal`): kolom kiri untuk memilih kategori/komponen materi, mengisi nilai sama + tombol cepat (`70`–`100`), dan catatan kolektif opsional; kolom kanan menampilkan daftar mahasiswa terpilih lengkap dengan input & tombol cepat individual sehingga dosen dapat memberi nilai yang sama maupun berbeda dalam satu kali simpan.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file `dosen/detail-kelas.php`. Riwayat per baris tidak tersedia.
+
+- `dosen/detail-kelas.php` — 2026-12-10 14:40:04 WIB: baris 234–357 (handler `save_nilai_bulk`), baris 1016–1050 (toolbar & kolom checkbox `.bulk-nilai-check`), baris 1157–1288 (CSS & HTML modal dua kolom `#bulkNilaiModal`), baris 1605–1837 (JS pengelolaan pilihan, modal dua kolom, dan `saveBulkNilai()`).
+
+**Verifikasi:** `git diff --check -- dosen/detail-kelas.php` lulus tanpa error; `php -l` dijalankan di server produksi setelah push & pull.
+
 ## 2026-12-10 08:14:01 +0700 — Beri warna box merah mencolok untuk label A (Alpa) di rekap web dan Export PDF
 
 **ID:** REKAP-BADGE-ALPA-COLOR · **Parent Git:** 0882aa3.

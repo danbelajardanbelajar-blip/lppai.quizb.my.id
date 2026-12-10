@@ -231,6 +231,133 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             }
         }
 
+        // Simpan Nilai Kolektif (beberapa mahasiswa sekaligus)
+        elseif ($action === 'save_nilai_bulk') {
+            $knownGrades = array_merge(...array_values($materi_list));
+            $rawItems = $_POST['items'] ?? [];
+            if (is_string($rawItems)) {
+                $decoded = json_decode($rawItems, true);
+                $rawItems = is_array($decoded) ? $decoded : [];
+            }
+            if (!is_array($rawItems) || empty($rawItems)) {
+                sendJsonResponse(['success' => false, 'message' => 'Pilih minimal satu mahasiswa dan isi nilainya.'], 400);
+            }
+
+            $rawNote = trim((string)($_POST['bulk_note'] ?? ''));
+            $cleanBulkNote = $rawNote !== ''
+                ? (function_exists('mb_substr') ? mb_substr($rawNote, 0, 500, 'UTF-8') : substr($rawNote, 0, 500))
+                : '';
+
+            $normalizedItems = [];
+            foreach ($rawItems as $regIdRaw => $gradesMap) {
+                $regId = (int)$regIdRaw;
+                if ($regId <= 0 || !is_array($gradesMap)) continue;
+                $cleanMap = [];
+                foreach ($gradesMap as $gKey => $gVal) {
+                    if (is_string($gKey) && isset($knownGrades[$gKey]) && $gVal !== '' && is_numeric($gVal)) {
+                        $cleanMap[$gKey] = (string)max(0, min(100, (float)$gVal));
+                    }
+                }
+                if (!empty($cleanMap)) {
+                    $normalizedItems[$regId] = $cleanMap;
+                }
+            }
+
+            if (empty($normalizedItems)) {
+                sendJsonResponse(['success' => false, 'message' => 'Tidak ada nilai valid yang dikirim.'], 400);
+            }
+
+            try {
+                $pdo->beginTransaction();
+                $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
+                $selStmt = $pdo->prepare("SELECT user_id, nilai_detail FROM tutorial_registrations WHERE id = ? AND tutorial_class_id = ?$lock");
+                $updStmt = $pdo->prepare("UPDATE tutorial_registrations SET nilai_detail=?, nilai_thaharah=?, nilai_shalat=?, nilai_surat_pendek=?, nilai_amaliyah=?, nilai_jenazah=?, nilai_ujian_tulis=? WHERE id=? AND tutorial_class_id=?");
+
+                $updatedResults = [];
+                $positiveStudentIds = [];
+
+                foreach ($normalizedItems as $regId => $gradesMap) {
+                    $selStmt->execute([$regId, $class_id]);
+                    $row = $selStmt->fetch(PDO::FETCH_ASSOC);
+                    if (!$row) {
+                        throw new DomainException("Mahasiswa (reg_id: {$regId}) tidak terdaftar di kelas ini.");
+                    }
+                    $studentId = (int)$row['user_id'];
+                    $existingDetail = json_decode((string)($row['nilai_detail'] ?? '{}'), true);
+                    if (!is_array($existingDetail)) $existingDetail = [];
+
+                    $hasPositive = false;
+                    foreach ($gradesMap as $gKey => $gVal) {
+                        $existingDetail[$gKey] = $gVal;
+                        if ((float)$gVal > 0) $hasPositive = true;
+                        if ($cleanBulkNote !== '') {
+                            if (!isset($existingDetail['_notes']) || !is_array($existingDetail['_notes'])) {
+                                $existingDetail['_notes'] = [];
+                            }
+                            $existingDetail['_notes'][$gKey] = $cleanBulkNote;
+                        }
+                    }
+
+                    $avg_th = calcMateriAvg($existingDetail, array_keys($materi_list['thaharah']));
+                    $avg_sh = calcMateriAvg($existingDetail, array_keys($materi_list['shalat']));
+                    $avg_sp = calcMateriAvg($existingDetail, array_keys($materi_list['surat_pendek']));
+                    $avg_am = calcMateriAvg($existingDetail, array_keys($materi_list['amaliyah']));
+                    $avg_jz = calcMateriAvg($existingDetail, array_keys($materi_list['jenazah']));
+                    $avg_ut = calcMateriAvg($existingDetail, array_keys($materi_list['ujian_tulis']));
+
+                    $updStmt->execute([json_encode($existingDetail), $avg_th, $avg_sh, $avg_sp, $avg_am, $avg_jz, $avg_ut, $regId, $class_id]);
+
+                    if ($hasPositive && $studentId > 0) {
+                        $positiveStudentIds[$studentId] = true;
+                    }
+
+                    $catAvgs = [$avg_th, $avg_sh, $avg_sp, $avg_am, $avg_jz, $avg_ut];
+                    $sumAll = 0.0;
+                    $cntAll = 0;
+                    foreach ($catAvgs as $val) {
+                        if ($val !== null) {
+                            $sumAll += $val;
+                            $cntAll++;
+                        }
+                    }
+
+                    $updatedResults[] = [
+                        'reg_id' => $regId,
+                        'detail' => $existingDetail,
+                        'averages' => [
+                            'thaharah' => $avg_th !== null ? number_format($avg_th, 1) : '-',
+                            'shalat' => $avg_sh !== null ? number_format($avg_sh, 1) : '-',
+                            'surat_pendek' => $avg_sp !== null ? number_format($avg_sp, 1) : '-',
+                            'amaliyah' => $avg_am !== null ? number_format($avg_am, 1) : '-',
+                            'jenazah' => $avg_jz !== null ? number_format($avg_jz, 1) : '-',
+                            'ujian_tulis' => $avg_ut !== null ? number_format($avg_ut, 1) : '-',
+                            'overall' => $cntAll > 0 ? number_format(round($sumAll / $cntAll, 2), 2) : '-'
+                        ]
+                    ];
+                }
+
+                $pdo->commit();
+
+                foreach (array_keys($positiveStudentIds) as $sid) {
+                    try {
+                        recordAttendanceFromGrade($pdo, $class_id, (int)$sid);
+                    } catch (PDOException $e) {
+                        error_log('Gagal menyimpan kehadiran dari nilai kolektif: ' . $e->getMessage());
+                    }
+                }
+
+                sendJsonResponse([
+                    'success' => true,
+                    'message' => 'Nilai kolektif berhasil disimpan untuk ' . count($updatedResults) . ' mahasiswa.',
+                    'updated' => $updatedResults
+                ]);
+            } catch (Exception $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                $statusCode = $e instanceof DomainException ? 404 : 500;
+                sendJsonResponse(['success' => false, 'message' => 'Gagal menyimpan nilai kolektif: ' . $e->getMessage()], $statusCode);
+            }
+        }
+
         // Simpan Absensi
         elseif ($action === 'save_absensi') {
             $pertemuan_ke = (int)($_POST['pertemuan_ke'] ?? 0);
@@ -890,10 +1017,22 @@ include __DIR__ . '/../includes/header.php';
                     <p>Belum ada mahasiswa yang terdaftar di kelas ini.</p>
                 </div>
             <?php else: ?>
+                <div class="bulk-nilai-toolbar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; padding:10px 14px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
+                    <div style="font-size:13px; color:#334155;">
+                        <strong id="bulkNilaiCount">0</strong> mahasiswa dipilih untuk penilaian kolektif
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <button type="button" id="btnClearBulkNilai" class="btn btn-sm btn-outline" onclick="clearBulkNilaiSelection()" disabled>Bersihkan Pilihan</button>
+                        <button type="button" id="btnOpenBulkNilai" class="btn btn-sm btn-primary" onclick="openBulkNilaiModal()" disabled>⚡ Nilai Kolektif</button>
+                    </div>
+                </div>
                 <div class="table-responsive dosen-table-wrap">
                     <table class="dosen-stack-table dosen-nilai-table">
                         <thead>
                             <tr>
+                                <th width="36" style="text-align:center;" data-orderable="false">
+                                    <input type="checkbox" id="bulkNilaiSelectAll" aria-label="Pilih semua mahasiswa" onchange="toggleAllBulkNilai(this.checked)">
+                                </th>
                                 <th width="40">No</th>
                                 <th>Mahasiswa</th>
                                 <?php foreach ($categories as [$label]): ?>
@@ -909,6 +1048,9 @@ include __DIR__ . '/../includes/header.php';
                                 $sNotesMap = is_array($sDetailArr['_notes'] ?? null) ? $sDetailArr['_notes'] : [];
                             ?>
                             <tr data-reg-id="<?= $s['reg_id'] ?>">
+                                <td align="center" class="dosen-cell-select" data-label="Pilih">
+                                    <input type="checkbox" class="bulk-nilai-check" value="<?= (int)$s['reg_id'] ?>" aria-label="<?= sanitize('Pilih ' . $s['nama_lengkap']) ?>" onchange="updateBulkNilaiSelectionState()">
+                                </td>
                                 <td align="center" class="dosen-cell-no" data-label="No"><?= $no++ ?></td>
                                 <td class="dosen-cell-title" data-label="Mahasiswa">
                                     <strong><?= adminUserProfileLink($s['nama_lengkap'], $s['user_id'] ?? null) ?></strong><br>
@@ -1023,6 +1165,137 @@ include __DIR__ . '/../includes/header.php';
                     <button type="button" class="btn btn-outline" onclick="closeNilaiModal()">Tutup</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Modal Nilai Kolektif (Dua Kolom Kanan-Kiri) -->
+    <style>
+        .bulk-nilai-grid {
+            display: grid;
+            grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.35fr);
+            gap: 18px;
+            align-items: start;
+        }
+        @media (max-width: 768px) {
+            .bulk-nilai-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .bulk-nilai-col {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 14px;
+        }
+        .bulk-student-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-height: 410px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+        .bulk-student-item {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .bulk-student-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .bulk-quick-row {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+        .bulk-quick-btn {
+            padding: 3px 8px;
+            font-size: 12px;
+            border: 1px solid #cbd5e1;
+            background: #f1f5f9;
+            color: #1e293b;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        .bulk-quick-btn:hover {
+            background: #e2e8f0;
+        }
+    </style>
+    <div id="bulkNilaiModal" class="nilai-modal-overlay" role="dialog" aria-labelledby="bulkNilaiModalHeading" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.55); z-index:1010; overflow-y:auto;">
+        <div class="nilai-modal-dialog" style="background:#fff; width:94%; max-width:1060px; margin:28px auto; border-radius:10px; box-shadow:0 12px 30px rgba(0,0,0,0.22);">
+            <div class="nilai-modal-head" style="padding:18px 20px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:12px; position:sticky; top:0; background:#fff; z-index:10; border-radius:10px 10px 0 0;">
+                <div>
+                    <h3 id="bulkNilaiModalHeading" style="margin:0; font-size:18px;">⚡ Penilaian Kolektif Mahasiswa</h3>
+                    <small style="color:#64748b;">Menilai <strong id="bulkModalSelectedCount">0</strong> mahasiswa sekaligus (nilai sama maupun berbeda)</small>
+                </div>
+                <button type="button" onclick="closeBulkNilaiModal()" aria-label="Tutup" class="nilai-modal-close" style="background:none; border:none; font-size:24px; cursor:pointer;">&times;</button>
+            </div>
+            <div class="nilai-modal-body" style="padding:18px 20px;">
+                <div class="bulk-nilai-grid">
+                    <!-- Kolom Kiri: Pengaturan Komponen & Nilai Sama -->
+                    <div class="bulk-nilai-col">
+                        <h4 style="margin:0 0 12px; font-size:15px; color:#0f172a; border-bottom:1px solid #cbd5e1; padding-bottom:8px;">1. Komponen &amp; Pengisian Cepat</h4>
+                        <div style="margin-bottom:12px;">
+                            <label for="bulkNilaiCategory" style="display:block; font-size:12.5px; font-weight:700; color:#334155; margin-bottom:4px;">Kategori Penilaian</label>
+                            <select id="bulkNilaiCategory" class="form-control" onchange="onBulkCategoryChange()">
+                                <?php foreach ($categories as $cat_key => [$catLabel]): ?>
+                                    <option value="<?= htmlspecialchars($cat_key, ENT_QUOTES, 'UTF-8') ?>"><?= sanitize($catLabel) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div style="margin-bottom:14px;">
+                            <label for="bulkNilaiMateri" style="display:block; font-size:12.5px; font-weight:700; color:#334155; margin-bottom:4px;">Komponen / Materi</label>
+                            <select id="bulkNilaiMateri" class="form-control" onchange="renderBulkStudentRows()"></select>
+                        </div>
+                        <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; margin-bottom:12px;">
+                            <label for="bulkSameScoreInput" style="display:block; font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">Samakan Nilai untuk Semua yang Dicentang</label>
+                            <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
+                                <input type="number" id="bulkSameScoreInput" class="form-control" min="0" max="100" step="0.5" placeholder="0 - 100" style="width:110px; font-weight:700;">
+                                <button type="button" class="btn btn-sm btn-primary" onclick="applyBulkSameScore()">Terapkan ke Semua</button>
+                            </div>
+                            <div class="bulk-quick-row">
+                                <span style="font-size:11.5px; color:#64748b;">Cepat:</span>
+                                <?php foreach ([70, 75, 80, 85, 90, 95, 100] as $qs): ?>
+                                    <button type="button" class="bulk-quick-btn" onclick="applyBulkQuickScore(<?= $qs ?>)"><?= $qs ?></button>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="bulkNilaiNote" style="display:block; font-size:12.5px; font-weight:700; color:#334155; margin-bottom:4px;">Catatan Kolektif (Opsional)</label>
+                            <textarea id="bulkNilaiNote" class="form-control" rows="2" maxlength="500" placeholder="Kosongkan jika tidak ingin mengubah catatan mahasiswa..."></textarea>
+                        </div>
+                        <p style="margin:10px 0 0; font-size:12px; color:#475569; line-height:1.45;">
+                            Tip: Terapkan nilai sama lewat kolom ini, atau langsung ubah nilai masing-masing mahasiswa di kolom kanan jika nilainya berbeda.
+                        </p>
+                    </div>
+
+                    <!-- Kolom Kanan: Daftar Mahasiswa Terpilih & Nilai Individu -->
+                    <div class="bulk-nilai-col">
+                        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #cbd5e1; padding-bottom:8px; margin-bottom:12px; gap:8px;">
+                            <h4 style="margin:0; font-size:15px; color:#0f172a;">2. Daftar Mahasiswa (<span id="bulkRightCount">0</span>)</h4>
+                            <button type="button" class="btn btn-sm btn-outline" onclick="clearAllBulkInputs()">Kosongkan Input</button>
+                        </div>
+                        <div id="bulkStudentList" class="bulk-student-list"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="nilai-modal-foot" style="padding:14px 20px; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; position:sticky; bottom:0; background:#fff; border-radius:0 0 10px 10px;">
+                <div id="bulkNilaiFeedback" role="status" style="font-size:13px; font-weight:600; color:#334155;"></div>
+                <div style="display:flex; gap:10px; align-items:center;">
+                    <button type="button" class="btn btn-outline" onclick="closeBulkNilaiModal()">Tutup</button>
+                    <button type="button" id="btnSaveBulkNilai" class="btn btn-primary" onclick="saveBulkNilai()">💾 Simpan Nilai Kolektif</button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -1348,6 +1621,320 @@ include __DIR__ . '/../includes/header.php';
             noteInp.addEventListener('blur', autoSaveNilaiNow);
         });
     })();
+
+    // ── Penilaian Kolektif (Checkbox + Modal 2 Kolom) ──────────────────────────
+    function getAllBulkNilaiCheckboxes() {
+        var table = document.querySelector('.dosen-nilai-table');
+        if (table && window.jQuery && jQuery.fn.DataTable && jQuery.fn.DataTable.isDataTable(table)) {
+            var nodes = jQuery(table).DataTable().rows().nodes().toArray();
+            var list = [];
+            nodes.forEach(function(tr) {
+                var cb = tr.querySelector('.bulk-nilai-check');
+                if (cb) list.push(cb);
+            });
+            return list;
+        }
+        return Array.from(document.querySelectorAll('.bulk-nilai-check'));
+    }
+
+    function getSelectedBulkStudents() {
+        return getAllBulkNilaiCheckboxes()
+            .filter(function(cb) { return cb.checked; })
+            .map(function(cb) {
+                var tr = cb.closest('tr');
+                var btn = tr ? tr.querySelector('.btn-input-nilai') : null;
+                var detailObj = {};
+                if (btn && btn.dataset.nilaiDetail) {
+                    try { detailObj = JSON.parse(btn.dataset.nilaiDetail) || {}; } catch (e) {}
+                }
+                var nimEl = tr ? tr.querySelector('.dosen-cell-title small') : null;
+                var nimText = nimEl ? nimEl.textContent.split('-')[0].trim() : '';
+                return {
+                    regId: cb.value,
+                    name: btn ? (btn.dataset.studentName || '-') : '-',
+                    nim: nimText,
+                    detail: detailObj,
+                    row: tr
+                };
+            });
+    }
+
+    function updateBulkNilaiSelectionState() {
+        var all = getAllBulkNilaiCheckboxes();
+        var checked = all.filter(function(cb) { return cb.checked; });
+        var countEl = document.getElementById('bulkNilaiCount');
+        var btnOpen = document.getElementById('btnOpenBulkNilai');
+        var btnClear = document.getElementById('btnClearBulkNilai');
+        var selectAll = document.getElementById('bulkNilaiSelectAll');
+
+        if (countEl) countEl.textContent = String(checked.length);
+        if (btnOpen) btnOpen.disabled = checked.length === 0;
+        if (btnClear) btnClear.disabled = checked.length === 0;
+        if (selectAll) {
+            selectAll.checked = all.length > 0 && checked.length === all.length;
+            selectAll.indeterminate = checked.length > 0 && checked.length < all.length;
+        }
+    }
+
+    function toggleAllBulkNilai(checked) {
+        getAllBulkNilaiCheckboxes().forEach(function(cb) {
+            cb.checked = !!checked;
+        });
+        updateBulkNilaiSelectionState();
+    }
+
+    function clearBulkNilaiSelection() {
+        toggleAllBulkNilai(false);
+    }
+
+    function getBulkSelectedGradeKeys() {
+        var catEl = document.getElementById('bulkNilaiCategory');
+        var matEl = document.getElementById('bulkNilaiMateri');
+        if (!catEl || !matEl) return [];
+        var cat = catEl.value;
+        var mat = matEl.value;
+        var items = nilaiMateriMap[cat] || {};
+        if (mat === '__ALL__') {
+            return Object.keys(items);
+        }
+        return items[mat] ? [mat] : [];
+    }
+
+    function onBulkCategoryChange() {
+        var catEl = document.getElementById('bulkNilaiCategory');
+        var matEl = document.getElementById('bulkNilaiMateri');
+        if (!catEl || !matEl) return;
+        var items = nilaiMateriMap[catEl.value] || {};
+        var keys = Object.keys(items);
+        matEl.innerHTML = '';
+        if (keys.length > 1) {
+            var optAll = document.createElement('option');
+            optAll.value = '__ALL__';
+            optAll.textContent = 'Semua Komponen (' + keys.length + ' materi)';
+            matEl.appendChild(optAll);
+        }
+        keys.forEach(function(k) {
+            var opt = document.createElement('option');
+            opt.value = k;
+            opt.textContent = items[k];
+            matEl.appendChild(opt);
+        });
+        renderBulkStudentRows();
+    }
+
+    function renderBulkStudentRows() {
+        var listEl = document.getElementById('bulkStudentList');
+        if (!listEl) return;
+        var selected = getSelectedBulkStudents();
+        var keys = getBulkSelectedGradeKeys();
+        var rightCount = document.getElementById('bulkRightCount');
+        var modalCount = document.getElementById('bulkModalSelectedCount');
+        if (rightCount) rightCount.textContent = String(selected.length);
+        if (modalCount) modalCount.textContent = String(selected.length);
+
+        listEl.innerHTML = '';
+        selected.forEach(function(st, idx) {
+            var card = document.createElement('div');
+            card.className = 'bulk-student-item';
+            card.dataset.regId = st.regId;
+
+            var top = document.createElement('div');
+            top.className = 'bulk-student-top';
+
+            var info = document.createElement('div');
+            var nameStrong = document.createElement('strong');
+            nameStrong.textContent = (idx + 1) + '. ' + st.name;
+            var subSmall = document.createElement('small');
+            subSmall.style.cssText = 'display:block; color:#64748b;';
+
+            var existingVals = keys.map(function(k) {
+                return st.detail[k] !== undefined && st.detail[k] !== '' ? st.detail[k] : '-';
+            });
+            subSmall.textContent = (st.nim ? st.nim + ' · ' : '') + 'Saat ini: ' + existingVals.join(', ');
+            info.appendChild(nameStrong);
+            info.appendChild(subSmall);
+
+            var inputWrap = document.createElement('div');
+            inputWrap.style.cssText = 'display:flex; align-items:center; gap:6px;';
+            var inp = document.createElement('input');
+            inp.type = 'number';
+            inp.min = '0';
+            inp.max = '100';
+            inp.step = '0.5';
+            inp.placeholder = '0-100';
+            inp.className = 'form-control bulk-student-score-input';
+            inp.dataset.regId = st.regId;
+            inp.style.cssText = 'width:92px; font-weight:700; text-align:center;';
+            if (keys.length === 1 && st.detail[keys[0]] !== undefined && st.detail[keys[0]] !== '') {
+                inp.value = st.detail[keys[0]];
+            }
+            inputWrap.appendChild(inp);
+
+            top.appendChild(info);
+            top.appendChild(inputWrap);
+
+            var quickRow = document.createElement('div');
+            quickRow.className = 'bulk-quick-row';
+            [75, 80, 85, 90, 95].forEach(function(qv) {
+                var qBtn = document.createElement('button');
+                qBtn.type = 'button';
+                qBtn.className = 'bulk-quick-btn';
+                qBtn.textContent = String(qv);
+                qBtn.onclick = function() { inp.value = String(qv); };
+                quickRow.appendChild(qBtn);
+            });
+
+            card.appendChild(top);
+            card.appendChild(quickRow);
+            listEl.appendChild(card);
+        });
+    }
+
+    function openBulkNilaiModal() {
+        var selected = getSelectedBulkStudents();
+        if (selected.length === 0) return;
+        var fb = document.getElementById('bulkNilaiFeedback');
+        if (fb) { fb.textContent = ''; fb.style.color = '#334155'; }
+        var sameInp = document.getElementById('bulkSameScoreInput');
+        if (sameInp) sameInp.value = '';
+        var noteInp = document.getElementById('bulkNilaiNote');
+        if (noteInp) noteInp.value = '';
+        onBulkCategoryChange();
+        var modal = document.getElementById('bulkNilaiModal');
+        if (modal) {
+            modal.style.display = 'block';
+            modal.scrollTop = 0;
+        }
+    }
+
+    function closeBulkNilaiModal() {
+        var modal = document.getElementById('bulkNilaiModal');
+        if (modal) modal.style.display = 'none';
+    }
+
+    function applyBulkSameScore() {
+        var sameInp = document.getElementById('bulkSameScoreInput');
+        if (!sameInp) return;
+        var raw = sameInp.value.trim();
+        if (raw === '' || isNaN(Number(raw))) {
+            sameInp.focus();
+            return;
+        }
+        var clamped = Math.max(0, Math.min(100, Number(raw)));
+        sameInp.value = String(clamped);
+        document.querySelectorAll('#bulkStudentList .bulk-student-score-input').forEach(function(inp) {
+            inp.value = String(clamped);
+        });
+    }
+
+    function applyBulkQuickScore(val) {
+        var sameInp = document.getElementById('bulkSameScoreInput');
+        if (sameInp) sameInp.value = String(val);
+        applyBulkSameScore();
+    }
+
+    function clearAllBulkInputs() {
+        document.querySelectorAll('#bulkStudentList .bulk-student-score-input').forEach(function(inp) {
+            inp.value = '';
+        });
+    }
+
+    async function saveBulkNilai() {
+        var fb = document.getElementById('bulkNilaiFeedback');
+        var saveBtn = document.getElementById('btnSaveBulkNilai');
+        var keys = getBulkSelectedGradeKeys();
+        if (keys.length === 0) return;
+
+        var itemsPayload = {};
+        var filledCount = 0;
+        document.querySelectorAll('#bulkStudentList .bulk-student-score-input').forEach(function(inp) {
+            var val = inp.value.trim();
+            if (val === '' || isNaN(Number(val))) return;
+            var regId = inp.dataset.regId;
+            if (!regId) return;
+            itemsPayload[regId] = {};
+            keys.forEach(function(k) {
+                itemsPayload[regId][k] = String(Math.max(0, Math.min(100, Number(val))));
+            });
+            filledCount++;
+        });
+
+        if (filledCount === 0) {
+            if (fb) {
+                fb.textContent = '⚠ Isi minimal satu nilai mahasiswa terlebih dahulu.';
+                fb.style.color = '#b91c1c';
+            }
+            return;
+        }
+
+        var form = document.getElementById('formNilaiRinci');
+        var csrf = form ? form.querySelector('input[name="csrf_token"]').value : '';
+        var noteVal = (document.getElementById('bulkNilaiNote')?.value || '').trim();
+
+        var formData = new FormData();
+        formData.append('csrf_token', csrf);
+        formData.append('action', 'save_nilai_bulk');
+        formData.append('ajax', '1');
+        formData.append('items', JSON.stringify(itemsPayload));
+        if (noteVal !== '') {
+            formData.append('bulk_note', noteVal);
+        }
+
+        if (saveBtn) saveBtn.disabled = true;
+        if (fb) { fb.textContent = '⏳ Menyimpan nilai kolektif…'; fb.style.color = '#334155'; }
+
+        try {
+            var response = await fetch(window.location.href, { method: 'POST', body: formData, credentials: 'same-origin' });
+            var data = await response.json();
+            if (!response.ok || !data || !data.success) {
+                var errMsg = data && data.message ? data.message : 'Gagal menyimpan nilai kolektif.';
+                if (fb) { fb.textContent = '⚠ ' + errMsg; fb.style.color = '#b91c1c'; }
+                return;
+            }
+
+            (data.updated || []).forEach(function(item) {
+                var row = document.querySelector('tr[data-reg-id="' + item.reg_id + '"]');
+                if (!row) return;
+                if (item.averages) {
+                    Object.keys(item.averages).forEach(function(col) {
+                        var cell = row.querySelector('[data-score-col="' + col + '"]');
+                        if (!cell) return;
+                        var sc = item.averages[col];
+                        cell.textContent = sc;
+                        var td = cell.closest('td[data-order]');
+                        if (td) {
+                            td.dataset.order = sc === '-' ? '' : sc;
+                            td.dataset.search = sc;
+                        }
+                    });
+                }
+                var btn = row.querySelector('.btn-input-nilai');
+                if (btn && item.detail !== undefined) {
+                    btn.setAttribute('data-nilai-detail', JSON.stringify(item.detail));
+                }
+                if (item.detail !== undefined) {
+                    updateRowCategoryNotes(row, item.detail);
+                }
+                var table = row.closest('table');
+                if (window.jQuery && jQuery.fn.DataTable && jQuery.fn.DataTable.isDataTable(table)) {
+                    jQuery(table).DataTable().row(row).invalidate('dom');
+                }
+            });
+
+            if (fb) {
+                fb.textContent = '✓ ' + (data.message || 'Nilai kolektif berhasil disimpan.');
+                fb.style.color = '#15803d';
+            }
+            setTimeout(function() {
+                closeBulkNilaiModal();
+                clearBulkNilaiSelection();
+            }, 650);
+        } catch (err) {
+            if (fb) { fb.textContent = '⚠ Gagal terhubung ke server. Periksa koneksi.'; fb.style.color = '#b91c1c'; }
+        } finally {
+            if (saveBtn) saveBtn.disabled = false;
+        }
+    }
     </script>
 
 <?php elseif ($activeTab === 'absensi'): ?>
