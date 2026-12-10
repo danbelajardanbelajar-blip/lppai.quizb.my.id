@@ -1,3 +1,16 @@
+## 2026-12-10 08:02:53 +0700 — Otomatis anggap Alpa (A) pada rekap kehadiran bila pertemuan terlaksana melewati pukul 16:00 WIB
+
+**ID:** REKAP-AUTO-ALPA-16WIB · **Parent Git:** e8f01dd.
+
+**Perubahan dan alasan:** Karena form absensi dosen sudah menggunakan auto-save (tanpa tombol simpan), mahasiswa yang statusnya masih kosong/`belum` (`-`) pada pertemuan yang sudah terlaksana kini otomatis dihitung dan ditampilkan sebagai `absen` (`A` / Alpa) di Rekap Kehadiran Admin (termasuk CSV & PDF) dan Rekap Kehadiran Dosen apabila tanggal pertemuan sudah lewat dari hari ini atau sudah mencapai pukul 16:00 WIB pada hari pertemuan. Pertemuan yang belum terlaksana atau hari pertemuan sebelum pukul 16:00 WIB tetap menampilkan `-`.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir masing-masing file. Riwayat per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` — 2026-12-10 08:02:53 WIB: baris 437–466 (deteksi cutoff `16:00 WIB` per pertemuan terlaksana & normalisasi status `belum` → `absen` pada `$attendanceMap`).
+- `dosen/detail-kelas.php` — 2026-12-10 08:02:53 WIB: baris 460–498 (deteksi cutoff `16:00 WIB` per pertemuan terlaksana & normalisasi status `belum` → `absen` pada `$matrixAbsensi`).
+
+**Verifikasi:** `git diff --check` pada kedua file lulus; `php -l` dijalankan di server produksi setelah push & pull.
+
 ## 2026-12-10 07:51:02 +0700 — Ubah header PDF tanpa nilai menjadi "DAFTAR PESERTA YANG SUDAH UJIAN CBT ..."
 
 **ID:** CBT-EXPORT-NOSCORE-PDF-TITLE · **Parent Git:** f76bef2.

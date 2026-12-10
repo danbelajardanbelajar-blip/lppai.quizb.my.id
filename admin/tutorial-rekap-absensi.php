@@ -435,10 +435,32 @@ if ($isEditPanelRequest) {
 }
 
 $heldMeetingsByClass = [];
+$nowWib = new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta'));
+$todayWib = $nowWib->format('Y-m-d');
+$isAfter16Wib = ((int)$nowWib->format('H') >= 16);
+$autoAbsenMeetingsByClass = [];
+
 foreach ($classIds as $cid) {
     for ($p = 1; $p <= $max_pertemuan; $p++) {
         if (isset($classMeetingFilled[$cid][$p]) || isset($qrSessionsByClass[$cid][$p])) {
             $heldMeetingsByClass[$cid][] = $p;
+            $mDate = substr((string)($classMeetingDates[$cid][$p] ?? ''), 0, 10);
+            if ($mDate !== '' && ($mDate < $todayWib || ($mDate === $todayWib && $isAfter16Wib))) {
+                $autoAbsenMeetingsByClass[$cid][$p] = true;
+            }
+        }
+    }
+}
+
+// Pertemuan terlaksana yang melewati pukul 16:00 WIB otomatis menganggap status 'belum' menjadi 'absen' (A).
+foreach ($students as $st) {
+    $cid = (int)$st['tutorial_class_id'];
+    $uid = (int)$st['user_id'];
+    if (empty($autoAbsenMeetingsByClass[$cid])) continue;
+    foreach ($autoAbsenMeetingsByClass[$cid] as $p => $_unused) {
+        $rawSt = $attendanceMap[$cid][$uid][$p] ?? 'belum';
+        if ($rawSt === '' || $rawSt === 'belum') {
+            $attendanceMap[$cid][$uid][$p] = 'absen';
         }
     }
 }

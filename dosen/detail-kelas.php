@@ -458,12 +458,21 @@ if ($activeTab === 'absensi') {
     }
 
     // 4. Hitung kehadiran mengajar dosen
+    $nowWib = new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta'));
+    $todayWib = $nowWib->format('Y-m-d');
+    $isAfter16Wib = ((int)$nowWib->format('H') >= 16);
+    $autoAbsenMeetings = [];
+
     $dosenMeetingsHeld = 0;
     $meetingProgressDetails = [];
     for ($i = 1; $i <= $max_pertemuan; $i++) {
         $isHeld = ($meetingTotalStats[$i] > 0 || isset($qrByMeeting[$i]));
         if ($isHeld) {
             $dosenMeetingsHeld++;
+            $mDate = substr((string)($meetingDates[$i] ?? ''), 0, 10);
+            if ($mDate !== '' && ($mDate < $todayWib || ($mDate === $todayWib && $isAfter16Wib))) {
+                $autoAbsenMeetings[$i] = true;
+            }
         }
         $meetingProgressDetails[$i] = [
             'pertemuan_ke' => $i,
@@ -474,6 +483,19 @@ if ($activeTab === 'absensi') {
         ];
     }
     $dosenProgressPct = round(($dosenMeetingsHeld / $max_pertemuan) * 100);
+
+    // Pertemuan terlaksana yang melewati pukul 16:00 WIB otomatis menganggap status 'belum' menjadi 'absen' (A).
+    if (!empty($autoAbsenMeetings)) {
+        foreach ($students as $st) {
+            $uid = (int)$st['user_id'];
+            foreach ($autoAbsenMeetings as $p => $_unused) {
+                $rawSt = $matrixAbsensi[$uid][$p] ?? 'belum';
+                if ($rawSt === '' || $rawSt === 'belum') {
+                    $matrixAbsensi[$uid][$p] = 'absen';
+                }
+            }
+        }
+    }
 
     // 5. Hitung ringkasan kumulatif per mahasiswa
     $studentSummaries = [];
