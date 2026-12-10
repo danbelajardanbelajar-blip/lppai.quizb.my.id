@@ -1,3 +1,16 @@
+## 2026-12-10 08:14:01 +0700 — Beri warna box merah mencolok untuk label A (Alpa) di rekap web dan Export PDF
+
+**ID:** REKAP-BADGE-ALPA-COLOR · **Parent Git:** 0882aa3.
+
+**Perubahan dan alasan:** Sebelumnya kotak/badge label `A` (Alpa) di Rekap Kehadiran Admin, Export PDF Admin, dan Rekap Kehadiran Dosen memakai warna merah muda lembut (`#fee2e2`). Kini diubah menjadi merah solid mencolok (`#dc2626`) dengan teks putih (`#ffffff`) dan ketebalan `800` agar sel/box `A` langsung terlihat menonjol saat pemantauan maupun cetak PDF.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir masing-masing file. Riwayat per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` — 2026-12-10 08:14:00 WIB: baris 746 (`.st-a` pada Export PDF) & baris 1076 (`.rekap-badge-absen` pada tampilan web).
+- `dosen/detail-kelas.php` — 2026-12-10 08:14:01 WIB: baris 1660 (`.rekap-badge-absen` pada tab Rekap Kehadiran Dosen).
+
+**Verifikasi:** `git diff --check` pada kedua file lulus; `php -l` dijalankan di server produksi setelah push & pull.
+
 ## 2026-12-10 08:02:53 +0700 — Otomatis anggap Alpa (A) pada rekap kehadiran bila pertemuan terlaksana melewati pukul 16:00 WIB
 
 **ID:** REKAP-AUTO-ALPA-16WIB · **Parent Git:** e8f01dd.

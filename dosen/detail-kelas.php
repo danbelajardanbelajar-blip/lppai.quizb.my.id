@@ -1657,7 +1657,7 @@ include __DIR__ . '/../includes/header.php';
     .rekap-badge-hadir { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
     .rekap-badge-izin { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
     .rekap-badge-sakit { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
-    .rekap-badge-absen { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .rekap-badge-absen { background: #dc2626; color: #ffffff; border: 1px solid #b91c1c; font-weight: 800; }
     .rekap-badge-belum { background: #f1f5f9; color: #94a3b8; border: 1px solid #e2e8f0; }
     </style>
 

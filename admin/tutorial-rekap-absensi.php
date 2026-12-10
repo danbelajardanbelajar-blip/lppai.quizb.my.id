@@ -743,7 +743,7 @@ if (isset($_GET['action'])) {
                 .st-h { color: #166534; font-weight: 700; background: #dcfce7; }
                 .st-i { color: #0369a1; font-weight: 700; background: #e0f2fe; }
                 .st-s { color: #92400e; font-weight: 700; background: #fef3c7; }
-                .st-a { color: #991b1b; font-weight: 700; background: #fee2e2; }
+                .st-a { color: #ffffff; font-weight: 800; background: #dc2626; }
                 .st-b { color: #94a3b8; }
                 .doc-footer-area { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 16px; gap: 20px; page-break-inside: avoid; }
                 .rekap-box { border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 6px; padding: 8px 12px; font-size: 8.5pt; line-height: 1.5; min-width: 280px; }
@@ -1073,7 +1073,7 @@ include __DIR__ . '/../includes/header.php';
 .rekap-badge-hadir { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
 .rekap-badge-izin { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
 .rekap-badge-sakit { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
-.rekap-badge-absen { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+.rekap-badge-absen { background: #dc2626; color: #ffffff; border: 1px solid #b91c1c; font-weight: 800; }
 .rekap-badge-belum { background: #f1f5f9; color: #94a3b8; border: 1px solid #e2e8f0; }
 </style>
 
