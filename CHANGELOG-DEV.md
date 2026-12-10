@@ -1,3 +1,17 @@
+## 2026-12-10 07:21:05 +0700 — Tambah menu "Export Tanpa Nilai" di tab Hasil Ujian Tutorial CBT
+
+**ID:** CBT-EXPORT-NOSCORE · **Parent Git:** 1e686ee.
+
+**Perubahan dan alasan:** Tab Hasil Ujian hanya punya ekspor yang menyertakan nilai. Ditambahkan tombol "📋 Export Tanpa Nilai (.xlsx)" (`?download=results_noscore`) yang mengekspor daftar peserta/sesi tanpa kolom Jawaban Benar, Nilai CBT, Status Praktik, dan Status Kelulusan (kolom tetap: NIM, Nama, Program Studi, Kelas/Kelompok, Tutor, Sesi, Paket, Mulai, Selesai, Status, Jumlah Soal). Berlaku untuk Tutorial CBT Reguler dan RPL (file dibagi). Ekspor dengan nilai tidak berubah (parameter baru `$includeScore` default `true`).
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir masing-masing file. Riwayat per baris tidak tersedia.
+
+- `admin/tutorial-rpl-cbt.php` — 2026-12-10 07:20:15 WIB: baris 64–69 (handler `results_noscore`), baris 1645 (tombol di tab Hasil).
+- `includes/tutorial-rpl-helper.php` — 2026-12-10 07:20:15 WIB: baris 3132 (parameter `$includeScore`), baris 3138–3140 (header tanpa nilai), baris 3169–3176 (baris data tanpa nilai) pada `tutorialRplCbtExportResults`.
+- `tests/tutorial-cbt-export-noscore-test.php` — 2026-12-10 07:20:45 WIB: file baru, menguji header RPL/Reguler, kebocoran nilai, dan keberadaan tombol/handler.
+
+**Verifikasi:** `php -l` lulus untuk 3 file; `tests/tutorial-cbt-export-noscore-test.php` lulus; `git diff --check` bersih. `tests/tutorial-rpl-cbt-parity-test.php` gagal di bagian 3 (butuh 177 soal Pretes) dan tidak terkait perubahan ini. Unduhan xlsx langsung di server belum diuji.
+
 ## 2026-12-09 16:15:26 +0700 — Turunkan batas minimal Interval Cek Wajah per sesi dari 10 detik menjadi 5 detik
 
 **ID:** CBT-PROCTOR-INTERVAL-MIN5 · **Parent Git:** 6bd53db.

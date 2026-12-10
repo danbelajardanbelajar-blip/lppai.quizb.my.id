@@ -61,6 +61,12 @@ if (isset($_GET['download'])) {
             : [14, 26, 22, 22, 22, 26, 24, 18, 18, 16, 14, 12, 12, 22];
         cbtSendXlsx(cbtWriteXlsx($gen, 'Hasil CBT ' . $cbtExcelSheetPrefix, $colWidths), 'hasil-cbt-' . $cbtProgramSlug . '-' . date('Ymd') . '.xlsx', true);
         exit;
+    } elseif ($dl === 'results_noscore') {
+        $rows = tutorialRplCbtExportResults($pdo, null, $tutorialCbtProgram, false);
+        $gen = (function() use ($rows) { foreach ($rows as $r) yield $r; })();
+        $colWidths = [14, 26, 22, 22, 22, 26, 24, 18, 18, 16, 14];
+        cbtSendXlsx(cbtWriteXlsx($gen, 'Peserta CBT ' . $cbtExcelSheetPrefix, $colWidths), 'peserta-cbt-tanpa-nilai-' . $cbtProgramSlug . '-' . date('Ymd') . '.xlsx', true);
+        exit;
     } elseif ($dl === 'results_pdf') {
         $filterSrc = $_GET;
         if (!isset($filterSrc['result_filter']) && isset($filterSrc['package_id']) && in_array((string)$filterSrc['package_id'], ['1', '2'], true)) {
@@ -1636,6 +1642,7 @@ include __DIR__ . '/../includes/header.php';
                     ?>
                     <a data-no-spa class="bank-button" style="background:#dc2626;color:#ffffff;border-color:#b91c1c;" href="?download=results_pdf&amp;print=1<?= $exportPdfSuffix ?>" target="_blank" rel="noopener" title="Ekspor dokumen PDF hasil ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') . $exportNote ?>">📄 Export PDF</a>
                     <a data-no-spa class="bank-button primary" href="?download=results<?= $exportSuffix ?>" title="Ekspor data nilai ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') . $exportNote ?>">📊 Ekspor Hasil (.xlsx)</a>
+                    <a data-no-spa class="bank-button" href="?download=results_noscore<?= $exportSuffix ?>" title="Ekspor daftar peserta ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> tanpa nilai, jawaban benar, dan status kelulusan">📋 Export Tanpa Nilai (.xlsx)</a>
                     <?php if ($exportQs !== ''): ?>
                         <span class="cbt-export-note" id="cbtExportFilterNote">⚙️ Ekspor mengikuti filter aktif</span>
                     <?php endif; ?>

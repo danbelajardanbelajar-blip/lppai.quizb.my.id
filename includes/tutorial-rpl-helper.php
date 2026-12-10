@@ -3129,13 +3129,16 @@ if (!function_exists('tutorialRplCbtExportQuestions')) {
  * Format data hasil pengerjaan CBT Tutorial RPL / Reguler untuk ekspor Excel.
  */
 if (!function_exists('tutorialRplCbtExportResults')) {
-    function tutorialRplCbtExportResults(PDO $pdo, ?int $classId = null, ?string $program = null): array {
+    function tutorialRplCbtExportResults(PDO $pdo, ?int $classId = null, ?string $program = null, bool $includeScore = true): array {
         ensureTutorialRplCbtTables($pdo);
         $programNorm = $program !== null ? tutorialRplCbtNormalizeProgram($program) : 'rpl';
         $attempts = tutorialRplCbtGetAttempts($pdo, $classId, $program);
         $rows = [];
         $groupHeader = ($programNorm === 'reguler') ? 'Kelas Reguler' : 'Kelompok RPL';
-        if ($programNorm === 'reguler') {
+        if (!$includeScore) {
+            // Tanpa nilai: kolom hasil (jawaban benar, nilai, praktik, kelulusan) tidak diekspor.
+            $rows[] = ['NIM', 'Nama Mahasiswa', 'Program Studi', $groupHeader, 'Tutor', 'Sesi Ujian', 'Paket Soal', 'Mulai (WIB)', 'Selesai (WIB)', 'Status', 'Jumlah Soal'];
+        } elseif ($programNorm === 'reguler') {
             $rows[] = ['NIM', 'Nama Mahasiswa', 'Program Studi', $groupHeader, 'Tutor', 'Sesi Ujian', 'Paket Soal', 'Mulai (WIB)', 'Selesai (WIB)', 'Status', 'Jawaban Benar', 'Jumlah Soal', 'Nilai CBT', 'Status Praktik', 'Status Kelulusan'];
         } else {
             $rows[] = ['NIM', 'Nama Mahasiswa', 'Program Studi', $groupHeader, 'Tutor', 'Sesi Ujian', 'Paket Soal', 'Mulai (WIB)', 'Selesai (WIB)', 'Status', 'Jawaban Benar', 'Jumlah Soal', 'Nilai CBT', 'Status Kelulusan'];
@@ -3162,10 +3165,15 @@ if (!function_exists('tutorialRplCbtExportResults')) {
                 $startedWib,
                 $submittedWib,
                 $isSubmitted ? 'Selesai' : 'Sedang Mengerjakan',
-                $a['correct_count'] !== null ? (int)$a['correct_count'] : '-',
-                (int)($a['total_questions'] ?? 25),
-                $score,
             ];
+            if (!$includeScore) {
+                $row[] = (int)($a['total_questions'] ?? 25);
+                $rows[] = $row;
+                continue;
+            }
+            $row[] = $a['correct_count'] !== null ? (int)$a['correct_count'] : '-';
+            $row[] = (int)($a['total_questions'] ?? 25);
+            $row[] = $score;
             if ($programNorm === 'reguler') {
                 $row[] = $grad['practice_status_label'];
             }
