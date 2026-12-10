@@ -275,6 +275,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
                 $updatedResults = [];
                 $positiveStudentIds = [];
+                $regToStudentId = [];
 
                 foreach ($normalizedItems as $regId => $gradesMap) {
                     $selStmt->execute([$regId, $class_id]);
@@ -309,6 +310,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
                     if ($hasPositive && $studentId > 0) {
                         $positiveStudentIds[$studentId] = true;
+                        $regToStudentId[$regId] = $studentId;
                     }
 
                     $catAvgs = [$avg_th, $avg_sh, $avg_sp, $avg_am, $avg_jz, $avg_ut];
@@ -324,6 +326,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $updatedResults[] = [
                         'reg_id' => $regId,
                         'detail' => $existingDetail,
+                        'attendance' => null,
                         'averages' => [
                             'thaharah' => $avg_th !== null ? number_format($avg_th, 1) : '-',
                             'shalat' => $avg_sh !== null ? number_format($avg_sh, 1) : '-',
@@ -338,13 +341,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
                 $pdo->commit();
 
+                $attendanceBySid = [];
                 foreach (array_keys($positiveStudentIds) as $sid) {
                     try {
-                        recordAttendanceFromGrade($pdo, $class_id, (int)$sid);
+                        $attendanceBySid[(int)$sid] = recordAttendanceFromGrade($pdo, $class_id, (int)$sid);
                     } catch (PDOException $e) {
                         error_log('Gagal menyimpan kehadiran dari nilai kolektif: ' . $e->getMessage());
+                        $attendanceBySid[(int)$sid] = ['saved' => false, 'message' => 'Tidak berhasil menyimpan kehadiran mahasiswa'];
                     }
                 }
+                foreach ($updatedResults as &$resItem) {
+                    $rId = (int)$resItem['reg_id'];
+                    if (isset($regToStudentId[$rId], $attendanceBySid[$regToStudentId[$rId]])) {
+                        $resItem['attendance'] = $attendanceBySid[$regToStudentId[$rId]];
+                    }
+                }
+                unset($resItem);
 
                 sendJsonResponse([
                     'success' => true,
@@ -1823,11 +1835,19 @@ include __DIR__ . '/../includes/header.php';
     var bulkStatusVersions = {};
     var bulkVersionCounter = 0;
 
-    function setBulkStatusEl(el, text, state, versionKey) {
+    function setBulkStatusEl(el, text, state, versionKey, attendance) {
         if (!el) return;
         if (versionKey && el.dataset.version !== versionKey) return;
         el.dataset.state = state;
         el.textContent = text;
+        if (attendance && attendance.message) {
+            var res = document.createElement('span');
+            res.className = 'nilai-attendance-result';
+            res.dataset.state = attendance.saved ? 'saved' : 'error';
+            res.style.cssText = 'display:block; margin-top:2px; font-size:11px; white-space:normal;';
+            res.textContent = (attendance.saved ? '✓ ' : '✗ ') + attendance.message;
+            el.append(res);
+        }
     }
 
     function openBulkNilaiModal() {
@@ -1963,7 +1983,7 @@ include __DIR__ . '/../includes/header.php';
                 var ver = String(++bulkVersionCounter);
                 stEl.dataset.version = ver;
                 setBulkStatusEl(stEl, '⏳ Menyimpan…', 'saving', ver);
-                statusEntries.push({ el: stEl, ver: ver });
+                statusEntries.push({ el: stEl, ver: ver, regId: String(regId) });
             }
             filledCount++;
         });
@@ -2005,7 +2025,9 @@ include __DIR__ . '/../includes/header.php';
                     return false;
                 }
 
+                var updatedMap = {};
                 (data.updated || []).forEach(function(item) {
+                    updatedMap[String(item.reg_id)] = item;
                     var row = document.querySelector('tr[data-reg-id="' + item.reg_id + '"]');
                     if (!row) return;
                     if (item.averages) {
@@ -2034,8 +2056,13 @@ include __DIR__ . '/../includes/header.php';
                     }
                 });
 
-                statusEntries.forEach(function(item) { setBulkStatusEl(item.el, '✓ Berhasil disimpan', 'saved', item.ver); });
-                if (extraStatusEl) setBulkStatusEl(extraStatusEl, '✓ Berhasil disimpan', 'saved', extraVer);
+                var firstAttendance = null;
+                statusEntries.forEach(function(item) {
+                    var att = updatedMap[item.regId] ? updatedMap[item.regId].attendance : null;
+                    if (!firstAttendance && att) firstAttendance = att;
+                    setBulkStatusEl(item.el, '✓ Berhasil disimpan', 'saved', item.ver, att);
+                });
+                if (extraStatusEl) setBulkStatusEl(extraStatusEl, '✓ Berhasil disimpan', 'saved', extraVer, firstAttendance);
                 if (fb) { fb.textContent = '✓ Berhasil disimpan (' + filledCount + ' mahasiswa)'; fb.style.color = '#15803d'; }
                 return true;
             } catch (err) {

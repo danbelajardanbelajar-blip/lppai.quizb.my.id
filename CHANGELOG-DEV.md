@@ -1,3 +1,15 @@
+## 2026-12-10 14:52:47 +0700 — Tampilkan status penyimpanan kehadiran mahasiswa di bawah "✓ Berhasil disimpan" pada Modal Kolektif
+
+**ID:** DOSEN-NILAI-KOLEKTIF-ATTENDANCE · **Parent Git:** 1888a4f.
+
+**Perubahan dan alasan:** Menyelaraskan umpan balik modal Penilaian Kolektif (`#bulkNilaiModal`) dengan modal rincian satuan (`#nilaiModal`). Kini handler `save_nilai_bulk` mengembalikan hasil `recordAttendanceFromGrade()` pada properti `attendance` untuk setiap mahasiswa di `updated`, dan JS `autoSaveBulkInputs()` melalui `setBulkStatusEl()` menampilkan sub-badge `.nilai-attendance-result` (`✓ berhasil menyimpan kehadiran mahasiswa` atau pesan status QR bila belum aktif) tepat di bawah `✓ Berhasil disimpan`.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file `dosen/detail-kelas.php`. Riwayat per baris tidak tersedia.
+
+- `dosen/detail-kelas.php` — 2026-12-10 14:52:47 WIB: baris 270–364 (`save_nilai_bulk` mengembalikan `attendance` per `reg_id`), baris 1848–1860 (`setBulkStatusEl()` merender `.nilai-attendance-result`), baris 1986–2074 (`autoSaveBulkInputs()` meneruskan `attendance` ke status per mahasiswa & `#bulkSameSaveStatus`).
+
+**Verifikasi:** `git diff --check -- dosen/detail-kelas.php` lulus tanpa error; `php -l` dijalankan di server produksi setelah push & pull.
+
 ## 2026-12-10 14:45:30 +0700 — Terapkan simpan otomatis dengan indikator "✓ Berhasil disimpan" di sebelah kolom pada Modal Nilai Kolektif
 
 **ID:** DOSEN-NILAI-KOLEKTIF-AUTOSAVE · **Parent Git:** 76e8f59.
