@@ -1,3 +1,15 @@
+## 2026-12-10 14:45:30 +0700 — Terapkan simpan otomatis dengan indikator "✓ Berhasil disimpan" di sebelah kolom pada Modal Nilai Kolektif
+
+**ID:** DOSEN-NILAI-KOLEKTIF-AUTOSAVE · **Parent Git:** 76e8f59.
+
+**Perubahan dan alasan:** Memperbarui modal Penilaian Kolektif (`#bulkNilaiModal`) di `dosen/detail-kelas.php` agar setiap perubahan nilai otomatis tersimpan ke server melalui antrean `bulkSaveQueue` tanpa perlu tombol simpan manual. Setiap baris input mahasiswa di kolom kanan maupun tombol "Terapkan ke Semua" di kolom kiri kini menampilkan status `⏳ Menyimpan…` → `✓ Berhasil disimpan` tepat di sebelah kolom input, serta langsung memperbarui tabel nilai di belakang modal.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file `dosen/detail-kelas.php`. Riwayat per baris tidak tersedia.
+
+- `dosen/detail-kelas.php` — 2026-12-10 14:45:30 WIB: baris 1221–1237 (CSS `.bulk-student-save-status`), baris 1277–1316 (status `#bulkSameSaveStatus`, auto-save catatan, & footer modal), baris 1775–2016 (`rowStatus` per mahasiswa, `scheduleAutoSaveBulkSingle()`, `autoSaveBulkSingle()`, `autoSaveBulkInputs()`).
+
+**Verifikasi:** `git diff --check -- dosen/detail-kelas.php` lulus tanpa error; `php -l` dijalankan di server produksi setelah push & pull.
+
 ## 2026-12-10 14:40:04 +0700 — Tambah penilaian kolektif (checkbox mahasiswa + modal 2 kolom kanan-kiri) di tab Penilaian Dosen
 
 **ID:** DOSEN-NILAI-KOLEKTIF-MODAL · **Parent Git:** 375f95c.

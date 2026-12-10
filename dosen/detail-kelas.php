@@ -1230,6 +1230,20 @@ include __DIR__ . '/../includes/header.php';
         .bulk-quick-btn:hover {
             background: #e2e8f0;
         }
+        .bulk-student-save-status {
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .bulk-student-save-status[data-state="saving"] {
+            color: #475569;
+        }
+        .bulk-student-save-status[data-state="saved"] {
+            color: #15803d;
+        }
+        .bulk-student-save-status[data-state="error"] {
+            color: #b91c1c;
+        }
     </style>
     <div id="bulkNilaiModal" class="nilai-modal-overlay" role="dialog" aria-labelledby="bulkNilaiModalHeading" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.55); z-index:1010; overflow-y:auto;">
         <div class="nilai-modal-dialog" style="background:#fff; width:94%; max-width:1060px; margin:28px auto; border-radius:10px; box-shadow:0 12px 30px rgba(0,0,0,0.22);">
@@ -1259,9 +1273,10 @@ include __DIR__ . '/../includes/header.php';
                         </div>
                         <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; margin-bottom:12px;">
                             <label for="bulkSameScoreInput" style="display:block; font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:6px;">Samakan Nilai untuk Semua yang Dicentang</label>
-                            <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
+                            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
                                 <input type="number" id="bulkSameScoreInput" class="form-control" min="0" max="100" step="0.5" placeholder="0 - 100" style="width:110px; font-weight:700;">
                                 <button type="button" class="btn btn-sm btn-primary" onclick="applyBulkSameScore()">Terapkan ke Semua</button>
+                                <span id="bulkSameSaveStatus" class="bulk-student-save-status" role="status"></span>
                             </div>
                             <div class="bulk-quick-row">
                                 <span style="font-size:11.5px; color:#64748b;">Cepat:</span>
@@ -1272,10 +1287,10 @@ include __DIR__ . '/../includes/header.php';
                         </div>
                         <div>
                             <label for="bulkNilaiNote" style="display:block; font-size:12.5px; font-weight:700; color:#334155; margin-bottom:4px;">Catatan Kolektif (Opsional)</label>
-                            <textarea id="bulkNilaiNote" class="form-control" rows="2" maxlength="500" placeholder="Kosongkan jika tidak ingin mengubah catatan mahasiswa..."></textarea>
+                            <textarea id="bulkNilaiNote" class="form-control" rows="2" maxlength="500" placeholder="Kosongkan jika tidak ingin mengubah catatan mahasiswa..." oninput="scheduleAutoSaveBulkNote()" onchange="autoSaveBulkAll()"></textarea>
                         </div>
                         <p style="margin:10px 0 0; font-size:12px; color:#475569; line-height:1.45;">
-                            Tip: Terapkan nilai sama lewat kolom ini, atau langsung ubah nilai masing-masing mahasiswa di kolom kanan jika nilainya berbeda.
+                            Tip: Setiap nilai yang Anda isi atau terapkan otomatis tersimpan ke server dan dapat langsung diubah per mahasiswa di kolom kanan.
                         </p>
                     </div>
 
@@ -1290,10 +1305,9 @@ include __DIR__ . '/../includes/header.php';
                 </div>
             </div>
             <div class="nilai-modal-foot" style="padding:14px 20px; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; position:sticky; bottom:0; background:#fff; border-radius:0 0 10px 10px;">
-                <div id="bulkNilaiFeedback" role="status" style="font-size:13px; font-weight:600; color:#334155;"></div>
+                <div id="bulkNilaiFeedback" role="status" style="font-size:13px; font-weight:600; color:#334155;">Perubahan nilai otomatis tersimpan.</div>
                 <div style="display:flex; gap:10px; align-items:center;">
                     <button type="button" class="btn btn-outline" onclick="closeBulkNilaiModal()">Tutup</button>
-                    <button type="button" id="btnSaveBulkNilai" class="btn btn-primary" onclick="saveBulkNilai()">💾 Simpan Nilai Kolektif</button>
                 </div>
             </div>
         </div>
@@ -1755,7 +1769,7 @@ include __DIR__ . '/../includes/header.php';
             info.appendChild(subSmall);
 
             var inputWrap = document.createElement('div');
-            inputWrap.style.cssText = 'display:flex; align-items:center; gap:6px;';
+            inputWrap.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
             var inp = document.createElement('input');
             inp.type = 'number';
             inp.min = '0';
@@ -1768,7 +1782,17 @@ include __DIR__ . '/../includes/header.php';
             if (keys.length === 1 && st.detail[keys[0]] !== undefined && st.detail[keys[0]] !== '') {
                 inp.value = st.detail[keys[0]];
             }
+            var rowStatus = document.createElement('span');
+            rowStatus.className = 'bulk-student-save-status';
+            rowStatus.setAttribute('role', 'status');
+            rowStatus.dataset.regId = st.regId;
+
+            inp.addEventListener('input', function() { scheduleAutoSaveBulkSingle(inp); });
+            inp.addEventListener('change', function() { autoSaveBulkSingle(inp); });
+            inp.addEventListener('blur', function() { autoSaveBulkSingle(inp); });
+
             inputWrap.appendChild(inp);
+            inputWrap.appendChild(rowStatus);
 
             top.appendChild(info);
             top.appendChild(inputWrap);
@@ -1780,7 +1804,10 @@ include __DIR__ . '/../includes/header.php';
                 qBtn.type = 'button';
                 qBtn.className = 'bulk-quick-btn';
                 qBtn.textContent = String(qv);
-                qBtn.onclick = function() { inp.value = String(qv); };
+                qBtn.onclick = function() {
+                    inp.value = String(qv);
+                    autoSaveBulkSingle(inp);
+                };
                 quickRow.appendChild(qBtn);
             });
 
@@ -1790,11 +1817,26 @@ include __DIR__ . '/../includes/header.php';
         });
     }
 
+    var bulkSaveQueue = Promise.resolve();
+    var bulkSingleTimers = {};
+    var bulkNoteTimer = null;
+    var bulkStatusVersions = {};
+    var bulkVersionCounter = 0;
+
+    function setBulkStatusEl(el, text, state, versionKey) {
+        if (!el) return;
+        if (versionKey && el.dataset.version !== versionKey) return;
+        el.dataset.state = state;
+        el.textContent = text;
+    }
+
     function openBulkNilaiModal() {
         var selected = getSelectedBulkStudents();
         if (selected.length === 0) return;
         var fb = document.getElementById('bulkNilaiFeedback');
-        if (fb) { fb.textContent = ''; fb.style.color = '#334155'; }
+        if (fb) { fb.textContent = 'Perubahan nilai otomatis tersimpan.'; fb.style.color = '#334155'; }
+        var sameStatus = document.getElementById('bulkSameSaveStatus');
+        if (sameStatus) { sameStatus.textContent = ''; delete sameStatus.dataset.state; }
         var sameInp = document.getElementById('bulkSameScoreInput');
         if (sameInp) sameInp.value = '';
         var noteInp = document.getElementById('bulkNilaiNote');
@@ -1808,8 +1850,18 @@ include __DIR__ . '/../includes/header.php';
     }
 
     function closeBulkNilaiModal() {
-        var modal = document.getElementById('bulkNilaiModal');
-        if (modal) modal.style.display = 'none';
+        Object.keys(bulkSingleTimers).forEach(function(k) {
+            clearTimeout(bulkSingleTimers[k]);
+            delete bulkSingleTimers[k];
+        });
+        if (bulkNoteTimer) {
+            clearTimeout(bulkNoteTimer);
+            bulkNoteTimer = null;
+        }
+        bulkSaveQueue.finally(function() {
+            var modal = document.getElementById('bulkNilaiModal');
+            if (modal) modal.style.display = 'none';
+        });
     }
 
     function applyBulkSameScore() {
@@ -1822,9 +1874,11 @@ include __DIR__ . '/../includes/header.php';
         }
         var clamped = Math.max(0, Math.min(100, Number(raw)));
         sameInp.value = String(clamped);
-        document.querySelectorAll('#bulkStudentList .bulk-student-score-input').forEach(function(inp) {
+        var inputs = Array.from(document.querySelectorAll('#bulkStudentList .bulk-student-score-input'));
+        inputs.forEach(function(inp) {
             inp.value = String(clamped);
         });
+        autoSaveBulkInputs(inputs, document.getElementById('bulkSameSaveStatus'));
     }
 
     function applyBulkQuickScore(val) {
@@ -1837,35 +1891,94 @@ include __DIR__ . '/../includes/header.php';
         document.querySelectorAll('#bulkStudentList .bulk-student-score-input').forEach(function(inp) {
             inp.value = '';
         });
+        document.querySelectorAll('#bulkStudentList .bulk-student-save-status').forEach(function(st) {
+            st.textContent = '';
+            delete st.dataset.state;
+        });
+        var sameStatus = document.getElementById('bulkSameSaveStatus');
+        if (sameStatus) { sameStatus.textContent = ''; delete sameStatus.dataset.state; }
     }
 
-    async function saveBulkNilai() {
-        var fb = document.getElementById('bulkNilaiFeedback');
-        var saveBtn = document.getElementById('btnSaveBulkNilai');
+    function scheduleAutoSaveBulkSingle(inp) {
+        var regId = inp.dataset.regId;
+        if (!regId) return;
+        var stEl = inp.closest('.bulk-student-item')?.querySelector('.bulk-student-save-status');
+        var ver = String(++bulkVersionCounter);
+        if (stEl) {
+            stEl.dataset.version = ver;
+            setBulkStatusEl(stEl, 'Menunggu…', 'saving', ver);
+        }
+        if (bulkSingleTimers[regId]) clearTimeout(bulkSingleTimers[regId]);
+        bulkSingleTimers[regId] = setTimeout(function() {
+            delete bulkSingleTimers[regId];
+            autoSaveBulkSingle(inp);
+        }, 550);
+    }
+
+    function autoSaveBulkSingle(inp) {
+        var regId = inp.dataset.regId;
+        if (regId && bulkSingleTimers[regId]) {
+            clearTimeout(bulkSingleTimers[regId]);
+            delete bulkSingleTimers[regId];
+        }
+        var raw = inp.value.trim();
+        if (raw === '' || isNaN(Number(raw))) return;
+        autoSaveBulkInputs([inp], null);
+    }
+
+    function scheduleAutoSaveBulkNote() {
+        if (bulkNoteTimer) clearTimeout(bulkNoteTimer);
+        bulkNoteTimer = setTimeout(function() {
+            bulkNoteTimer = null;
+            autoSaveBulkAll();
+        }, 650);
+    }
+
+    function autoSaveBulkAll() {
+        var inputs = Array.from(document.querySelectorAll('#bulkStudentList .bulk-student-score-input'));
+        autoSaveBulkInputs(inputs, document.getElementById('bulkSameSaveStatus'));
+    }
+
+    function autoSaveBulkInputs(inputs, extraStatusEl) {
         var keys = getBulkSelectedGradeKeys();
-        if (keys.length === 0) return;
+        if (keys.length === 0) return Promise.resolve(false);
 
         var itemsPayload = {};
+        var statusEntries = [];
         var filledCount = 0;
-        document.querySelectorAll('#bulkStudentList .bulk-student-score-input').forEach(function(inp) {
+
+        inputs.forEach(function(inp) {
             var val = inp.value.trim();
             if (val === '' || isNaN(Number(val))) return;
             var regId = inp.dataset.regId;
             if (!regId) return;
+            var clamped = Math.max(0, Math.min(100, Number(val)));
+            inp.value = String(clamped);
             itemsPayload[regId] = {};
             keys.forEach(function(k) {
-                itemsPayload[regId][k] = String(Math.max(0, Math.min(100, Number(val))));
+                itemsPayload[regId][k] = String(clamped);
             });
+            var stEl = inp.closest('.bulk-student-item')?.querySelector('.bulk-student-save-status');
+            if (stEl) {
+                var ver = String(++bulkVersionCounter);
+                stEl.dataset.version = ver;
+                setBulkStatusEl(stEl, '⏳ Menyimpan…', 'saving', ver);
+                statusEntries.push({ el: stEl, ver: ver });
+            }
             filledCount++;
         });
 
-        if (filledCount === 0) {
-            if (fb) {
-                fb.textContent = '⚠ Isi minimal satu nilai mahasiswa terlebih dahulu.';
-                fb.style.color = '#b91c1c';
-            }
-            return;
+        if (filledCount === 0) return Promise.resolve(false);
+
+        var extraVer = null;
+        if (extraStatusEl) {
+            extraVer = String(++bulkVersionCounter);
+            extraStatusEl.dataset.version = extraVer;
+            setBulkStatusEl(extraStatusEl, '⏳ Menyimpan…', 'saving', extraVer);
         }
+
+        var fb = document.getElementById('bulkNilaiFeedback');
+        if (fb) { fb.textContent = '⏳ Menyimpan otomatis…'; fb.style.color = '#334155'; }
 
         var form = document.getElementById('formNilaiRinci');
         var csrf = form ? form.querySelector('input[name="csrf_token"]').value : '';
@@ -1880,60 +1993,61 @@ include __DIR__ . '/../includes/header.php';
             formData.append('bulk_note', noteVal);
         }
 
-        if (saveBtn) saveBtn.disabled = true;
-        if (fb) { fb.textContent = '⏳ Menyimpan nilai kolektif…'; fb.style.color = '#334155'; }
+        var job = bulkSaveQueue.then(async function() {
+            try {
+                var response = await fetch(window.location.href, { method: 'POST', body: formData, credentials: 'same-origin' });
+                var data = await response.json();
+                if (!response.ok || !data || !data.success) {
+                    var errMsg = data && data.message ? data.message : 'Gagal menyimpan.';
+                    statusEntries.forEach(function(item) { setBulkStatusEl(item.el, '⚠ ' + errMsg, 'error', item.ver); });
+                    if (extraStatusEl) setBulkStatusEl(extraStatusEl, '⚠ ' + errMsg, 'error', extraVer);
+                    if (fb) { fb.textContent = '⚠ ' + errMsg; fb.style.color = '#b91c1c'; }
+                    return false;
+                }
 
-        try {
-            var response = await fetch(window.location.href, { method: 'POST', body: formData, credentials: 'same-origin' });
-            var data = await response.json();
-            if (!response.ok || !data || !data.success) {
-                var errMsg = data && data.message ? data.message : 'Gagal menyimpan nilai kolektif.';
-                if (fb) { fb.textContent = '⚠ ' + errMsg; fb.style.color = '#b91c1c'; }
-                return;
+                (data.updated || []).forEach(function(item) {
+                    var row = document.querySelector('tr[data-reg-id="' + item.reg_id + '"]');
+                    if (!row) return;
+                    if (item.averages) {
+                        Object.keys(item.averages).forEach(function(col) {
+                            var cell = row.querySelector('[data-score-col="' + col + '"]');
+                            if (!cell) return;
+                            var sc = item.averages[col];
+                            cell.textContent = sc;
+                            var td = cell.closest('td[data-order]');
+                            if (td) {
+                                td.dataset.order = sc === '-' ? '' : sc;
+                                td.dataset.search = sc;
+                            }
+                        });
+                    }
+                    var btn = row.querySelector('.btn-input-nilai');
+                    if (btn && item.detail !== undefined) {
+                        btn.setAttribute('data-nilai-detail', JSON.stringify(item.detail));
+                    }
+                    if (item.detail !== undefined) {
+                        updateRowCategoryNotes(row, item.detail);
+                    }
+                    var table = row.closest('table');
+                    if (window.jQuery && jQuery.fn.DataTable && jQuery.fn.DataTable.isDataTable(table)) {
+                        jQuery(table).DataTable().row(row).invalidate('dom');
+                    }
+                });
+
+                statusEntries.forEach(function(item) { setBulkStatusEl(item.el, '✓ Berhasil disimpan', 'saved', item.ver); });
+                if (extraStatusEl) setBulkStatusEl(extraStatusEl, '✓ Berhasil disimpan', 'saved', extraVer);
+                if (fb) { fb.textContent = '✓ Berhasil disimpan (' + filledCount + ' mahasiswa)'; fb.style.color = '#15803d'; }
+                return true;
+            } catch (err) {
+                statusEntries.forEach(function(item) { setBulkStatusEl(item.el, '⚠ Gagal koneksi', 'error', item.ver); });
+                if (extraStatusEl) setBulkStatusEl(extraStatusEl, '⚠ Gagal koneksi', 'error', extraVer);
+                if (fb) { fb.textContent = '⚠ Gagal terhubung ke server. Periksa koneksi.'; fb.style.color = '#b91c1c'; }
+                return false;
             }
+        });
 
-            (data.updated || []).forEach(function(item) {
-                var row = document.querySelector('tr[data-reg-id="' + item.reg_id + '"]');
-                if (!row) return;
-                if (item.averages) {
-                    Object.keys(item.averages).forEach(function(col) {
-                        var cell = row.querySelector('[data-score-col="' + col + '"]');
-                        if (!cell) return;
-                        var sc = item.averages[col];
-                        cell.textContent = sc;
-                        var td = cell.closest('td[data-order]');
-                        if (td) {
-                            td.dataset.order = sc === '-' ? '' : sc;
-                            td.dataset.search = sc;
-                        }
-                    });
-                }
-                var btn = row.querySelector('.btn-input-nilai');
-                if (btn && item.detail !== undefined) {
-                    btn.setAttribute('data-nilai-detail', JSON.stringify(item.detail));
-                }
-                if (item.detail !== undefined) {
-                    updateRowCategoryNotes(row, item.detail);
-                }
-                var table = row.closest('table');
-                if (window.jQuery && jQuery.fn.DataTable && jQuery.fn.DataTable.isDataTable(table)) {
-                    jQuery(table).DataTable().row(row).invalidate('dom');
-                }
-            });
-
-            if (fb) {
-                fb.textContent = '✓ ' + (data.message || 'Nilai kolektif berhasil disimpan.');
-                fb.style.color = '#15803d';
-            }
-            setTimeout(function() {
-                closeBulkNilaiModal();
-                clearBulkNilaiSelection();
-            }, 650);
-        } catch (err) {
-            if (fb) { fb.textContent = '⚠ Gagal terhubung ke server. Periksa koneksi.'; fb.style.color = '#b91c1c'; }
-        } finally {
-            if (saveBtn) saveBtn.disabled = false;
-        }
+        bulkSaveQueue = job;
+        return job;
     }
     </script>
 
