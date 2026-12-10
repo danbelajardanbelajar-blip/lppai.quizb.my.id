@@ -1,3 +1,15 @@
+## 2026-12-10 07:51:02 +0700 — Ubah header PDF tanpa nilai menjadi "DAFTAR PESERTA YANG SUDAH UJIAN CBT ..."
+
+**ID:** CBT-EXPORT-NOSCORE-PDF-TITLE · **Parent Git:** f76bef2.
+
+**Perubahan dan alasan:** Mengubah teks heading dokumen PDF tanpa nilai (`results_pdf_noscore`) di `admin/tutorial-rpl-cbt.php` dari `DAFTAR PESERTA UJIAN CBT (TANPA NILAI)` menjadi `DAFTAR PESERTA YANG SUDAH UJIAN CBT` sesuai kebutuhan cetak laporan peserta.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file `admin/tutorial-rpl-cbt.php`. Riwayat per baris tidak tersedia.
+
+- `admin/tutorial-rpl-cbt.php` — 2026-12-10 07:51:02 WIB: baris 239 (`.doc-heading h3` untuk mode `$pdfIncludeScore === false`).
+
+**Verifikasi:** `git diff --check -- admin/tutorial-rpl-cbt.php` lulus tanpa error; `php -l` dijalankan di server produksi setelah push & pull.
+
 ## 2026-12-10 07:34:00 +0700 — Tambah fitur Export PDF Tanpa Nilai di tab Hasil Ujian Tutorial CBT
 
 **ID:** CBT-EXPORT-NOSCORE-PDF · **Parent Git:** 23d6b88.

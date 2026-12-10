@@ -236,7 +236,7 @@ if (isset($_GET['download'])) {
                 </header>
 
                 <div class="doc-heading">
-                    <h3><?= $pdfIncludeScore ? 'REKAPITULASI HASIL UJIAN CBT' : 'DAFTAR PESERTA UJIAN CBT (TANPA NILAI)' ?> <?= htmlspecialchars(strtoupper($cbtProgramLabel), ENT_QUOTES, 'UTF-8') ?></h3>
+                    <h3><?= $pdfIncludeScore ? 'REKAPITULASI HASIL UJIAN CBT' : 'DAFTAR PESERTA YANG SUDAH UJIAN CBT' ?> <?= htmlspecialchars(strtoupper($cbtProgramLabel), ENT_QUOTES, 'UTF-8') ?></h3>
                 </div>
 
                 <div class="filter-summary">
