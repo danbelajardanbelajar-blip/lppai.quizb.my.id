@@ -1,3 +1,15 @@
+## 2026-12-10 07:34:00 +0700 — Tambah fitur Export PDF Tanpa Nilai di tab Hasil Ujian Tutorial CBT
+
+**ID:** CBT-EXPORT-NOSCORE-PDF · **Parent Git:** 23d6b88.
+
+**Perubahan dan alasan:** Menambahkan opsi ekspor PDF daftar peserta ujian tanpa menampilkan kolom `Benar`, `Nilai`, maupun status kelulusan (`Lulus`/`Tidak Lulus`) pada `?download=results_pdf_noscore` di `admin/tutorial-rpl-cbt.php` (berlaku untuk `admin/tutorial-cbt.php` maupun `admin/tutorial-rpl-cbt.php`). Handler memakai jalur `results_pdf` yang sama dengan flag `$pdfIncludeScore = ($dl === 'results_pdf')`, mengubah judul dokumen menjadi *Daftar Peserta Ujian CBT (Tanpa Nilai)*, menampilkan status netral (`Selesai` / `Waktu Habis` / `Berlangsung`), serta ringkasan partisipasi tanpa rata-rata nilai maupun angka kelulusan.
+
+**Lokasi snapshot:** Waktu WIB adalah waktu simpan terakhir file `admin/tutorial-rpl-cbt.php`. Riwayat per baris tidak tersedia.
+
+- `admin/tutorial-rpl-cbt.php` — 2026-12-10 07:34:00 WIB: baris 70–71 (`results_pdf_noscore` & `$pdfIncludeScore`), baris 174 & 239 (judul halaman/dokumen), baris 262–270 (`thead` & `colspan` tanpa kolom `Benar`/`Nilai`), baris 286–295 (status netral `Selesai`), baris 320–323 (`td` nilai disembunyikan), baris 334–350 (ringkasan partisipasi tanpa nilai), baris 1663 (tombol `📄 Export PDF Tanpa Nilai`).
+
+**Verifikasi:** `git diff --check -- admin/tutorial-rpl-cbt.php` lulus tanpa error; `php -l` dijalankan di server produksi setelah push & pull.
+
 ## 2026-12-10 07:21:05 +0700 — Tambah menu "Export Tanpa Nilai" di tab Hasil Ujian Tutorial CBT
 
 **ID:** CBT-EXPORT-NOSCORE · **Parent Git:** 1e686ee.
