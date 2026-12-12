@@ -1,3 +1,16 @@
+## 2026-12-12 08:58:20 +0700 — Perbaiki sortir angka lintas halaman pada rekap absensi tutorial
+
+**ID** `REKAP-ABSENSI-SORT-LINTAS-HALAMAN`. **Parent Git** `2238579`.
+
+**Perubahan dan alasan.** DataTables mengurutkan seluruh hasil filter sebelum membaginya ke halaman. Kolom yang menampilkan angka bersama rasio, tanggal, atau satuan sekarang menyediakan nilai numerik untuk pengurutan. Tab Mahasiswa memakai persentase kehadiran. Tab Dosen memakai jumlah peserta, jumlah mahasiswa hadir pada P1–P8, dan jumlah pertemuan pada Progres Mengajar.
+
+**Lokasi snapshot.** Waktu WIB menunjukkan waktu simpan terakhir tiap file. Riwayat waktu edit per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` (08:57:40 WIB), baris 506 pada ringkasan mahasiswa, baris 1414 pada tabel mahasiswa, dan baris 1627, 1647, 1656 pada tabel dosen.
+- `tests/tutorial-rekap-absensi-test.php` (08:58:20 WIB), baris 450–451, 472–473, dan 495–496 pada pemeriksaan HTML rekap.
+
+**Verifikasi.** `php -l` untuk kedua file PHP, 61 pemeriksaan fungsi rekap, dan `git diff --check` lulus. Pengujian jsdom memakai HTML hasil render fixture PHP dan DataTables 1.13.8. Klik header `% Hadir`, `Peserta`, `P1`, dan `Progres Mengajar` mengurutkan naik dan turun lintas halaman, termasuk lewat hasil pencarian.
+
 ## 2026-12-10 14:52:47 +0700 — Tampilkan status penyimpanan kehadiran mahasiswa di bawah "✓ Berhasil disimpan" pada Modal Kolektif
 
 **ID:** DOSEN-NILAI-KOLEKTIF-ATTENDANCE · **Parent Git:** 1888a4f.

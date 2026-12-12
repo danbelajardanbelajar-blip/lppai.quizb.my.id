@@ -447,6 +447,8 @@ assertCondition(strpos($outputAdminDosen, 'Dr. Ahmad Fauzi, M.Pd.') !== false, '
 assertCondition(strpos($outputAdminDosen, 'Kelas PAI A') !== false, 'Kelas PAI A muncul di laporan dosen');
 assertCondition(strpos($outputAdminDosen, 'Kelas PAI B') !== false, 'Kelas PAI B muncul di laporan dosen');
 assertCondition(strpos($outputAdminDosen, '6/8') !== false, 'Progres 6/8 pertemuan tercatat di Kelas PAI A');
+assertCondition(preg_match('~<td[^>]*data-order="6">\s*<div[^>]*>\s*<span>6/8</span>~', $outputAdminDosen) === 1, 'Progres mengajar diurutkan menurut jumlah pertemuan');
+assertCondition(preg_match('~<td[^>]*data-order="2">\s*<span[^>]*>2</span>\s*<small[^>]*>mhs</small>~', $outputAdminDosen) === 1, 'Jumlah peserta diurutkan secara numerik');
 assertCondition(strpos($outputAdminDosen, 'export_csv_dosen') !== false, 'Link export CSV dosen tersedia');
 
 echo "\n=== TEST 5: Sidebar Navigation Integration ===\n";
@@ -467,6 +469,8 @@ $outputAdminMhs = renderAdminRekap($tempDir, []);
 assertStudentRow($outputAdminMhs, 'Siti Aminah', ['75% 3/4', 'Memenuhi Syarat']);
 assertStudentRow($outputAdminMhs, 'Budi Santoso', ['50% 2/4', 'Perlu Perhatian']);
 assertStudentRow($outputAdminMhs, 'Dewi Lestari', ['- Belum ada pertemuan']);
+assertCondition(preg_match('~<td[^>]*data-order="75">\s*<strong[^>]*>75%</strong>~', $outputAdminMhs) === 1, 'Persentase hadir diurutkan secara numerik');
+assertCondition(preg_match('~<td[^>]*data-order="">\s*<strong[^>]*>-</strong>~', $outputAdminMhs) === 1, 'Persentase sebelum ada pertemuan memiliki nilai sortir kosong');
 assertCondition(str_contains($outputAdminMhs, '<h3>62.5%</h3>'), 'Rata-rata mengabaikan kelas yang belum memiliki pertemuan');
 assertCondition(str_contains(renderAdminRekap($tempDir, ['tab' => 'dosen']), '4/8'), 'Tab dosen juga menghitung pertemuan yang hanya memiliki sesi QR');
 
@@ -488,8 +492,8 @@ echo "\n=== TEST 7: Jumlah Hadir per Pertemuan di Tab Dosen ===\n";
 $dosenClassAttendance = renderAdminRekap($tempDir, ['tab' => 'dosen', 'class_id' => 10]);
 assertCondition(str_contains($dosenClassAttendance, '<strong>Hadir / total peserta</strong>'), 'Legenda menjelaskan angka kehadiran');
 assertCondition(
-    preg_match('~title="Pertemuan 1: 2 hadir dari 2 peserta">\s*<strong[^>]*>2/2</strong>\s*<span[^>]*>08/09</span>~', $dosenClassAttendance) === 1,
-    'P1 menampilkan 2/2 dan tanggal langsung dalam kotak'
+    preg_match('~<td[^>]*data-order="2">\s*<div[^>]*title="Pertemuan 1: 2 hadir dari 2 peserta">\s*<strong[^>]*>2/2</strong>\s*<span[^>]*>08/09</span>~', $dosenClassAttendance) === 1,
+    'P1 diurutkan menurut jumlah mahasiswa hadir dan menampilkan 2/2 beserta tanggal'
 );
 assertCondition(
     preg_match('~title="Pertemuan 4: sesi QR tanpa catatan absensi">\s*<strong[^>]*>Belum diisi</strong>\s*<span[^>]*>29/09</span>~', $dosenClassAttendance) === 1,

@@ -503,6 +503,7 @@ foreach ($students as $st) {
         'sakit' => $sk,
         'absen' => $ab,
         'held_count' => $heldCount,
+        'persen' => $pct,
         'persen_label' => $pct === null ? '-' : round($pct, 1) . '%',
         'status' => $studentStatus,
     ];
@@ -1410,7 +1411,7 @@ include __DIR__ . '/../includes/header.php';
                                 <td align="center" style="color:#0369a1;"><?= $sum['izin'] ?></td>
                                 <td align="center" style="color:#92400e;"><?= $sum['sakit'] ?></td>
                                 <td align="center" style="color:#991b1b;"><?= $sum['absen'] ?></td>
-                                <td align="center">
+                                <td align="center" data-order="<?= $sum['persen'] ?? '' ?>">
                                     <strong style="font-size:13px;"><?= $sum['persen_label'] ?></strong>
                                     <?php if ($sum['held_count'] > 0): ?>
                                         <br><small style="color:#64748b;"><?= $sum['hadir'] ?>/<?= $sum['held_count'] ?></small>
@@ -1623,7 +1624,7 @@ include __DIR__ . '/../includes/header.php';
                                         <?= sanitize($c['hari']) ?>, <?= sanitize($c['jam']) ?>
                                     </span>
                                 </td>
-                                <td align="center">
+                                <td align="center" data-order="<?= $rep['student_count'] ?>">
                                     <span style="font-weight:700; color:#334155;"><?= $rep['student_count'] ?></span>
                                     <small style="display:block; color:#64748b; font-size:10px;">mhs</small>
                                 </td>
@@ -1643,7 +1644,7 @@ include __DIR__ . '/../includes/header.php';
                                         $meetingDetail = 'sesi QR tanpa catatan absensi';
                                     }
                                 ?>
-                                    <td align="center">
+                                    <td align="center" data-order="<?= $det['total_diisi'] > 0 ? $det['hadir'] : '' ?>">
                                         <div class="rekap-meeting <?= $meetingClass ?>" title="Pertemuan <?= $p ?>: <?= $meetingDetail ?>">
                                             <strong class="rekap-meeting-label"><?= $meetingLabel ?></strong>
                                             <?php if ($det['is_held'] && $dateStr !== ''): ?>
@@ -1652,7 +1653,7 @@ include __DIR__ . '/../includes/header.php';
                                         </div>
                                     </td>
                                 <?php endfor; ?>
-                                <td align="center">
+                                <td align="center" data-order="<?= $rep['conducted_count'] ?>">
                                     <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; margin-bottom:4px; color:#334155;">
                                         <span><?= $rep['conducted_count'] ?>/8</span>
                                         <span><?= $rep['conducted_pct'] ?>%</span>
