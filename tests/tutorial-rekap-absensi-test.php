@@ -367,15 +367,26 @@ if (in_array($exportAction, ['export_csv_mahasiswa', 'export_pdf', 'export_pdf_n
     if ($exportAction === 'export_pdf_nol') {
         // Budi tidak pernah hadir pada pertemuan terlaksana kelas 10 (H = 0).
         $pdoFixture->exec("UPDATE tutorial_attendance SET status_hadir = 'absen' WHERE tutorial_class_id = 10 AND user_id = 3");
+        // Dewi (Hukum Keluarga Islam) juga H = 0 di kelas 20, agar urutan jurusan teruji.
+        $pdoFixture->exec("INSERT INTO tutorial_attendance (tutorial_class_id, user_id, pertemuan_ke, tanggal, status_hadir) VALUES (20, 4, 1, '2026-09-09', 'absen')");
+        // Eko di kelas 30 tanpa pertemuan terlaksana: tidak boleh masuk daftar.
+        $pdoFixture->exec("
+            INSERT INTO users VALUES (5, 'Eko Prasetyo', '240104', 'mahasiswa', 'Ekonomi Syariah', 'Reguler');
+            INSERT INTO tutorial_classes VALUES (30, 'Kelas PAI C', 'Dr. Ahmad Fauzi, M.Pd.', '2026/2027-Ganjil', 'gel1', 'Rabu', '08:00 - 09:30', 'R.103', 30, '2026-09-02 08:00:00');
+            INSERT INTO tutorial_registrations (id, user_id, tutorial_class_id, status, tahun_ajaran, gelombang) VALUES (104, 5, 30, 'terdaftar', '2026/2027', 'gel1');
+        ");
     }
     register_shutdown_function(function () use ($exportAction) {
         $output = ob_get_clean();
         if ($exportAction === 'export_pdf_nol') {
             assertCondition(str_contains($output, 'DAFTAR MAHASISWA TUTORIAL DENGAN KEHADIRAN NOL'), 'Judul PDF kehadiran nol tampil');
-            assertStudentRow($output, 'Budi Santoso', ['0%', 'Perlu Perhatian']);
+            assertStudentRow($output, 'Budi Santoso', ['Kelas: Kelas PAI A (Senin)', 'Tutor: Dr. Ahmad Fauzi, M.Pd.', 'Pendidikan Agama Islam RPL', '0%', 'Perlu Perhatian']);
+            assertStudentRow($output, 'Dewi Lestari', ['Kelas: Kelas PAI B (Selasa)', 'Hukum Keluarga Islam Reguler', '0%']);
+            assertCondition(str_contains($output, '<th width="130">Jurusan</th>'), 'PDF kehadiran nol memiliki kolom Jurusan tersendiri');
+            assertCondition(strpos($output, 'Dewi Lestari') < strpos($output, 'Budi Santoso'), 'PDF kehadiran nol diurutkan per jurusan (Hukum Keluarga Islam sebelum Pendidikan Agama Islam)');
             assertCondition(!str_contains($output, 'Siti Aminah'), 'Mahasiswa yang pernah hadir tidak masuk PDF kehadiran nol');
-            assertCondition(!str_contains($output, 'Dewi Lestari'), 'Mahasiswa tanpa pertemuan terlaksana tidak masuk PDF kehadiran nol');
-            assertCondition(str_contains($output, 'Mahasiswa kehadiran nol: <strong>1</strong>'), 'Ringkasan menghitung satu mahasiswa kehadiran nol');
+            assertCondition(!str_contains($output, 'Eko Prasetyo'), 'Mahasiswa tanpa pertemuan terlaksana tidak masuk PDF kehadiran nol');
+            assertCondition(str_contains($output, 'Mahasiswa kehadiran nol: <strong>2</strong>'), 'Ringkasan menghitung dua mahasiswa kehadiran nol');
             return;
         }
         if ($exportAction === 'export_pdf') {

@@ -1,3 +1,16 @@
+## 2026-12-12 09:21:25 +0700 — Kolom Jurusan tersendiri dan urutan per jurusan pada PDF Kehadiran Nol
+
+**ID** `REKAP-ABSENSI-KEHADIRAN-NOL-JURUSAN`. **Parent Git** `d0d2889`.
+
+**Perubahan dan alasan.** Atas permintaan admin, PDF "Eksport Kehadiran Nol" kini menampilkan Jurusan di kolom tersendiri: nama prodi, dan jenis program di bawahnya. Kelas (dengan hari) dan nama tutor pindah ke bawah nama mahasiswa. Baris diurutkan menurut jurusan (A–Z, prodi kosong di akhir), lalu menurut nama mahasiswa. Export PDF biasa tidak berubah.
+
+**Lokasi snapshot.** Waktu WIB menunjukkan waktu simpan terakhir tiap file. Riwayat waktu edit per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` (09:21:06 WIB), baris 698–711 (`usort` per jurusan lalu nama pada mode `export_pdf_nol`), baris 840–847 (header kolom "Nama Mahasiswa, Kelas & Tutor" dan "Jurusan"), baris 866–876 (sel nama dengan Kelas/Tutor dan sel Jurusan), serta `endif` sesudah sel Kelas & Dosen untuk PDF biasa.
+- `tests/tutorial-rekap-absensi-test.php` (09:21:25 WIB), baris 370–378 (fixture Dewi H = 0 di kelas 20 dan Eko di kelas tanpa pertemuan), baris 381–389 (pemeriksaan kolom Jurusan, letak Kelas/Tutor, urutan jurusan, dan ringkasan dua mahasiswa).
+
+**Verifikasi.** `php -l` untuk kedua file lulus. Tes rekap lulus 64 pemeriksaan, serta mode `export_pdf_nol` (13), `export_pdf` (6), dan `export_csv_mahasiswa` (2). `git diff --check` lulus.
+
 ## 2026-12-12 09:10:36 +0700 — Tambah tombol "Eksport Kehadiran Nol" di rekap absensi tutorial
 
 **ID** `REKAP-ABSENSI-EKSPORT-KEHADIRAN-NOL`. **Parent Git** `4618649`.

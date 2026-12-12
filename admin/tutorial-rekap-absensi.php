@@ -695,6 +695,20 @@ if (isset($_GET['action'])) {
                 static fn(array $st): bool => ($studentSummaries[$st['reg_id']]['held_count'] ?? 0) > 0
                     && ($studentSummaries[$st['reg_id']]['hadir'] ?? 0) === 0
             ));
+            // Urutkan per jurusan (prodi kosong di akhir), lalu nama mahasiswa.
+            usort($filteredStudents, static function (array $a, array $b): int {
+                $jurA = mb_strtolower(trim((string)($a['program_studi'] ?? '')), 'UTF-8');
+                $jurB = mb_strtolower(trim((string)($b['program_studi'] ?? '')), 'UTF-8');
+                if ($jurA !== $jurB) {
+                    if ($jurA === '') return 1;
+                    if ($jurB === '') return -1;
+                    return strcmp($jurA, $jurB);
+                }
+                return strcmp(
+                    mb_strtolower((string)($a['nama_lengkap'] ?? ''), 'UTF-8'),
+                    mb_strtolower((string)($b['nama_lengkap'] ?? ''), 'UTF-8')
+                );
+            });
             $zeroAbsenTotal = 0;
             $zeroIzinSakitTotal = 0;
             foreach ($filteredStudents as $zeroSt) {
@@ -823,8 +837,13 @@ if (isset($_GET['action'])) {
                             <tr>
                                 <th width="26">No</th>
                                 <th width="82">NIM</th>
+                                <?php if ($isZeroAttendanceExport): ?>
+                                <th>Nama Mahasiswa, Kelas &amp; Tutor</th>
+                                <th width="130">Jurusan</th>
+                                <?php else: ?>
                                 <th>Nama Mahasiswa &amp; Prodi</th>
                                 <th>Kelas &amp; Dosen</th>
+                                <?php endif; ?>
                                 <th width="24">P1</th><th width="24">P2</th><th width="24">P3</th><th width="24">P4</th>
                                 <th width="24">P5</th><th width="24">P6</th><th width="24">P7</th><th width="24">P8</th>
                                 <th width="24">H</th><th width="24">I</th><th width="24">S</th><th width="24">A</th>
@@ -844,6 +863,17 @@ if (isset($_GET['action'])) {
                                 <tr>
                                     <td class="text-center"><?= $no++ ?></td>
                                     <td class="mono"><?= htmlspecialchars($st['nim'], ENT_QUOTES, 'UTF-8') ?></td>
+                                    <?php if ($isZeroAttendanceExport): ?>
+                                    <td>
+                                        <strong><?= htmlspecialchars($st['nama_lengkap'], ENT_QUOTES, 'UTF-8') ?></strong><br>
+                                        <span style="color:#475569;">Kelas: <?= htmlspecialchars($st['nama_kelas'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($st['hari'], ENT_QUOTES, 'UTF-8') ?>)</span><br>
+                                        <span style="color:#475569;">Tutor: <?= htmlspecialchars($st['dosen_pengampu'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    </td>
+                                    <td>
+                                        <strong><?= htmlspecialchars(trim((string)($st['program_studi'] ?? '')) !== '' ? $st['program_studi'] : '-', ENT_QUOTES, 'UTF-8') ?></strong><br>
+                                        <span style="color:#475569;"><?= htmlspecialchars($st['jenis_program'] ?? 'Reguler', ENT_QUOTES, 'UTF-8') ?></span>
+                                    </td>
+                                    <?php else: ?>
                                     <td>
                                         <strong><?= htmlspecialchars($st['nama_lengkap'], ENT_QUOTES, 'UTF-8') ?></strong><br>
                                         <span style="color:#475569;"><?= htmlspecialchars($st['program_studi'] ?: '-', ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($st['jenis_program'] ?? 'Reguler', ENT_QUOTES, 'UTF-8') ?>)</span>
@@ -852,6 +882,7 @@ if (isset($_GET['action'])) {
                                         <strong><?= htmlspecialchars($st['nama_kelas'], ENT_QUOTES, 'UTF-8') ?></strong> (<?= htmlspecialchars($st['hari'], ENT_QUOTES, 'UTF-8') ?>)<br>
                                         <span style="color:#475569;"><?= htmlspecialchars($st['dosen_pengampu'], ENT_QUOTES, 'UTF-8') ?></span>
                                     </td>
+                                    <?php endif; ?>
                                     <?php for ($p = 1; $p <= 8; $p++):
                                         $stVal = $attendanceMap[$cid][$uid][$p] ?? 'belum';
                                         $cls = 'st-b'; $lbl = '-';
