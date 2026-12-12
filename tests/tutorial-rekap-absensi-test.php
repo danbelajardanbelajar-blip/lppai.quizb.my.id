@@ -361,11 +361,23 @@ if (($argv[1] ?? '') === 'grade_attendance') {
 
 // Jalankan dengan export_csv_mahasiswa atau export_pdf untuk rute yang memanggil exit.
 $exportAction = $argv[1] ?? '';
-if (in_array($exportAction, ['export_csv_mahasiswa', 'export_pdf'], true)) {
+if (in_array($exportAction, ['export_csv_mahasiswa', 'export_pdf', 'export_pdf_nol'], true)) {
     $currentUserMock = ['id' => 99, 'nama_lengkap' => 'Admin LPPAI', 'role' => 'admin'];
     setFourHeldMeetings($pdoFixture);
+    if ($exportAction === 'export_pdf_nol') {
+        // Budi tidak pernah hadir pada pertemuan terlaksana kelas 10 (H = 0).
+        $pdoFixture->exec("UPDATE tutorial_attendance SET status_hadir = 'absen' WHERE tutorial_class_id = 10 AND user_id = 3");
+    }
     register_shutdown_function(function () use ($exportAction) {
         $output = ob_get_clean();
+        if ($exportAction === 'export_pdf_nol') {
+            assertCondition(str_contains($output, 'DAFTAR MAHASISWA TUTORIAL DENGAN KEHADIRAN NOL'), 'Judul PDF kehadiran nol tampil');
+            assertStudentRow($output, 'Budi Santoso', ['0%', 'Perlu Perhatian']);
+            assertCondition(!str_contains($output, 'Siti Aminah'), 'Mahasiswa yang pernah hadir tidak masuk PDF kehadiran nol');
+            assertCondition(!str_contains($output, 'Dewi Lestari'), 'Mahasiswa tanpa pertemuan terlaksana tidak masuk PDF kehadiran nol');
+            assertCondition(str_contains($output, 'Mahasiswa kehadiran nol: <strong>1</strong>'), 'Ringkasan menghitung satu mahasiswa kehadiran nol');
+            return;
+        }
         if ($exportAction === 'export_pdf') {
             assertStudentRow($output, 'Siti Aminah', ['75% 3/4', 'Memenuhi Syarat']);
             assertStudentRow($output, 'Budi Santoso', ['50% 2/4', 'Perlu Perhatian']);
@@ -434,6 +446,8 @@ assertCondition(strpos($outputAdminMhs, 'Matriks Presensi Kumulatif Mahasiswa') 
 assertCondition(strpos($outputAdminMhs, 'Siti Aminah') !== false, 'Mahasiswa terdaftar muncul di tab mahasiswa admin');
 assertCondition(strpos($outputAdminMhs, 'Budi Santoso') !== false, 'Mahasiswa terdaftar kedua muncul di tab mahasiswa admin');
 assertCondition(strpos($outputAdminMhs, 'export_csv_mahasiswa') !== false, 'Link export CSV mahasiswa tersedia');
+assertCondition(strpos($outputAdminMhs, 'Eksport Kehadiran Nol') !== false && strpos($outputAdminMhs, 'action=export_pdf_nol') !== false, 'Tombol Eksport Kehadiran Nol tersedia di tab mahasiswa');
+assertCondition(strpos($outputAdminMhs, 'Unduh CSV / Excel') < strpos($outputAdminMhs, 'Eksport Kehadiran Nol'), 'Tombol Eksport Kehadiran Nol berada setelah Unduh CSV');
 
 echo "\n=== TEST 4: Admin Rekap Kehadiran Tutorial (Tab Dosen) ===\n";
 $_GET = ['tab' => 'dosen', 'gelombang_id' => 'active'];
@@ -447,6 +461,7 @@ assertCondition(strpos($outputAdminDosen, 'Dr. Ahmad Fauzi, M.Pd.') !== false, '
 assertCondition(strpos($outputAdminDosen, 'Kelas PAI A') !== false, 'Kelas PAI A muncul di laporan dosen');
 assertCondition(strpos($outputAdminDosen, 'Kelas PAI B') !== false, 'Kelas PAI B muncul di laporan dosen');
 assertCondition(strpos($outputAdminDosen, '6/8') !== false, 'Progres 6/8 pertemuan tercatat di Kelas PAI A');
+assertCondition(strpos($outputAdminDosen, 'Eksport Kehadiran Nol') === false, 'Tombol Eksport Kehadiran Nol tidak tampil di tab dosen');
 assertCondition(preg_match('~<td[^>]*data-order="6">\s*<div[^>]*>\s*<span>6/8</span>~', $outputAdminDosen) === 1, 'Progres mengajar diurutkan menurut jumlah pertemuan');
 assertCondition(preg_match('~<td[^>]*data-order="2">\s*<span[^>]*>2</span>\s*<small[^>]*>mhs</small>~', $outputAdminDosen) === 1, 'Jumlah peserta diurutkan secara numerik');
 assertCondition(strpos($outputAdminDosen, 'export_csv_dosen') !== false, 'Link export CSV dosen tersedia');

@@ -1,3 +1,16 @@
+## 2026-12-12 09:10:36 +0700 — Tambah tombol "Eksport Kehadiran Nol" di rekap absensi tutorial
+
+**ID** `REKAP-ABSENSI-EKSPORT-KEHADIRAN-NOL`. **Parent Git** `4618649`.
+
+**Perubahan dan alasan.** Admin butuh PDF khusus mahasiswa yang belum pernah hadir. Tombol baru "🚫 Eksport Kehadiran Nol" tampil di kanan "Unduh CSV / Excel" pada tab Mahasiswa. Tombol membuka aksi `export_pdf_nol`, yang memakai template Export PDF yang sama dengan filter aktif (periode, kelas, dosen, hari, jurusan, status, kata kunci). Daftar hanya berisi mahasiswa dengan H = 0 dari pertemuan yang sudah terlaksana. Mahasiswa di kelas yang belum punya pertemuan terlaksana tidak ikut, karena belum bisa dinilai kehadirannya. Judul dokumen menjadi "DAFTAR MAHASISWA TUTORIAL DENGAN KEHADIRAN NOL", dan kotak ringkasan menampilkan jumlah mahasiswa, total Alpa, dan total Izin/Sakit.
+
+**Lokasi snapshot.** Waktu WIB menunjukkan waktu simpan terakhir tiap file. Riwayat waktu edit per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` (09:10:05 WIB), baris 688–704 pada handler ekspor PDF (mode `export_pdf_nol` dan penyaringan H = 0), baris 723–727 (judul dokumen), baris 837 (pesan data kosong), baris 885–893 dan `endif` setelah ringkasan rekap (kotak ringkasan kehadiran nol), baris 1146 (`$exportZeroPdfUrl`), baris 1154–1158 (tombol di header halaman).
+- `tests/tutorial-rekap-absensi-test.php` (09:10:36 WIB), baris 364–380 (mode CLI `export_pdf_nol`), baris 449–450 (tombol ada di tab Mahasiswa, setelah Unduh CSV), baris 464 (tombol tidak tampil di tab Dosen).
+
+**Verifikasi.** `php -l` untuk kedua file lulus. `tests/tutorial-rekap-absensi-test.php` lulus 64 pemeriksaan, serta mode `export_pdf_nol` (6), `export_pdf` (6), dan `export_csv_mahasiswa` (2). `git diff --check` lulus.
+
 ## 2026-12-12 08:58:20 +0700 — Perbaiki sortir angka lintas halaman pada rekap absensi tutorial
 
 **ID** `REKAP-ABSENSI-SORT-LINTAS-HALAMAN`. **Parent Git** `2238579`.

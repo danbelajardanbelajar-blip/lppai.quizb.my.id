@@ -685,7 +685,24 @@ if (isset($_GET['action'])) {
         exit;
     }
 
-    if ($_GET['action'] === 'export_pdf') {
+    if ($_GET['action'] === 'export_pdf' || $_GET['action'] === 'export_pdf_nol') {
+        // Mode "Kehadiran Nol": hanya mahasiswa dengan 0 kali hadir dari pertemuan yang sudah terlaksana.
+        $isZeroAttendanceExport = $_GET['action'] === 'export_pdf_nol';
+        if ($isZeroAttendanceExport) {
+            $activeTab = 'mahasiswa';
+            $filteredStudents = array_values(array_filter(
+                $filteredStudents,
+                static fn(array $st): bool => ($studentSummaries[$st['reg_id']]['held_count'] ?? 0) > 0
+                    && ($studentSummaries[$st['reg_id']]['hadir'] ?? 0) === 0
+            ));
+            $zeroAbsenTotal = 0;
+            $zeroIzinSakitTotal = 0;
+            foreach ($filteredStudents as $zeroSt) {
+                $zeroSum = $studentSummaries[$zeroSt['reg_id']];
+                $zeroAbsenTotal += $zeroSum['absen'];
+                $zeroIzinSakitTotal += $zeroSum['izin'] + $zeroSum['sakit'];
+            }
+        }
         $dtNow = new DateTime('now', new DateTimeZone('Asia/Jakarta'));
         $indonesianMonths = [
             1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
@@ -703,9 +720,11 @@ if (isset($_GET['action'])) {
             ? ($classLookup[$selectedClassId]['nama_kelas'] . ' (' . $classLookup[$selectedClassId]['hari'] . ', ' . $classLookup[$selectedClassId]['jam'] . ')')
             : 'Semua Kelas';
         $statusLabel = $studentStatusFilters[$selectedStatus];
-        $docTitle = $activeTab === 'dosen'
-            ? 'REKAPITULASI KEHADIRAN MENGAJAR DOSEN TUTORIAL'
-            : 'REKAPITULASI KEHADIRAN MAHASISWA TUTORIAL';
+        $docTitle = $isZeroAttendanceExport
+            ? 'DAFTAR MAHASISWA TUTORIAL DENGAN KEHADIRAN NOL'
+            : ($activeTab === 'dosen'
+                ? 'REKAPITULASI KEHADIRAN MENGAJAR DOSEN TUTORIAL'
+                : 'REKAPITULASI KEHADIRAN MAHASISWA TUTORIAL');
         ?>
         <!DOCTYPE html>
         <html lang="id">
@@ -815,7 +834,7 @@ if (isset($_GET['action'])) {
                         </thead>
                         <tbody>
                             <?php if (empty($filteredStudents)): ?>
-                                <tr><td colspan="18" class="text-center" style="padding:14px;">Tidak ada data mahasiswa yang cocok dengan filter aktif.</td></tr>
+                                <tr><td colspan="18" class="text-center" style="padding:14px;"><?= $isZeroAttendanceExport ? 'Tidak ada mahasiswa dengan kehadiran nol pada filter aktif.' : 'Tidak ada data mahasiswa yang cocok dengan filter aktif.' ?></td></tr>
                             <?php else: ?>
                                 <?php $no = 1; foreach ($filteredStudents as $st):
                                     $cid = (int)$st['tutorial_class_id'];
@@ -863,6 +882,15 @@ if (isset($_GET['action'])) {
                     </table>
 
                     <div class="doc-footer-area">
+                        <?php if ($isZeroAttendanceExport): ?>
+                        <div class="rekap-box">
+                            <strong>Ringkasan Kehadiran Nol:</strong><br>
+                            • Mahasiswa kehadiran nol: <strong><?= count($filteredStudents) ?></strong> mahasiswa<br>
+                            • Kriteria: sudah ada pertemuan terlaksana, tetapi belum pernah hadir (H = 0)<br>
+                            • Total Alpa (A): <strong><?= $zeroAbsenTotal ?></strong> pertemuan<br>
+                            • Total Izin/Sakit: <strong><?= $zeroIzinSakitTotal ?></strong> pertemuan
+                        </div>
+                        <?php else: ?>
                         <div class="rekap-box">
                             <strong>Ringkasan Rekap Mahasiswa:</strong><br>
                             • Total Peserta: <strong><?= count($filteredStudents) ?></strong> mahasiswa<br>
@@ -871,6 +899,7 @@ if (isset($_GET['action'])) {
                             • Belum ada pertemuan: <strong><?= $studentStatusCounts['belum'] ?></strong> mahasiswa<br>
                             • Rata-rata Kehadiran: <strong><?= $avgStudentAttendance ?></strong>
                         </div>
+                        <?php endif; ?>
                         <div class="signature-box">
                             Lamongan, <?= htmlspecialchars($signatureDate, ENT_QUOTES, 'UTF-8') ?><br>
                             <strong>Koordinator Tutorial LPPAI</strong>
@@ -1114,6 +1143,7 @@ include __DIR__ . '/../includes/header.php';
             <?php
             $exportUrl = '?' . $baseFilterQuery . '&action=' . ($activeTab === 'dosen' ? 'export_csv_dosen' : 'export_csv_mahasiswa');
             $exportPdfUrl = '?' . $baseFilterQuery . '&action=export_pdf&print=1';
+            $exportZeroPdfUrl = '?' . http_build_query(['tab' => 'mahasiswa'] + $rekapFilters) . '&action=export_pdf_nol&print=1';
             ?>
             <a href="<?= htmlspecialchars($exportPdfUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" data-no-spa class="btn" style="background:#dc2626; color:#ffffff; border:1px solid #b91c1c; font-weight:600; display:inline-flex; align-items:center; gap:6px;">
                 📄 Export PDF
@@ -1121,6 +1151,11 @@ include __DIR__ . '/../includes/header.php';
             <a href="<?= htmlspecialchars($exportUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-primary" style="font-weight:600; display:inline-flex; align-items:center; gap:6px;">
                 📥 Unduh CSV / Excel
             </a>
+            <?php if ($activeTab === 'mahasiswa'): ?>
+            <a href="<?= htmlspecialchars($exportZeroPdfUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" data-no-spa class="btn" title="Export PDF mahasiswa yang belum pernah hadir (H = 0) pada pertemuan yang sudah terlaksana" style="background:#7f1d1d; color:#ffffff; border:1px solid #450a0a; font-weight:600; display:inline-flex; align-items:center; gap:6px;">
+                🚫 Eksport Kehadiran Nol
+            </a>
+            <?php endif; ?>
         </div>
     </div>
 </div>
