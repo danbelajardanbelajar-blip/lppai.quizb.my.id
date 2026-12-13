@@ -1,3 +1,17 @@
+## 2026-12-13 22:27:01 +0700 — Gabung kolom Prodi ke kolom Nama/NIM di Kelola Nilai (Lama)
+
+**ID** `KELOLA-NILAI-GABUNG-PRODI`. **Parent Git** `7b26e95`.
+
+**Perubahan dan alasan.** Atas permintaan admin, tabel "Data Nilai & Transkrip Kelulusan" pada `admin/kelola-nilai.php` kini menyatukan Prodi (Jurusan) ke kolom "Nama Mahasiswa / NIM / Prodi": nama tebal (link profil), lalu NIM dan prodi masing-masing satu baris kecil abu-abu di bawahnya. Kolom Jurusan tersendiri dihapus agar tabel lebih ringkas. Filter dropdown Jurusan dan pencarian server tidak berubah. Indeks `columnDefs` DataTables dan peta sortir server digeser satu kolom (kolom gabungan diurutkan berdasarkan nama); urutan default (indeks 0 → NIM) tetap.
+
+**Lokasi snapshot.** Waktu WIB adalah waktu simpan terakhir tiap file (ketiganya disimpan dalam satu skrip). Riwayat waktu edit per baris tidak tersedia.
+
+- `admin/ajax-kelola-nilai.php` (2026-12-13 22:27:01 WIB): baris 31–46 baru (komentar dan peta `$columns`: `3 => 'u.program_studi'` dihapus, kolom 3–12 bergeser); baris 211–212 baru (sel gabungan menambah `<div class="kn-prodi">`, sel Jurusan terpisah dihapus).
+- `admin/kelola-nilai.php` (2026-12-13 22:27:01 WIB): baris 232 baru (header "Nama Mahasiswa / NIM / Prodi"; header Jurusan dihapus); baris 435–437 baru (`columnDefs`: orderable `[0, 1, 13]`, text-center `[0, 3 … 13]`).
+- `tests/admin-tables-jenis-program-test.php` (2026-12-13 22:27:01 WIB): baris 21 dan 24 (string `columnDefs` dan `3 => 'u.jenis_program'`).
+
+**Verifikasi.** `php -l` (PHP 8.3 portabel) lulus untuk ketiga file. Tes `admin-tables-jenis-program-test` (38 pola), `pretes-sync-kelola-nilai-test`, dan `menu-layout-test` lulus. `user-jenis-program-test` gagal pada `admin/dashboard.php` (file yang tidak diubah; kegagalan sudah ada sebelumnya). Jumlah `<th>` tabel (14) sama dengan jumlah sel per baris endpoint (14). `git diff --check` lulus.
+
 ## 2026-12-13 22:13:05 +0700 — Gabung kolom Nama/NIM dan hapus kolom Kelulusan di Kelola Nilai (Lama)
 
 **ID** `KELOLA-NILAI-GABUNG-NIM-TANPA-KELULUSAN`. **Parent Git** `96dc5f0`.

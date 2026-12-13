@@ -28,22 +28,22 @@ $orderDir = $_POST['order'][0]['dir'] ?? $_GET['order'][0]['dir'] ?? 'asc';
 $orderDir = (strtolower($orderDir) === 'desc') ? 'DESC' : 'ASC';
 
 // Kolom yang bisa di-sort (indeks mengikuti <thead> di kelola-nilai.php).
-// Kolom 2 menggabungkan Nama Mahasiswa + NIM; kolom Kelulusan dihapus karena semua baris sudah LULUS.
+// Kolom 2 menggabungkan Nama Mahasiswa + NIM + Prodi (urut berdasarkan nama);
+// kolom Kelulusan dihapus karena semua baris sudah LULUS.
 $columns = [
     0 => 'u.nim',
     1 => 'u.nim',
     2 => 'u.nama_lengkap',
-    3 => 'u.program_studi',
-    4 => 'u.jenis_program',
-    5 => 'tr.tahun_ajaran',
-    6 => 'tr.tipe_nilai',
-    7 => 'nilai_thaharah',
-    8 => 'nilai_shalat',
-    9 => 'nilai_surat_pendek',
-    10 => 'nilai_amaliyah',
-    11 => 'nilai_jenazah',
-    12 => 'nilai_ujian_tulis',
-    13 => '((IFNULL(tr.nilai_thaharah,0) + IFNULL(tr.nilai_shalat,0) + IFNULL(tr.nilai_surat_pendek,0) + IFNULL(tr.nilai_amaliyah,0) + IFNULL(tr.nilai_jenazah,0) + IFNULL(tr.nilai_ujian_tulis,0)) / NULLIF((IF(tr.nilai_thaharah IS NULL,0,1) + IF(tr.nilai_shalat IS NULL,0,1) + IF(tr.nilai_surat_pendek IS NULL,0,1) + IF(tr.nilai_amaliyah IS NULL,0,1) + IF(tr.nilai_jenazah IS NULL,0,1) + IF(tr.nilai_ujian_tulis IS NULL,0,1)), 0))'
+    3 => 'u.jenis_program',
+    4 => 'tr.tahun_ajaran',
+    5 => 'tr.tipe_nilai',
+    6 => 'nilai_thaharah',
+    7 => 'nilai_shalat',
+    8 => 'nilai_surat_pendek',
+    9 => 'nilai_amaliyah',
+    10 => 'nilai_jenazah',
+    11 => 'nilai_ujian_tulis',
+    12 => '((IFNULL(tr.nilai_thaharah,0) + IFNULL(tr.nilai_shalat,0) + IFNULL(tr.nilai_surat_pendek,0) + IFNULL(tr.nilai_amaliyah,0) + IFNULL(tr.nilai_jenazah,0) + IFNULL(tr.nilai_ujian_tulis,0)) / NULLIF((IF(tr.nilai_thaharah IS NULL,0,1) + IF(tr.nilai_shalat IS NULL,0,1) + IF(tr.nilai_surat_pendek IS NULL,0,1) + IF(tr.nilai_amaliyah IS NULL,0,1) + IF(tr.nilai_jenazah IS NULL,0,1) + IF(tr.nilai_ujian_tulis IS NULL,0,1)), 0))'
 ];
 
 $orderBy = $columns[$orderColIndex] ?? 'u.nama_lengkap';
@@ -208,8 +208,8 @@ foreach ($data as $i => $row) {
         $checkbox,
         $start + $i + 1, // Nomor urut
         '<strong>' . adminUserProfileLink($row['nama_lengkap'], $row['user_id']) . '</strong>'
-            . '<div class="kn-nim" style="font-size:12px; color:#64748b; margin-top:2px;">' . htmlspecialchars($row['nim'] ?: '-') . '</div>',
-        htmlspecialchars($row['program_studi'] ?: '-'),
+            . '<div class="kn-nim" style="font-size:12px; color:#64748b; margin-top:2px;">' . htmlspecialchars($row['nim'] ?: '-') . '</div>'
+            . '<div class="kn-prodi" style="font-size:12px; color:#64748b;">' . htmlspecialchars($row['program_studi'] ?: '-') . '</div>',
         renderJenisProgramBadge($row['jenis_program'] ?? 'Reguler', true),
         htmlspecialchars($row['tahun_ajaran'] ?: '-'),
         htmlspecialchars(ucwords($row['tipe_nilai'] ?? '-')),

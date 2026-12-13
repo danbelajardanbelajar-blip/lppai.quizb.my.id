@@ -229,8 +229,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <tr>
                         <th style="width: 30px; text-align: center;"><input type="checkbox" id="checkAll"></th>
                         <th style="width: 40px;">No</th>
-                        <th>Nama Mahasiswa / NIM</th>
-                        <th>Jurusan</th>
+                        <th>Nama Mahasiswa / NIM / Prodi</th>
                         <th>Program</th>
                         <th>Tahun Ajaran</th>
                         <th>Tipe</th>
@@ -433,9 +432,9 @@ $(document).ready(function() {
             "processing": "Sedang memuat data..."
         },
         "columnDefs": [
-            // Kolom: 0 Checkbox, 1 No, 2 Nama/NIM, 3 Jurusan, 4 Program, 5 Tahun Ajaran, 6 Tipe, 7-12 Nilai, 13 NA, 14 Aksi
-            { "orderable": false, "targets": [0, 1, 14] }, // Disable sorting pada Checkbox, No dan Aksi
-            { "className": "text-center", "targets": [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] }
+            // Kolom: 0 Checkbox, 1 No, 2 Nama/NIM/Prodi, 3 Program, 4 Tahun Ajaran, 5 Tipe, 6-11 Nilai, 12 NA, 13 Aksi
+            { "orderable": false, "targets": [0, 1, 13] }, // Disable sorting pada Checkbox, No dan Aksi
+            { "className": "text-center", "targets": [0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] }
         ]
     });
 
