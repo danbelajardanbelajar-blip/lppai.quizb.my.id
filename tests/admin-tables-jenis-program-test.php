@@ -18,10 +18,10 @@ $checks = [
     ],
     'admin/kelola-nilai.php' => [
         '<th>Program</th>',
-        '"className": "text-center", "targets": [0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]'
+        '"className": "text-center", "targets": [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]'
     ],
     'admin/ajax-kelola-nilai.php' => [
-        "5 => 'u.jenis_program'",
+        "4 => 'u.jenis_program'",
         "renderJenisProgramBadge(\$row['jenis_program'] ?? 'Reguler', true)"
     ],
     'admin/pengambilan-sertifikat.php' => [

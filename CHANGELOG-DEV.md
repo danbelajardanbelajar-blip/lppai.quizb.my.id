@@ -1,3 +1,17 @@
+## 2026-12-13 22:13:05 +0700 — Gabung kolom Nama/NIM dan hapus kolom Kelulusan di Kelola Nilai (Lama)
+
+**ID** `KELOLA-NILAI-GABUNG-NIM-TANPA-KELULUSAN`. **Parent Git** `96dc5f0`.
+
+**Perubahan dan alasan.** Atas permintaan admin, tabel "Data Nilai & Transkrip Kelulusan" pada `admin/kelola-nilai.php` kini menggabungkan NIM ke kolom "Nama Mahasiswa / NIM": nama tetap tebal dan bisa diklik ke profil, NIM tampil kecil abu-abu di bawahnya. Kolom Kelulusan dihapus karena query server sudah hanya mengambil mahasiswa LULUS, sehingga isinya selalu "Lulus". Dropdown "Status Kelulusan" (`#filterLulus`) juga dihapus: pilihan "Tidak Lulus"/"Belum Lengkap" selalu kosong dan "Lulus" tidak mengubah hasil. Parameter `filterLulus` di endpoint ikut dihapus. Indeks kolom DataTables (orderable, text-center) dan peta sortir server digeser satu kolom; urutan default (indeks 0 → NIM) tetap. Pencarian server tetap mencakup NIM dan nama. Checkbox/aksi massal memakai `value` reg_id, jadi tidak terpengaruh indeks; halaman ini tidak memakai ekspor/print DataTables.
+
+**Lokasi snapshot.** Waktu WIB menunjukkan waktu simpan terakhir tiap file. Riwayat waktu edit per baris tidak tersedia.
+
+- `admin/ajax-kelola-nilai.php` (2026-12-13 22:11:34 WIB): baris 25 lama (`$filterLulus`) dihapus; baris 31–48 lama → 30–47 baru (peta `$columns` sortir: 2 = nama, 3–13 bergeser); baris 90–96 lama (blok filter Lulus) dihapus; baris 219–220 lama → 210–211 baru (sel Nama + NIM); baris 232 lama (`$lulus_status` di data baris) dihapus.
+- `admin/kelola-nilai.php` (2026-12-13 22:11:46 WIB): baris 222–230 lama (dropdown Status Kelulusan) dihapus; baris 241–242 lama → 232 baru (header "Nama Mahasiswa / NIM"); baris 254 lama (header Kelulusan) dihapus; baris 438 lama (`d.filterLulus`) dihapus; baris 448–449 lama → 436–438 baru (`columnDefs`); baris 454 lama → 443 baru (listener filter).
+- `tests/admin-tables-jenis-program-test.php` (2026-12-13 22:11:46 WIB): baris 21 dan 24 (string `columnDefs` dan `4 => 'u.jenis_program'` disesuaikan).
+
+**Verifikasi.** PHP CLI tidak tersedia di mesin lokal ini, jadi `php -l` belum dijalankan; diff PHP ditinjau manual (hanya penghapusan elemen array dan penggabungan string). Script inline halaman lulus `node --check` (tag `<?= ?>` diganti placeholder). String yang diperiksa `tests/admin-tables-jenis-program-test.php` dicocokkan dengan grep (ada tepat satu kali). Jumlah `<th>` tabel (15) sama dengan jumlah sel per baris dari endpoint (15). `git diff --check` lulus.
+
 ## 2026-12-12 09:21:25 +0700 — Kolom Jurusan tersendiri dan urutan per jurusan pada PDF Kehadiran Nol
 
 **ID** `REKAP-ABSENSI-KEHADIRAN-NOL-JURUSAN`. **Parent Git** `d0d2889`.

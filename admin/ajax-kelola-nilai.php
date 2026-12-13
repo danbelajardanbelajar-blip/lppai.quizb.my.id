@@ -22,29 +22,28 @@ $filterTahunAjaran = $_POST['filterTahunAjaran'] ?? '';
 $filterTipeNilai = $_POST['filterTipeNilai'] ?? '';
 $filterJurusan = $_POST['filterJurusan'] ?? '';
 $filterJenisProgram = $_POST['filterJenisProgram'] ?? '';
-$filterLulus = $_POST['filterLulus'] ?? '';
 
 $orderColIndex = $_POST['order'][0]['column'] ?? $_GET['order'][0]['column'] ?? 1;
 $orderDir = $_POST['order'][0]['dir'] ?? $_GET['order'][0]['dir'] ?? 'asc';
 $orderDir = (strtolower($orderDir) === 'desc') ? 'DESC' : 'ASC';
 
-// Kolom yang bisa di-sort
+// Kolom yang bisa di-sort (indeks mengikuti <thead> di kelola-nilai.php).
+// Kolom 2 menggabungkan Nama Mahasiswa + NIM; kolom Kelulusan dihapus karena semua baris sudah LULUS.
 $columns = [
     0 => 'u.nim',
     1 => 'u.nim',
-    2 => 'u.nim',
-    3 => 'u.nama_lengkap',
-    4 => 'u.program_studi',
-    5 => 'u.jenis_program',
-    6 => 'tr.tahun_ajaran',
-    7 => 'tr.tipe_nilai',
-    8 => 'nilai_thaharah',
-    9 => 'nilai_shalat',
-    10 => 'nilai_surat_pendek',
-    11 => 'nilai_amaliyah',
-    12 => 'nilai_jenazah',
-    13 => 'nilai_ujian_tulis',
-    14 => '((IFNULL(tr.nilai_thaharah,0) + IFNULL(tr.nilai_shalat,0) + IFNULL(tr.nilai_surat_pendek,0) + IFNULL(tr.nilai_amaliyah,0) + IFNULL(tr.nilai_jenazah,0) + IFNULL(tr.nilai_ujian_tulis,0)) / NULLIF((IF(tr.nilai_thaharah IS NULL,0,1) + IF(tr.nilai_shalat IS NULL,0,1) + IF(tr.nilai_surat_pendek IS NULL,0,1) + IF(tr.nilai_amaliyah IS NULL,0,1) + IF(tr.nilai_jenazah IS NULL,0,1) + IF(tr.nilai_ujian_tulis IS NULL,0,1)), 0))'
+    2 => 'u.nama_lengkap',
+    3 => 'u.program_studi',
+    4 => 'u.jenis_program',
+    5 => 'tr.tahun_ajaran',
+    6 => 'tr.tipe_nilai',
+    7 => 'nilai_thaharah',
+    8 => 'nilai_shalat',
+    9 => 'nilai_surat_pendek',
+    10 => 'nilai_amaliyah',
+    11 => 'nilai_jenazah',
+    12 => 'nilai_ujian_tulis',
+    13 => '((IFNULL(tr.nilai_thaharah,0) + IFNULL(tr.nilai_shalat,0) + IFNULL(tr.nilai_surat_pendek,0) + IFNULL(tr.nilai_amaliyah,0) + IFNULL(tr.nilai_jenazah,0) + IFNULL(tr.nilai_ujian_tulis,0)) / NULLIF((IF(tr.nilai_thaharah IS NULL,0,1) + IF(tr.nilai_shalat IS NULL,0,1) + IF(tr.nilai_surat_pendek IS NULL,0,1) + IF(tr.nilai_amaliyah IS NULL,0,1) + IF(tr.nilai_jenazah IS NULL,0,1) + IF(tr.nilai_ujian_tulis IS NULL,0,1)), 0))'
 ];
 
 $orderBy = $columns[$orderColIndex] ?? 'u.nama_lengkap';
@@ -85,14 +84,6 @@ if ($filterJurusan !== '') {
 if ($filterJenisProgram !== '') {
     $fromClause .= " AND u.jenis_program = ?";
     $whereParams[] = normalizeJenisProgram($filterJenisProgram);
-}
-
-if ($filterLulus !== '') {
-    // Karena query utama sudah dilimit hanya LULUS, filter ini sebenarnya tidak akan berfungsi untuk 'tidak_lulus' atau 'belum_lengkap'.
-    // Namun kita tetap pertahankan untuk menghindari error pada frontend jika filter dikirimkan.
-    if ($filterLulus === 'lulus') {
-        $fromClause .= " AND $isLulusSQL";
-    }
 }
 
 // 1. Get Total Records (without filtering)
@@ -216,8 +207,8 @@ foreach ($data as $i => $row) {
     $response['data'][] = [
         $checkbox,
         $start + $i + 1, // Nomor urut
-        htmlspecialchars($row['nim'] ?: '-'),
-        '<strong>' . adminUserProfileLink($row['nama_lengkap'], $row['user_id']) . '</strong>',
+        '<strong>' . adminUserProfileLink($row['nama_lengkap'], $row['user_id']) . '</strong>'
+            . '<div class="kn-nim" style="font-size:12px; color:#64748b; margin-top:2px;">' . htmlspecialchars($row['nim'] ?: '-') . '</div>',
         htmlspecialchars($row['program_studi'] ?: '-'),
         renderJenisProgramBadge($row['jenis_program'] ?? 'Reguler', true),
         htmlspecialchars($row['tahun_ajaran'] ?: '-'),
@@ -229,7 +220,6 @@ foreach ($data as $i => $row) {
         $row['nilai_jenazah'] ?? '-',
         $row['nilai_ujian_tulis'] ?? '-',
         '<strong>' . ($nilai_akhir ?? '-') . '</strong>',
-        $lulus_status,
         $editBtn
     ];
 }

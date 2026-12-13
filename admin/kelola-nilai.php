@@ -219,15 +219,6 @@ require_once __DIR__ . '/../includes/header.php';
                         <option value="RPL">RPL</option>
                     </select>
                 </div>
-                <div style="flex: 1; min-width: 180px;">
-                    <label class="filter-label">🎓 Status Kelulusan</label>
-                    <select id="filterLulus" class="premium-filter">
-                        <option value="">Semua Status</option>
-                        <option value="lulus">Lulus</option>
-                        <option value="tidak_lulus">Tidak Lulus</option>
-                        <option value="belum_lengkap">Belum Lengkap</option>
-                    </select>
-                </div>
             </div>
         </div>
 
@@ -238,8 +229,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <tr>
                         <th style="width: 30px; text-align: center;"><input type="checkbox" id="checkAll"></th>
                         <th style="width: 40px;">No</th>
-                        <th>NIM</th>
-                        <th>Nama Mahasiswa</th>
+                        <th>Nama Mahasiswa / NIM</th>
                         <th>Jurusan</th>
                         <th>Program</th>
                         <th>Tahun Ajaran</th>
@@ -251,7 +241,6 @@ require_once __DIR__ . '/../includes/header.php';
                         <th title="Nilai Jenazah">Jnz</th>
                         <th title="Ujian Tulis">UT</th>
                         <th title="Nilai Akhir">NA</th>
-                        <th>Kelulusan</th>
                         <th>Aksi</th>
                     </tr>
                 </thead>
@@ -435,7 +424,6 @@ $(document).ready(function() {
                 d.filterTipeNilai = $('#filterTipeNilai').val();
                 d.filterJurusan = $('#filterJurusan').val();
                 d.filterJenisProgram = $('#filterJenisProgram').val();
-                d.filterLulus = $('#filterLulus').val();
             }
         },
         "pageLength": 10,
@@ -445,13 +433,14 @@ $(document).ready(function() {
             "processing": "Sedang memuat data..."
         },
         "columnDefs": [
-            { "orderable": false, "targets": [0, 1, 16] }, // Disable sorting pada Checkbox, No dan Aksi
-            { "className": "text-center", "targets": [0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] }
+            // Kolom: 0 Checkbox, 1 No, 2 Nama/NIM, 3 Jurusan, 4 Program, 5 Tahun Ajaran, 6 Tipe, 7-12 Nilai, 13 NA, 14 Aksi
+            { "orderable": false, "targets": [0, 1, 14] }, // Disable sorting pada Checkbox, No dan Aksi
+            { "className": "text-center", "targets": [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] }
         ]
     });
 
     // Event listener untuk filter dropdown
-    $('#filterTahunAjaran, #filterTipeNilai, #filterJurusan, #filterJenisProgram, #filterLulus').on('change', function() {
+    $('#filterTahunAjaran, #filterTipeNilai, #filterJurusan, #filterJenisProgram').on('change', function() {
         table.ajax.reload();
     });
 
