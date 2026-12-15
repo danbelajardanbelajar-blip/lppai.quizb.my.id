@@ -2234,9 +2234,12 @@ include __DIR__ . '/../includes/header.php';
             display: none;
             position: fixed;
             inset: 0;
+            width: 100vw;
+            height: 100vh;
+            box-sizing: border-box;
             background: rgba(15, 23, 42, 0.86);
             backdrop-filter: blur(4px);
-            z-index: 9999;
+            z-index: 99999;
             align-items: center;
             justify-content: center;
             padding: 16px;
@@ -2421,6 +2424,9 @@ include __DIR__ . '/../includes/header.php';
         <script>
         (function () {
             var modal = document.getElementById('adminFacePreviewModal');
+            if (modal && modal.parentNode !== document.body) {
+                document.body.appendChild(modal);
+            }
             var stage = document.getElementById('afpStage');
             var img = document.getElementById('adminFacePreviewImg');
             var titleEl = document.getElementById('adminFacePreviewTitle');
@@ -2496,6 +2502,9 @@ include __DIR__ . '/../includes/header.php';
             }
 
             function openModal(url, title, indexOverride) {
+                if (modal && modal.parentNode !== document.body) {
+                    document.body.appendChild(modal);
+                }
                 items = collectItems();
                 if (typeof indexOverride === 'number' && indexOverride >= 0 && indexOverride < items.length) {
                     currentIndex = indexOverride;

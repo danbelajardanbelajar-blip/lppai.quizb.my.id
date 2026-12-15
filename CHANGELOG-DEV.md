@@ -1,3 +1,15 @@
+## 2026-12-16 04:45:25 +0700 — Pindahkan modal Face Review ke document.body agar terpusat penuh di viewport
+
+**ID** `CBT-FACE-REVIEW-VIEWER-PORTAL`. **Parent Git** `36e95e6`.
+
+**Perubahan dan alasan.** Pada tampilan live, `#adminFacePreviewModal` masih berada di dalam kontainer halaman admin yang memiliki konteks positioning tersendiri sehingga `position: fixed; inset: 0` tidak menutupi sidebar dan kotak modal terdorong ke bagian bawah layar hingga terpotong. Modal kini dipindahkan ke `document.body` saat inisialisasi dan saat dibuka, serta diberi `width: 100vw; height: 100vh; box-sizing: border-box; z-index: 99999` pada `.afp-backdrop` agar selalu terpusat penuh di viewport.
+
+**Lokasi snapshot.** Waktu WIB menunjukkan waktu simpan terakhir file. Riwayat waktu edit per baris tidak tersedia.
+
+- `admin/tutorial-rpl-cbt.php` (2026-12-16 04:45:10 WIB): baris 2233–2246 baru (`.afp-backdrop` dengan `100vw`/`100vh`, `box-sizing: border-box`, dan `z-index: 99999`); baris 2426–2429 dan 2515–2517 baru (memindahkan `#adminFacePreviewModal` ke `document.body`).
+
+**Verifikasi.** `git diff --check` lulus untuk `admin/tutorial-rpl-cbt.php`. `node --check` pada skrip inline lulus (`JS_SYNTAX_OK`). PHP CLI tidak tersedia di mesin lokal ini; `php -l` dijalankan di server setelah deploy.
+
 ## 2026-12-16 04:31:30 +0700 — Tingkatkan modal Face Review menjadi viewer foto modern
 
 **ID** `CBT-FACE-REVIEW-MODERN-VIEWER`. **Parent Git** `6c9a4fe`.
