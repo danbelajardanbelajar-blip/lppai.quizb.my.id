@@ -2127,13 +2127,24 @@ include __DIR__ . '/../includes/header.php';
                                     </td>
                                     <td style="text-align:center;">
                                         <?php if ($fr['ref_photo'] !== ''): ?>
-                                            <?php $photoUrl = BASE_URL . '/' . ltrim($fr['ref_photo'], '/'); ?>
-                                            <img src="<?= htmlspecialchars($photoUrl, ENT_QUOTES, 'UTF-8') ?>"
-                                                 alt="Foto acuan <?= sanitize($fr['nama_lengkap']) ?>"
-                                                 loading="lazy"
-                                                 onclick="openAdminFacePreviewModal(<?= htmlspecialchars(json_encode($photoUrl), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($fr['nama_lengkap'] . ' (' . $fr['nim'] . ')'), ENT_QUOTES, 'UTF-8') ?>)"
-                                                 style="width:60px; height:76px; object-fit:cover; border-radius:8px; border:1px solid #cbd5e1; cursor:zoom-in;"
-                                                 title="Klik untuk memperbesar foto">
+                                            <?php
+                                                $photoUrl = BASE_URL . '/' . ltrim($fr['ref_photo'], '/');
+                                                $photoTitle = $fr['nama_lengkap'] . ' (' . $fr['nim'] . ')';
+                                            ?>
+                                            <button type="button"
+                                                    class="face-thumb-btn"
+                                                    data-face-preview="1"
+                                                    data-url="<?= htmlspecialchars($photoUrl, ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-title="<?= htmlspecialchars($photoTitle, ENT_QUOTES, 'UTF-8') ?>"
+                                                    onclick="openAdminFacePreviewFromTrigger(this)"
+                                                    aria-label="Perbesar foto acuan <?= sanitize($fr['nama_lengkap']) ?>"
+                                                    title="Klik untuk memperbesar foto"
+                                                    style="padding:0; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; cursor:zoom-in; display:inline-flex; overflow:hidden; line-height:0;">
+                                                <img src="<?= htmlspecialchars($photoUrl, ENT_QUOTES, 'UTF-8') ?>"
+                                                     alt="Foto acuan <?= sanitize($fr['nama_lengkap']) ?>"
+                                                     loading="lazy"
+                                                     style="width:60px; height:76px; object-fit:cover; display:block;">
+                                            </button>
                                         <?php elseif ($fr['face_status'] === 'waiting_reset'): ?>
                                             <span class="bank-badge" style="background:#fef3c7;color:#92400e">🔄 Menunggu Upload Ulang</span>
                                         <?php else: ?>
@@ -2217,26 +2228,426 @@ include __DIR__ . '/../includes/header.php';
             </div>
         </section>
 
-        <!-- Modal Perbesar Foto Acuan -->
-        <div id="adminFacePreviewModal" onclick="if(event.target===this) closeAdminFacePreviewModal()" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.75); z-index:9999; align-items:center; justify-content:center; padding:20px;">
-            <div style="background:#ffffff; border-radius:14px; max-width:440px; width:100%; padding:18px; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.3);">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                    <strong id="adminFacePreviewTitle" style="font-size:14px; color:#0f172a;"></strong>
-                    <button type="button" onclick="closeAdminFacePreviewModal()" style="border:none; background:#f1f5f9; color:#334155; border-radius:6px; padding:4px 10px; cursor:pointer; font-weight:700;">✕</button>
+        <!-- Modal Viewer Foto Acuan Modern -->
+        <style>
+        .afp-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.86);
+            backdrop-filter: blur(4px);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .afp-dialog {
+            background: #0f172a;
+            color: #f8fafc;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 14px;
+            width: min(94vw, 960px);
+            height: min(90vh, 760px);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.55);
+        }
+        .afp-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 16px;
+            background: #1e293b;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+            flex-wrap: wrap;
+        }
+        .afp-title-wrap {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+            flex: 1 1 200px;
+        }
+        .afp-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #f8fafc;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .afp-counter {
+            font-size: 12px;
+            font-weight: 600;
+            color: #cbd5e1;
+            background: rgba(148, 163, 184, 0.18);
+            padding: 2px 8px;
+            border-radius: 999px;
+            flex-shrink: 0;
+        }
+        .afp-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .afp-btn {
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            background: rgba(255, 255, 255, 0.08);
+            color: #f8fafc;
+            border-radius: 8px;
+            min-width: 34px;
+            height: 32px;
+            padding: 0 10px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+            transition: background 0.15s ease;
+        }
+        .afp-btn:hover {
+            background: rgba(255, 255, 255, 0.18);
+        }
+        .afp-btn-close {
+            background: rgba(239, 68, 68, 0.22);
+            border-color: rgba(248, 113, 113, 0.35);
+        }
+        .afp-btn-close:hover {
+            background: rgba(239, 68, 68, 0.4);
+        }
+        .afp-stage {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at center, #1e293b 0%, #0b1120 100%);
+            touch-action: none;
+            user-select: none;
+        }
+        .afp-img {
+            max-width: calc(100% - 88px);
+            max-height: calc(100% - 32px);
+            object-fit: contain;
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+            transform-origin: center center;
+            transition: transform 0.12s ease-out;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+        .afp-img.is-dragging {
+            transition: none;
+        }
+        .afp-nav {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 40px;
+            height: 52px;
+            border-radius: 10px;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            background: rgba(15, 23, 42, 0.72);
+            color: #f8fafc;
+            font-size: 24px;
+            line-height: 1;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2;
+        }
+        .afp-nav:hover:not(:disabled) {
+            background: rgba(30, 41, 59, 0.95);
+        }
+        .afp-nav:disabled {
+            opacity: 0.28;
+            cursor: default;
+        }
+        .afp-nav-prev { left: 12px; }
+        .afp-nav-next { right: 12px; }
+        .afp-footer {
+            padding: 8px 16px;
+            font-size: 11.5px;
+            color: #94a3b8;
+            background: #1e293b;
+            border-top: 1px solid rgba(148, 163, 184, 0.2);
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        </style>
+        <div id="adminFacePreviewModal"
+             class="afp-backdrop"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="adminFacePreviewTitle"
+             onclick="if(event.target===this) closeAdminFacePreviewModal()">
+            <div class="afp-dialog">
+                <div class="afp-header">
+                    <div class="afp-title-wrap">
+                        <strong id="adminFacePreviewTitle" class="afp-title"></strong>
+                        <span id="adminFacePreviewCounter" class="afp-counter" style="display:none;"></span>
+                    </div>
+                    <div class="afp-toolbar">
+                        <button type="button" class="afp-btn" onclick="afpZoomBy(-0.25)" title="Perkecil (-)" aria-label="Perkecil">&minus;</button>
+                        <button type="button" class="afp-btn" id="afpZoomResetBtn" onclick="afpResetTransform()" title="Reset zoom &amp; rotasi (0)" aria-label="Reset tampilan">100%</button>
+                        <button type="button" class="afp-btn" onclick="afpZoomBy(0.25)" title="Perbesar (+)" aria-label="Perbesar">+</button>
+                        <button type="button" class="afp-btn" onclick="afpRotateBy(-90)" title="Putar kiri 90°" aria-label="Putar kiri">&#8634;</button>
+                        <button type="button" class="afp-btn" onclick="afpRotateBy(90)" title="Putar kanan 90° (R)" aria-label="Putar kanan">&#8635;</button>
+                        <a id="afpOpenOriginalLink" class="afp-btn" href="#" target="_blank" rel="noopener noreferrer" title="Buka ukuran asli di tab baru" aria-label="Buka di tab baru">&#8599;</a>
+                        <button type="button" id="afpCloseBtn" class="afp-btn afp-btn-close" onclick="closeAdminFacePreviewModal()" title="Tutup (Esc)" aria-label="Tutup">&times;</button>
+                    </div>
                 </div>
-                <img id="adminFacePreviewImg" src="" alt="Preview Foto Acuan" style="max-width:100%; max-height:70vh; border-radius:10px; border:1px solid #e2e8f0; object-fit:contain;">
+                <div class="afp-stage" id="afpStage">
+                    <button type="button" id="afpPrevBtn" class="afp-nav afp-nav-prev" onclick="afpNavigate(-1)" title="Foto sebelumnya (Panah Kiri)" aria-label="Foto sebelumnya">&lsaquo;</button>
+                    <img id="adminFacePreviewImg" class="afp-img" src="" alt="Preview Foto Acuan" draggable="false">
+                    <button type="button" id="afpNextBtn" class="afp-nav afp-nav-next" onclick="afpNavigate(1)" title="Foto berikutnya (Panah Kanan)" aria-label="Foto berikutnya">&rsaquo;</button>
+                </div>
+                <div class="afp-footer">
+                    <span>Scroll / klik ganda untuk zoom &middot; Seret untuk geser</span>
+                    <span>Pintasan: <strong>&larr;/&rarr;</strong> Ganti foto &middot; <strong>+/-</strong> Zoom &middot; <strong>R</strong> Putar &middot; <strong>0</strong> Reset &middot; <strong>Esc</strong> Tutup</span>
+                </div>
             </div>
         </div>
         <script>
-        function openAdminFacePreviewModal(url, title) {
-            document.getElementById('adminFacePreviewImg').src = url;
-            document.getElementById('adminFacePreviewTitle').textContent = title;
-            document.getElementById('adminFacePreviewModal').style.display = 'flex';
-        }
-        function closeAdminFacePreviewModal() {
-            document.getElementById('adminFacePreviewModal').style.display = 'none';
-            document.getElementById('adminFacePreviewImg').src = '';
-        }
+        (function () {
+            var modal = document.getElementById('adminFacePreviewModal');
+            var stage = document.getElementById('afpStage');
+            var img = document.getElementById('adminFacePreviewImg');
+            var titleEl = document.getElementById('adminFacePreviewTitle');
+            var counterEl = document.getElementById('adminFacePreviewCounter');
+            var zoomBtn = document.getElementById('afpZoomResetBtn');
+            var origLink = document.getElementById('afpOpenOriginalLink');
+            var prevBtn = document.getElementById('afpPrevBtn');
+            var nextBtn = document.getElementById('afpNextBtn');
+            var closeBtn = document.getElementById('afpCloseBtn');
+
+            var items = [];
+            var currentIndex = -1;
+            var scale = 1;
+            var rotate = 0;
+            var tx = 0;
+            var ty = 0;
+            var isDragging = false;
+            var dragStartX = 0;
+            var dragStartY = 0;
+            var dragOriginTx = 0;
+            var dragOriginTy = 0;
+            var lastFocusedEl = null;
+            var prevBodyOverflow = '';
+
+            function collectItems() {
+                var nodes = document.querySelectorAll('[data-face-preview="1"]');
+                var list = [];
+                for (var i = 0; i < nodes.length; i++) {
+                    list.push({
+                        el: nodes[i],
+                        url: nodes[i].getAttribute('data-url') || '',
+                        title: nodes[i].getAttribute('data-title') || ''
+                    });
+                }
+                return list;
+            }
+
+            function applyTransform() {
+                img.style.transform = 'translate(' + tx + 'px, ' + ty + 'px) scale(' + scale + ') rotate(' + rotate + 'deg)';
+                zoomBtn.textContent = Math.round(scale * 100) + '%';
+                stage.style.cursor = scale > 1 ? (isDragging ? 'grabbing' : 'grab') : 'zoom-in';
+            }
+
+            function resetTransform() {
+                scale = 1;
+                rotate = 0;
+                tx = 0;
+                ty = 0;
+                applyTransform();
+            }
+
+            function updateNavUI() {
+                if (items.length > 1 && currentIndex >= 0) {
+                    counterEl.textContent = (currentIndex + 1) + ' / ' + items.length;
+                    counterEl.style.display = 'inline-block';
+                    prevBtn.style.display = 'inline-flex';
+                    nextBtn.style.display = 'inline-flex';
+                    prevBtn.disabled = currentIndex <= 0;
+                    nextBtn.disabled = currentIndex >= items.length - 1;
+                } else {
+                    counterEl.style.display = 'none';
+                    prevBtn.style.display = 'none';
+                    nextBtn.style.display = 'none';
+                }
+            }
+
+            function showItem(url, title) {
+                resetTransform();
+                img.src = url;
+                titleEl.textContent = title || 'Foto Acuan';
+                origLink.href = url;
+                updateNavUI();
+            }
+
+            function openModal(url, title, indexOverride) {
+                items = collectItems();
+                if (typeof indexOverride === 'number' && indexOverride >= 0 && indexOverride < items.length) {
+                    currentIndex = indexOverride;
+                } else {
+                    currentIndex = -1;
+                    for (var i = 0; i < items.length; i++) {
+                        if (items[i].url === url) {
+                            currentIndex = i;
+                            break;
+                        }
+                    }
+                }
+                if (modal.style.display !== 'flex') {
+                    lastFocusedEl = document.activeElement;
+                    prevBodyOverflow = document.body.style.overflow;
+                    document.body.style.overflow = 'hidden';
+                    modal.style.display = 'flex';
+                }
+                showItem(url, title);
+                closeBtn.focus();
+            }
+
+            window.openAdminFacePreviewFromTrigger = function (btn) {
+                items = collectItems();
+                var idx = -1;
+                for (var i = 0; i < items.length; i++) {
+                    if (items[i].el === btn) {
+                        idx = i;
+                        break;
+                    }
+                }
+                openModal(btn.getAttribute('data-url') || '', btn.getAttribute('data-title') || '', idx);
+            };
+
+            window.openAdminFacePreviewModal = function (url, title) {
+                openModal(url, title, -1);
+            };
+
+            window.closeAdminFacePreviewModal = function () {
+                if (modal.style.display === 'none') return;
+                modal.style.display = 'none';
+                img.src = '';
+                document.body.style.overflow = prevBodyOverflow;
+                if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
+                    lastFocusedEl.focus();
+                }
+                lastFocusedEl = null;
+            };
+
+            window.afpZoomBy = function (delta) {
+                var next = Math.min(5, Math.max(0.5, Math.round((scale + delta) * 100) / 100));
+                scale = next;
+                if (scale <= 1) {
+                    tx = 0;
+                    ty = 0;
+                }
+                applyTransform();
+            };
+
+            window.afpRotateBy = function (deg) {
+                rotate = (rotate + deg) % 360;
+                applyTransform();
+            };
+
+            window.afpResetTransform = resetTransform;
+
+            window.afpNavigate = function (step) {
+                if (items.length <= 1 || currentIndex < 0) return;
+                var nextIdx = currentIndex + step;
+                if (nextIdx < 0 || nextIdx >= items.length) return;
+                currentIndex = nextIdx;
+                showItem(items[currentIndex].url, items[currentIndex].title);
+            };
+
+            stage.addEventListener('wheel', function (e) {
+                if (modal.style.display !== 'flex') return;
+                e.preventDefault();
+                window.afpZoomBy(e.deltaY < 0 ? 0.25 : -0.25);
+            }, { passive: false });
+
+            img.addEventListener('dblclick', function (e) {
+                e.preventDefault();
+                if (scale > 1.05) {
+                    scale = 1;
+                    tx = 0;
+                    ty = 0;
+                } else {
+                    scale = 2.5;
+                }
+                applyTransform();
+            });
+
+            img.addEventListener('pointerdown', function (e) {
+                if (scale <= 1 || e.button !== 0) return;
+                isDragging = true;
+                dragStartX = e.clientX;
+                dragStartY = e.clientY;
+                dragOriginTx = tx;
+                dragOriginTy = ty;
+                img.classList.add('is-dragging');
+                if (img.setPointerCapture) {
+                    img.setPointerCapture(e.pointerId);
+                }
+                applyTransform();
+            });
+
+            img.addEventListener('pointermove', function (e) {
+                if (!isDragging) return;
+                tx = dragOriginTx + (e.clientX - dragStartX);
+                ty = dragOriginTy + (e.clientY - dragStartY);
+                applyTransform();
+            });
+
+            function endDrag(e) {
+                if (!isDragging) return;
+                isDragging = false;
+                img.classList.remove('is-dragging');
+                if (img.releasePointerCapture && e && e.pointerId !== undefined) {
+                    try { img.releasePointerCapture(e.pointerId); } catch (err) {}
+                }
+                applyTransform();
+            }
+
+            img.addEventListener('pointerup', endDrag);
+            img.addEventListener('pointercancel', endDrag);
+
+            document.addEventListener('keydown', function (e) {
+                if (modal.style.display !== 'flex') return;
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    window.closeAdminFacePreviewModal();
+                } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    window.afpNavigate(-1);
+                } else if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    window.afpNavigate(1);
+                } else if (e.key === '+' || e.key === '=') {
+                    e.preventDefault();
+                    window.afpZoomBy(0.25);
+                } else if (e.key === '-') {
+                    e.preventDefault();
+                    window.afpZoomBy(-0.25);
+                } else if (e.key === '0') {
+                    e.preventDefault();
+                    resetTransform();
+                } else if (e.key === 'r' || e.key === 'R') {
+                    e.preventDefault();
+                    window.afpRotateBy(90);
+                }
+            });
+        })();
         </script>
     <?php endif; ?>
 </div>

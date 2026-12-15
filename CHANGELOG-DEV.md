@@ -1,3 +1,15 @@
+## 2026-12-16 04:31:30 +0700 — Tingkatkan modal Face Review menjadi viewer foto modern
+
+**ID** `CBT-FACE-REVIEW-MODERN-VIEWER`. **Parent Git** `6c9a4fe`.
+
+**Perubahan dan alasan.** Modal pratinjau foto acuan (`#adminFacePreviewModal`) pada tab Face Review di `admin/tutorial-rpl-cbt.php` (juga dimuat oleh `admin/tutorial-cbt.php`) sebelumnya hanya berupa lightbox statis sempit (`max-width: 440px`) tanpa zoom, rotasi, navigasi antar foto, maupun kontrol keyboard. Diperbarui menjadi viewer foto modern dengan viewport responsif (`min(94vw, 960px)` × `min(90vh, 760px)`), tombol & scroll/double-click zoom (`50%–500%`), drag/pan saat diperbesar, rotasi `±90°`, navigasi `Prev`/`Next` antar foto pada halaman aktif beserta penghitung (`1 / N`), tautan buka ukuran asli di tab baru, pintasan keyboard (`Esc`, `←`/`→`, `+`/`-`, `R`, `0`), manajemen fokus + body scroll lock, serta pemicu thumbnail berbasis `<button type="button">` (`openAdminFacePreviewFromTrigger`) dengan atribut aksesibilitas `role="dialog"` dan `aria-modal="true"`.
+
+**Lokasi snapshot.** Waktu WIB menunjukkan waktu simpan terakhir file. Riwayat waktu edit per baris tidak tersedia.
+
+- `admin/tutorial-rpl-cbt.php` (2026-12-16 04:30:52 WIB): baris 2130–2147 baru (membungkus thumbnail `<img>` dengan `<button type="button" class="face-thumb-btn" data-face-preview="1">` yang aksesibel keyboard); baris 2231–2651 baru (gaya `.afp-*`, struktur modal `#adminFacePreviewModal` dengan toolbar & navigasi, serta skrip IIFE untuk zoom, pan, rotasi, navigasi, dan pintasan keyboard).
+
+**Verifikasi.** `git diff --check` lulus untuk `admin/tutorial-rpl-cbt.php`. Pemeriksaan sintaks JavaScript inline dengan `node --check` lulus (`JS_SYNTAX_OK`). PHP CLI tidak tersedia di mesin lokal ini sehingga `php -l` belum dijalankan di lokal.
+
 ## 2026-12-15 22:32:42 +0700 — Kecualikan mahasiswa program RPL dari kewajiban Al Khidmah saat cetak sertifikat
 
 **ID** `CETAK-SERTIFIKAT-RPL-BEBAS-ALKHIDMAH`. **Parent Git** `1665239`.
