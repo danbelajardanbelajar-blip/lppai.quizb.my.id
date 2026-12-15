@@ -1,3 +1,17 @@
+## 2026-12-15 22:32:42 +0700 — Kecualikan mahasiswa program RPL dari kewajiban Al Khidmah saat cetak sertifikat
+
+**ID** `CETAK-SERTIFIKAT-RPL-BEBAS-ALKHIDMAH`. **Parent Git** `1665239`.
+
+**Perubahan dan alasan.** Atas permintaan admin, mahasiswa dengan jenis program `RPL` dikecualikan dari kewajiban kehadiran Al Khidmah saat pencetakan sertifikat melalui `admin/cetak-sertifikat.php` (yang dipanggil dari `admin/kelola-nilai.php`). Dengan demikian, sertifikat mahasiswa RPL yang sudah lulus nilai tetap dapat dicetak (baik satuan maupun massal/terpilih) meskipun catatan kehadirannya di tabel `absensi_alkhidmah` adalah nol, sementara mahasiswa Reguler tetap wajib memiliki kehadiran Al Khidmah. Logika validasi dipisahkan ke fungsi helper `findMissingAlkhidmahStudent()` agar dapat diuji langsung.
+
+**Lokasi snapshot.** Waktu WIB menunjukkan waktu simpan terakhir tiap file. Riwayat waktu edit per baris tidak tersedia.
+
+- `includes/user-helper.php` (2026-12-15 22:32:35 WIB): baris 32–71 baru (menambahkan `findMissingAlkhidmahStudent(PDO $pdo, array $students)` yang menyaring mahasiswa non-RPL memakai `normalizeJenisProgram()` sebelum memeriksa tabel `absensi_alkhidmah`).
+- `admin/cetak-sertifikat.php` (2026-12-15 22:32:22 WIB): baris 103–107 baru (mengganti blok validasi Al Khidmah langsung dengan pemanggilan `findMissingAlkhidmahStudent($pdo, $students)`).
+- `tests/cetak-sertifikat-rpl-alkhidmah-test.php` (2026-12-15 22:32:42 WIB): file baru (pengujian unit SQLite in-memory untuk skenario RPL tanpa Al Khidmah, variasi huruf `rpl`, Reguler hadir/tidak hadir, dan cetak massal campuran).
+
+**Verifikasi.** `git diff --check` lulus untuk ketiga file perubahan. PHP CLI tidak tersedia di mesin lokal ini sehingga `php -l` dan eksekusi `tests/cetak-sertifikat-rpl-alkhidmah-test.php` belum dapat dijalankan langsung; sintaks dan alur kode telah ditinjau manual.
+
 ## 2026-12-13 22:27:01 +0700 — Gabung kolom Prodi ke kolom Nama/NIM di Kelola Nilai (Lama)
 
 **ID** `KELOLA-NILAI-GABUNG-PRODI`. **Parent Git** `7b26e95`.

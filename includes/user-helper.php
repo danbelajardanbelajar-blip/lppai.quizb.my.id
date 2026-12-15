@@ -29,6 +29,47 @@ if (!function_exists('normalizeJenisProgram')) {
     }
 }
 
+if (!function_exists('findMissingAlkhidmahStudent')) {
+    /**
+     * Memeriksa apakah ada mahasiswa non-RPL yang belum memiliki catatan kehadiran di `absensi_alkhidmah`.
+     * Mahasiswa dengan jenis program RPL dikecualikan dari kewajiban Al Khidmah.
+     *
+     * @param array<int, array<string, mixed>> $students
+     * @return array<string, mixed>|null Mahasiswa pertama yang belum mengikuti Al Khidmah, atau null jika lolos.
+     */
+    function findMissingAlkhidmahStudent(PDO $pdo, array $students): ?array {
+        $nonRplStudents = array_values(array_filter($students, static function ($student) {
+            return normalizeJenisProgram($student['jenis_program'] ?? '') !== 'RPL';
+        }));
+        if (empty($nonRplStudents)) {
+            return null;
+        }
+
+        $nimArray = array_values(array_unique(array_filter(array_map(static function ($student) {
+            return trim((string)($student['nim'] ?? ''));
+        }, $nonRplStudents), static function ($nim) {
+            return $nim !== '';
+        })));
+
+        $hadirAlkhidmah = [];
+        if (!empty($nimArray)) {
+            $placeholders = implode(',', array_fill(0, count($nimArray), '?'));
+            $stmt = $pdo->prepare("SELECT DISTINCT nim FROM absensi_alkhidmah WHERE nim IN ($placeholders)");
+            $stmt->execute($nimArray);
+            $hadirAlkhidmah = array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        }
+
+        foreach ($nonRplStudents as $student) {
+            $nim = trim((string)($student['nim'] ?? ''));
+            if ($nim === '' || !in_array($nim, $hadirAlkhidmah, true)) {
+                return $student;
+            }
+        }
+
+        return null;
+    }
+}
+
 if (!function_exists('ensureJenisProgramColumn')) {
     /**
      * Memastikan kolom `jenis_program` tersedia di tabel `users` (MySQL ENUM atau SQLite TEXT).
