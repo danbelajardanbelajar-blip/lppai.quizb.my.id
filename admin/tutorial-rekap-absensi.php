@@ -521,6 +521,35 @@ $avgStudentAttendance = $totalWithMeetings > 0
     ? round($sumPercentages / $totalWithMeetings, 1) . '%'
     : '-';
 
+// Data tren kehadiran mahasiswa per pertemuan (P1..P8) sesuai filter aktif.
+$meetingTrend = [];
+for ($p = 1; $p <= $max_pertemuan; $p++) {
+    $meetingTrend[$p] = ['hadir' => 0, 'total' => 0, 'pct' => null];
+}
+foreach ($filteredStudents as $st) {
+    $cid = (int)$st['tutorial_class_id'];
+    $uid = (int)$st['user_id'];
+    $heldMeetings = $heldMeetingsByClass[$cid] ?? [];
+    foreach ($heldMeetings as $p) {
+        $meetingTrend[$p]['total']++;
+        if (($attendanceMap[$cid][$uid][$p] ?? 'belum') === 'hadir') {
+            $meetingTrend[$p]['hadir']++;
+        }
+    }
+}
+$meetingTrendLabels = [];
+$meetingTrendPcts = [];
+$meetingTrendHadir = [];
+$meetingTrendTotals = [];
+for ($p = 1; $p <= $max_pertemuan; $p++) {
+    $tot = $meetingTrend[$p]['total'];
+    $hdr = $meetingTrend[$p]['hadir'];
+    $meetingTrendLabels[] = 'P' . $p;
+    $meetingTrendHadir[] = $hdr;
+    $meetingTrendTotals[] = $tot;
+    $meetingTrendPcts[] = $tot > 0 ? round(($hdr / $tot) * 100, 1) : null;
+}
+
 // ── 6. Komputasi Rekapitulasi Mengajar Dosen ──────────────────────────────────
 $dosenClassReports = [];
 $totalDosenCompletedClasses = 0;
@@ -1348,6 +1377,130 @@ include __DIR__ . '/../includes/header.php';
     <!-- ============================================================== -->
     <!-- TAB 1: REKAP KEHADIRAN MAHASISWA                               -->
     <!-- ============================================================== -->
+
+    <!-- Grafik Tren Kehadiran P1 - P8 -->
+    <div class="card no-print" style="margin-bottom: 20px;">
+        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div style="font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px;">
+                <span>📈</span>
+                <span>Grafik Kehadiran Mahasiswa (P1 – P8)</span>
+            </div>
+            <span style="font-size:12px; color:#64748b;">Persentase hadir per pertemuan terlaksana sesuai filter aktif</span>
+        </div>
+        <div class="card-body" style="padding:16px 20px;">
+            <div style="position:relative; width:100%; height:240px;">
+                <canvas id="rekapAttendanceTrendChart" aria-label="Grafik Kehadiran Mahasiswa P1 sampai P8"></canvas>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+    (function () {
+        var canvas = document.getElementById('rekapAttendanceTrendChart');
+        if (!canvas || typeof Chart === 'undefined') return;
+        if (window.rekapAttendanceTrendChartInstance) {
+            window.rekapAttendanceTrendChartInstance.destroy();
+        }
+        var labels = <?= json_encode($meetingTrendLabels) ?>;
+        var pcts = <?= json_encode($meetingTrendPcts) ?>;
+        var hadirCounts = <?= json_encode($meetingTrendHadir) ?>;
+        var totalCounts = <?= json_encode($meetingTrendTotals) ?>;
+        var thresholdLine = labels.map(function () { return 75; });
+
+        window.rekapAttendanceTrendChartInstance = new Chart(canvas.getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Kehadiran (%)',
+                        data: pcts,
+                        borderColor: '#059669',
+                        backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                        borderWidth: 2.5,
+                        pointBackgroundColor: '#059669',
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 2,
+                        pointRadius: 4.5,
+                        pointHoverRadius: 6.5,
+                        tension: 0.28,
+                        fill: true,
+                        spanGaps: false
+                    },
+                    {
+                        label: 'Batas Syarat (75%)',
+                        data: thresholdLine,
+                        borderColor: '#f59e0b',
+                        borderWidth: 1.5,
+                        borderDash: [6, 5],
+                        pointRadius: 0,
+                        pointHoverRadius: 0,
+                        fill: false
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false
+                },
+                plugins: {
+                    legend: {
+                        display: true,
+                        position: 'top',
+                        align: 'end',
+                        labels: {
+                            boxWidth: 14,
+                            usePointStyle: true,
+                            font: { size: 12 }
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function (ctx) {
+                                if (ctx.datasetIndex === 1) {
+                                    return 'Batas Syarat: 75%';
+                                }
+                                var idx = ctx.dataIndex;
+                                var val = ctx.parsed.y;
+                                if (val === null || val === undefined) {
+                                    return 'Belum terlaksana';
+                                }
+                                return 'Hadir: ' + val + '% (' + hadirCounts[idx] + ' / ' + totalCounts[idx] + ' mhs)';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        min: 0,
+                        max: 100,
+                        ticks: {
+                            stepSize: 25,
+                            callback: function (value) { return value + '%'; },
+                            font: { size: 11 },
+                            color: '#64748b'
+                        },
+                        grid: {
+                            color: 'rgba(148, 163, 184, 0.18)'
+                        }
+                    },
+                    x: {
+                        ticks: {
+                            font: { size: 12, weight: '600' },
+                            color: '#334155'
+                        },
+                        grid: {
+                            display: false
+                        }
+                    }
+                }
+            }
+        });
+    })();
+    </script>
 
     <!-- KPI Grid Mahasiswa -->
     <div class="stat-grid" style="margin-bottom: 24px;">

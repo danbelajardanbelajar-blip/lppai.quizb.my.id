@@ -1,3 +1,15 @@
+## 2026-12-16 21:17:00 +0700 — Tambahkan grafik line chart kehadiran mahasiswa P1–P8 di atas kartu KPI
+
+**ID** `REKAP-ABSENSI-LINE-CHART-P1-P8`. **Parent Git** `5eb9dea`.
+
+**Perubahan dan alasan.** Pada tab Rekap Kehadiran Mahasiswa di `admin/tutorial-rekap-absensi.php`, ditambahkan kartu grafik *line chart* (Chart.js) tepat di atas deretan 5 kartu KPI (`stat-grid`) untuk memvisualisasikan tren persentase kehadiran mahasiswa dari pertemuan `P1` hingga `P8` sesuai filter aktif (`$filteredStudents`). Grafik menampilkan garis tren hijau dengan area isian, garis referensi putus-putus batas syarat `75%`, serta tooltip berisi persentase dan jumlah hadir per total peserta pada pertemuan terlaksana (pertemuan yang belum terlaksana bernilai `null` agar garis tidak turun ke `0%`).
+
+**Lokasi snapshot.** Waktu WIB menunjukkan waktu simpan terakhir file. Riwayat waktu edit per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` (2026-12-16 21:16:42 WIB): baris 524–551 baru (perhitungan `$meetingTrend`, `$meetingTrendLabels`, `$meetingTrendPcts`, `$meetingTrendHadir`, `$meetingTrendTotals` untuk `P1`–`P8`); baris 1381–1503 baru (kartu `.card.no-print` dengan `<canvas id="rekapAttendanceTrendChart">` dan skrip inisialisasi Chart.js di atas `<!-- KPI Grid Mahasiswa -->`).
+
+**Verifikasi.** `git diff --check` lulus untuk `admin/tutorial-rekap-absensi.php`. `node --check` pada skrip inline (tag `<?= ... ?>` diganti `[]`) lulus (`JS_SYNTAX_OK`). PHP CLI tidak tersedia di mesin lokal ini; `php -l` dijalankan di server setelah deploy.
+
 ## 2026-12-16 21:10:30 +0700 — Tambahkan opsi filter "Kehadiran Nol" pada Status Kehadiran di Rekap Absensi
 
 **ID** `REKAP-ABSENSI-FILTER-KEHADIRAN-NOL`. **Parent Git** `de0fc94`.
