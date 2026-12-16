@@ -67,6 +67,7 @@ $studentStatusFilters = [
     'all' => 'Semua Status',
     'memenuhi' => $studentStatusLabels['memenuhi'] . ' (≥ 75%)',
     'rawan' => $studentStatusLabels['rawan'] . ' (< 75%)',
+    'nol' => 'Kehadiran Nol',
     'belum' => $studentStatusLabels['belum'],
 ];
 $selectedStatus = trim((string)($_GET['status_kehadiran'] ?? 'all'));
@@ -488,7 +489,12 @@ foreach ($students as $st) {
 
     $pct = $heldCount > 0 ? ($h / $heldCount) * 100 : null;
     $studentStatus = $pct === null ? 'belum' : ($pct >= 75 ? 'memenuhi' : 'rawan');
-    if ($selectedStatus !== 'all' && $selectedStatus !== $studentStatus) {
+    $isZeroAttendance = ($heldCount > 0 && $h === 0);
+    if ($selectedStatus === 'nol') {
+        if (!$isZeroAttendance) {
+            continue;
+        }
+    } elseif ($selectedStatus !== 'all' && $selectedStatus !== $studentStatus) {
         continue;
     }
 

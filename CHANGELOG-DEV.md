@@ -1,3 +1,16 @@
+## 2026-12-16 21:10:30 +0700 — Tambahkan opsi filter "Kehadiran Nol" pada Status Kehadiran di Rekap Absensi
+
+**ID** `REKAP-ABSENSI-FILTER-KEHADIRAN-NOL`. **Parent Git** `de0fc94`.
+
+**Perubahan dan alasan.** Pada `admin/tutorial-rekap-absensi.php`, dropdown filter **Status Kehadiran** (`status_kehadiran`) kini memiliki opsi baru `'nol' => 'Kehadiran Nol'`. Saat dipilih, daftar mahasiswa hanya menampilkan peserta pada kelas yang sudah memiliki pertemuan terlaksana (`held_count > 0`) dengan jumlah hadir `0` (konsisten dengan definisi mode `export_pdf_nol`). Status label mahasiswa tetap `'rawan'` (*Perlu Perhatian*) sehingga filter `'rawan'` (`< 75%`) dan ringkasan kartu tetap konsisten. Pengujian unit untuk filter baru ini ditambahkan di `tests/tutorial-rekap-absensi-test.php` (TEST 9).
+
+**Lokasi snapshot.** Waktu WIB menunjukkan waktu simpan terakhir tiap file. Riwayat waktu edit per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` (2026-12-16 21:09:52 WIB): baris 70 baru (menambahkan `'nol' => 'Kehadiran Nol'` pada `$studentStatusFilters`); baris 492–498 baru (logika penyaringan `status_kehadiran === 'nol'` untuk `$heldCount > 0 && $h === 0`).
+- `tests/tutorial-rekap-absensi-test.php` (2026-12-16 21:10:15 WIB): baris 550–562 baru (TEST 9 untuk opsi dan perilaku filter `status_kehadiran=nol` serta konsistensinya dengan filter `rawan`).
+
+**Verifikasi.** `git diff --check` lulus untuk kedua file perubahan. PHP CLI tidak tersedia di mesin lokal ini; `php -l` dan `tests/tutorial-rekap-absensi-test.php` dijalankan di server setelah deploy.
+
 ## 2026-12-16 04:45:25 +0700 — Pindahkan modal Face Review ke document.body agar terpusat penuh di viewport
 
 **ID** `CBT-FACE-REVIEW-VIEWER-PORTAL`. **Parent Git** `36e95e6`.

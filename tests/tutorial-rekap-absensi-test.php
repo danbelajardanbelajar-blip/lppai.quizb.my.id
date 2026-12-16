@@ -547,4 +547,17 @@ assertCondition(str_contains($adminEditor, 'value="2026-09-15"') && str_contains
 assertCondition(str_contains($adminEditor, 'Presensi pertemuan 2 berhasil disimpan.') && !isset($_SESSION['tutorial_rekap_attendance_saved']), 'Konfirmasi simpan ditampilkan sekali');
 assertCondition(!str_contains(renderAdminRekap($tempDir, ['tab' => 'dosen']), 'id="edit-presensi"'), 'Editor tidak tampil pada tab Dosen');
 
+echo "\n=== TEST 9: Filter Status Kehadiran Nol ===\n";
+$pdoFixture->exec("
+    INSERT INTO users VALUES (6, 'Farah Nabila', '240105', 'mahasiswa', 'Pendidikan Agama Islam', 'Reguler');
+    INSERT INTO tutorial_registrations (id, user_id, tutorial_class_id, status, tahun_ajaran, gelombang) VALUES (105, 6, 10, 'terdaftar', '2026/2027', 'gel1');
+");
+$zeroFiltered = renderAdminRekap($tempDir, ['status_kehadiran' => 'nol']);
+assertCondition(str_contains($zeroFiltered, '<option value="nol" selected>Kehadiran Nol</option>'), 'Opsi filter Kehadiran Nol tampil dan terpilih');
+assertCondition(str_contains($zeroFiltered, 'Farah Nabila'), 'Filter Kehadiran Nol menampilkan mahasiswa dengan 0 kali hadir pada kelas terlaksana');
+assertCondition(!str_contains($zeroFiltered, 'Siti Aminah') && !str_contains($zeroFiltered, 'Budi Santoso'), 'Filter Kehadiran Nol mengecualikan mahasiswa yang pernah hadir');
+assertCondition(!str_contains($zeroFiltered, 'Dewi Lestari'), 'Filter Kehadiran Nol mengecualikan mahasiswa yang kelasnya belum ada pertemuan');
+$rawanFiltered = renderAdminRekap($tempDir, ['status_kehadiran' => 'rawan']);
+assertCondition(str_contains($rawanFiltered, 'Budi Santoso') && str_contains($rawanFiltered, 'Farah Nabila'), 'Filter Perlu Perhatian (< 75%) tetap mencakup mahasiswa kehadiran nol');
+
 echo "\nSemua $assertionsPassed pengujian fungsi berhasil dengan sempurna!\n";
