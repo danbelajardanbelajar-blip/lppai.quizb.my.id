@@ -99,7 +99,7 @@ if (isset($_GET['download'])) {
             LEFT JOIN tutorial_rpl_cbt_packages p ON a.package_id = p.id
             $practiceJoin
             $whereSql
-            ORDER BY a.started_at DESC
+            ORDER BY " . tutorialRplCbtResultOrderBy($cbtFilters['sort']) . "
         ");
         foreach ($params as $k => $v) {
             $stmt->bindValue($k, $v);
@@ -136,10 +136,21 @@ if (isset($_GET['download'])) {
         $signatureDate = $dtNow->format('j') . ' ' . $indonesianMonths[(int)$dtNow->format('n')] . ' ' . $dtNow->format('Y');
 
         $backUrl = '?tab=results&' . http_build_query(array_filter([
-            'status_filter' => $cbtFilters['status_filter'],
-            'result_filter' => $cbtFilters['result_filter'],
-            'pass_filter' => $cbtFilters['pass_filter'],
+            'status_filter' => $cbtFilters['status_filter'] !== 'all' ? $cbtFilters['status_filter'] : '',
+            'result_filter' => $cbtFilters['result_filter'] !== 'all' ? $cbtFilters['result_filter'] : '',
+            'pass_filter' => $cbtFilters['pass_filter'] !== 'all' ? $cbtFilters['pass_filter'] : '',
             'group' => $cbtFilters['group'],
+            'tutor' => $cbtFilters['tutor'],
+            'prodi' => $cbtFilters['prodi'],
+            'session_id' => $cbtFilters['session_id'] > 0 ? (string)$cbtFilters['session_id'] : '',
+            'attempt_status' => $cbtFilters['attempt_status'] !== 'all' ? $cbtFilters['attempt_status'] : '',
+            'attempt_type' => $cbtFilters['attempt_type'] !== 'all' ? $cbtFilters['attempt_type'] : '',
+            'practice_filter' => $cbtFilters['practice_filter'] !== 'all' ? $cbtFilters['practice_filter'] : '',
+            'date_from' => $cbtFilters['date_from'],
+            'date_to' => $cbtFilters['date_to'],
+            'score_min' => $cbtFilters['score_min'],
+            'score_max' => $cbtFilters['score_max'],
+            'sort' => $cbtFilters['sort'] !== 'latest' ? $cbtFilters['sort'] : '',
             'q' => $cbtFilters['q'],
         ], fn($v) => $v !== ''));
 
@@ -461,7 +472,7 @@ if (isset($_GET['ajax'])) {
                 LEFT JOIN tutorial_rpl_cbt_packages p ON a.package_id = p.id
                 $practiceJoin
                 $whereSql
-                ORDER BY a.started_at DESC
+                ORDER BY " . tutorialRplCbtResultOrderBy($cbtFilters['sort']) . "
                 LIMIT $perPage OFFSET $offset
             ");
             foreach ($params as $k => $v) {
@@ -948,6 +959,9 @@ $totalPages = 1;
 $attempts = [];
 $itemStatsMap = [];
 $groupOptions = [];
+$tutorOptions = [];
+$prodiOptions = [];
+$sessionOptions = [];
 $passCounts = ['lulus' => 0, 'tidak_lulus' => 0];
 $passCount = 0;
 $avgScore = 0.0;
@@ -970,6 +984,17 @@ $statusFilter = $cbtFilters['status_filter'];
 $resultFilter = $cbtFilters['result_filter'];
 $searchQuery = $cbtFilters['q'];
 $groupFilter = $cbtFilters['group'];
+$tutorFilter = $cbtFilters['tutor'];
+$prodiFilter = $cbtFilters['prodi'];
+$sessionFilter = $cbtFilters['session_id'];
+$attemptStatusFilter = $cbtFilters['attempt_status'];
+$attemptTypeFilter = $cbtFilters['attempt_type'];
+$practiceFilter = $cbtFilters['practice_filter'];
+$dateFrom = $cbtFilters['date_from'];
+$dateTo = $cbtFilters['date_to'];
+$scoreMin = $cbtFilters['score_min'];
+$scoreMax = $cbtFilters['score_max'];
+$sortBy = $cbtFilters['sort'];
 $passFilter = $cbtFilters['pass_filter'];
 $page = $cbtFilters['page'];
 $perPage = $cbtFilters['per_page'];
@@ -1019,7 +1044,7 @@ if ($activeTab === 'results') {
             LEFT JOIN tutorial_rpl_cbt_packages p ON a.package_id = p.id
             $practiceJoin
             $whereClause
-            ORDER BY a.started_at DESC
+            ORDER BY " . tutorialRplCbtResultOrderBy($sortBy) . "
             LIMIT $perPage OFFSET $offset
         ");
         foreach ($params as $k => $v) {
@@ -1050,7 +1075,14 @@ if ($activeTab === 'results') {
         }
 
         $groupColRaw = $isRegulerCbt ? 'nama_kelas' : 'nama_kelompok';
-        $groupOptions = $pdo->query("SELECT DISTINCT $groupColRaw FROM $cbtClassTable ORDER BY $groupColRaw ASC")->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        $dosenColRaw = $isRegulerCbt ? 'dosen_pengampu' : 'dosen_nama';
+        $groupOptions = $pdo->query("SELECT DISTINCT $groupColRaw FROM $cbtClassTable WHERE $groupColRaw IS NOT NULL AND TRIM($groupColRaw) != '' ORDER BY $groupColRaw ASC")->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        $tutorOptions = $pdo->query("SELECT DISTINCT $dosenColRaw FROM $cbtClassTable WHERE $dosenColRaw IS NOT NULL AND TRIM($dosenColRaw) != '' ORDER BY $dosenColRaw ASC")->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        $prodiOptions = $pdo->query("SELECT DISTINCT u.program_studi FROM tutorial_rpl_cbt_attempts a JOIN users u ON u.id = a.user_id WHERE $attemptProgramCond AND u.program_studi IS NOT NULL AND TRIM(u.program_studi) != '' ORDER BY u.program_studi ASC")->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        $sessionScopeSql = $isRegulerCbt
+            ? "LOWER(TRIM(COALESCE(program_scope, ''))) = 'reguler'"
+            : "(program_scope IS NULL OR TRIM(program_scope) = '' OR LOWER(TRIM(program_scope)) = 'rpl')";
+        $sessionOptions = $pdo->query("SELECT id, title, code FROM tutorial_rpl_cbt_sessions WHERE $sessionScopeSql ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
     } catch (Throwable $e) {
         $attempts = [];
         $totalFiltered = 0;
@@ -1653,6 +1685,17 @@ include __DIR__ . '/../includes/header.php';
                             'result_filter' => $resultFilter !== 'all' ? $resultFilter : '',
                             'pass_filter' => ($passFilter !== 'all') ? $passFilter : '',
                             'group' => $groupFilter ?? '',
+                            'tutor' => $tutorFilter ?? '',
+                            'prodi' => $prodiFilter ?? '',
+                            'session_id' => $sessionFilter > 0 ? (string)$sessionFilter : '',
+                            'attempt_status' => $attemptStatusFilter !== 'all' ? $attemptStatusFilter : '',
+                            'attempt_type' => $attemptTypeFilter !== 'all' ? $attemptTypeFilter : '',
+                            'practice_filter' => $practiceFilter !== 'all' ? $practiceFilter : '',
+                            'date_from' => $dateFrom ?? '',
+                            'date_to' => $dateTo ?? '',
+                            'score_min' => $scoreMin ?? '',
+                            'score_max' => $scoreMax ?? '',
+                            'sort' => $sortBy !== 'latest' ? $sortBy : '',
                             'q' => $searchQuery ?? '',
                         ], fn($v) => $v !== ''));
                         $exportPdfSuffix = $exportPdfQs !== '' ? '&amp;' . htmlspecialchars($exportPdfQs, ENT_QUOTES, 'UTF-8') : '';
@@ -1715,9 +1758,41 @@ include __DIR__ . '/../includes/header.php';
                     </div>
                 </div>
 
-                <!-- Filter Tipe, Paket, Kelulusan & Pencarian -->
+                <!-- Filter Lengkap Sesuai Data Tabel -->
                 <?php
-                    $hasExtraFilter = ($searchQuery !== '' || $groupFilter !== '' || $passFilter !== 'all');
+                    $hasExtraFilter = (
+                        $searchQuery !== '' ||
+                        $groupFilter !== '' ||
+                        $tutorFilter !== '' ||
+                        $prodiFilter !== '' ||
+                        $sessionFilter > 0 ||
+                        $attemptStatusFilter !== 'all' ||
+                        $attemptTypeFilter !== 'all' ||
+                        $practiceFilter !== 'all' ||
+                        $dateFrom !== '' ||
+                        $dateTo !== '' ||
+                        $scoreMin !== '' ||
+                        $scoreMax !== '' ||
+                        $sortBy !== 'latest' ||
+                        $passFilter !== 'all'
+                    );
+                    $resetFilterOverrides = [
+                        'q' => '',
+                        'group' => '',
+                        'tutor' => '',
+                        'prodi' => '',
+                        'session_id' => 0,
+                        'attempt_status' => 'all',
+                        'attempt_type' => 'all',
+                        'practice_filter' => 'all',
+                        'date_from' => '',
+                        'date_to' => '',
+                        'score_min' => '',
+                        'score_max' => '',
+                        'sort' => 'latest',
+                        'pass_filter' => 'all',
+                        'page' => 1,
+                    ];
                 ?>
                 <div class="cbt-result-filters" id="cbtResultFilters">
                     <div class="cbt-filter-row">
@@ -1737,39 +1812,157 @@ include __DIR__ . '/../includes/header.php';
                         </div>
                     </div>
 
-                    <form method="get" action="" class="cbt-filter-form" id="cbtResultSearchForm" data-no-spa role="search">
+                    <form method="get" action="" class="cbt-filter-form cbt-filter-form-grid" id="cbtResultSearchForm" data-no-spa role="search">
                         <input type="hidden" name="tab" value="results">
                         <?php if ($statusFilter !== 'all'): ?><input type="hidden" name="status_filter" value="<?= sanitize($statusFilter) ?>"><?php endif; ?>
                         <?php if ($resultFilter !== 'all'): ?><input type="hidden" name="result_filter" value="<?= sanitize($resultFilter) ?>"><?php endif; ?>
                         <?php if ($passFilter !== 'all'): ?><input type="hidden" name="pass_filter" value="<?= sanitize($passFilter) ?>"><?php endif; ?>
                         <?php if ($perPage !== 25): ?><input type="hidden" name="per_page" value="<?= (int)$perPage ?>"><?php endif; ?>
-                        <label class="cbt-filter-field cbt-filter-day">
+
+                        <label class="cbt-filter-field cbt-filter-col">
                             <span class="cbt-filter-label"><?= htmlspecialchars($cbtGroupLabel, ENT_QUOTES, 'UTF-8') ?></span>
                             <select name="group" id="cbtGroupFilter" class="bank-input" onchange="this.form.submit()">
-                                <option value="">Semua <?= htmlspecialchars($cbtGroupLabel . ' ' . $cbtExcelSheetPrefix, ENT_QUOTES, 'UTF-8') ?></option>
+                                <option value="">Semua <?= htmlspecialchars($cbtGroupLabel, ENT_QUOTES, 'UTF-8') ?></option>
                                 <?php foreach ($groupOptions as $grp): ?>
                                     <option value="<?= sanitize($grp) ?>" <?= $grp === $groupFilter ? 'selected' : '' ?>><?= sanitize($grp) ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </label>
+
+                        <label class="cbt-filter-field cbt-filter-col">
+                            <span class="cbt-filter-label">Tutor / Dosen</span>
+                            <select name="tutor" id="cbtTutorFilter" class="bank-input" onchange="this.form.submit()">
+                                <option value="">Semua Tutor</option>
+                                <?php foreach ($tutorOptions as $tut): ?>
+                                    <option value="<?= sanitize($tut) ?>" <?= $tut === $tutorFilter ? 'selected' : '' ?>><?= sanitize($tut) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+
+                        <label class="cbt-filter-field cbt-filter-col">
+                            <span class="cbt-filter-label">Program Studi</span>
+                            <select name="prodi" id="cbtProdiFilter" class="bank-input" onchange="this.form.submit()">
+                                <option value="">Semua Prodi</option>
+                                <?php foreach ($prodiOptions as $pr): ?>
+                                    <option value="<?= sanitize($pr) ?>" <?= $pr === $prodiFilter ? 'selected' : '' ?>><?= sanitize($pr) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+
+                        <label class="cbt-filter-field cbt-filter-col">
+                            <span class="cbt-filter-label">Sesi Ujian</span>
+                            <select name="session_id" id="cbtSessionFilter" class="bank-input" onchange="this.form.submit()">
+                                <option value="">Semua Sesi</option>
+                                <?php foreach ($sessionOptions as $sessOpt): ?>
+                                    <option value="<?= (int)$sessOpt['id'] ?>" <?= (int)$sessOpt['id'] === $sessionFilter ? 'selected' : '' ?>><?= sanitize($sessOpt['title'] ?? ('Sesi #' . (int)$sessOpt['id'])) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+
+                        <label class="cbt-filter-field cbt-filter-col">
+                            <span class="cbt-filter-label">Status Detail</span>
+                            <select name="attempt_status" id="cbtAttemptStatusFilter" class="bank-input" onchange="this.form.submit()">
+                                <option value="all" <?= $attemptStatusFilter === 'all' ? 'selected' : '' ?>>Semua Status</option>
+                                <option value="submitted" <?= $attemptStatusFilter === 'submitted' ? 'selected' : '' ?>>✓ Selesai</option>
+                                <option value="ongoing" <?= $attemptStatusFilter === 'ongoing' ? 'selected' : '' ?>>⚡ Berlangsung</option>
+                                <option value="expired" <?= $attemptStatusFilter === 'expired' ? 'selected' : '' ?>>⌛ Waktu Habis</option>
+                            </select>
+                        </label>
+
+                        <label class="cbt-filter-field cbt-filter-col">
+                            <span class="cbt-filter-label">Percobaan</span>
+                            <select name="attempt_type" id="cbtAttemptTypeFilter" class="bank-input" onchange="this.form.submit()">
+                                <option value="all" <?= $attemptTypeFilter === 'all' ? 'selected' : '' ?>>Semua Percobaan</option>
+                                <option value="first" <?= $attemptTypeFilter === 'first' ? 'selected' : '' ?>>Percobaan ke-1</option>
+                                <option value="retake" <?= $attemptTypeFilter === 'retake' ? 'selected' : '' ?>>🔁 Mengulang (&ge;2)</option>
+                            </select>
+                        </label>
+
+                        <?php if ($isRegulerCbt): ?>
+                        <label class="cbt-filter-field cbt-filter-col">
+                            <span class="cbt-filter-label">Nilai Praktik</span>
+                            <select name="practice_filter" id="cbtPracticeFilter" class="bank-input" onchange="this.form.submit()">
+                                <option value="all" <?= $practiceFilter === 'all' ? 'selected' : '' ?>>Semua Praktik</option>
+                                <option value="complete" <?= $practiceFilter === 'complete' ? 'selected' : '' ?>>✓ Lengkap (&ge;70)</option>
+                                <option value="incomplete" <?= $practiceFilter === 'incomplete' ? 'selected' : '' ?>>⚠ Belum Lengkap</option>
+                            </select>
+                        </label>
+                        <?php endif; ?>
+
+                        <label class="cbt-filter-field cbt-filter-col">
+                            <span class="cbt-filter-label">Urutkan</span>
+                            <select name="sort" id="cbtSortFilter" class="bank-input" onchange="this.form.submit()">
+                                <option value="latest" <?= $sortBy === 'latest' ? 'selected' : '' ?>>Waktu Terbaru</option>
+                                <option value="oldest" <?= $sortBy === 'oldest' ? 'selected' : '' ?>>Waktu Terlama</option>
+                                <option value="score_desc" <?= $sortBy === 'score_desc' ? 'selected' : '' ?>>Nilai Tertinggi</option>
+                                <option value="score_asc" <?= $sortBy === 'score_asc' ? 'selected' : '' ?>>Nilai Terendah</option>
+                                <option value="name_asc" <?= $sortBy === 'name_asc' ? 'selected' : '' ?>>Nama (A–Z)</option>
+                                <option value="nim_asc" <?= $sortBy === 'nim_asc' ? 'selected' : '' ?>>NIM (A–Z)</option>
+                            </select>
+                        </label>
+
+                        <label class="cbt-filter-field cbt-filter-date">
+                            <span class="cbt-filter-label">Mulai Dari</span>
+                            <input type="date" name="date_from" id="cbtDateFromFilter" class="bank-input" value="<?= sanitize($dateFrom) ?>">
+                        </label>
+
+                        <label class="cbt-filter-field cbt-filter-date">
+                            <span class="cbt-filter-label">Sampai</span>
+                            <input type="date" name="date_to" id="cbtDateToFilter" class="bank-input" value="<?= sanitize($dateTo) ?>">
+                        </label>
+
+                        <div class="cbt-filter-field cbt-filter-score">
+                            <span class="cbt-filter-label">Rentang Nilai</span>
+                            <div class="cbt-score-range">
+                                <input type="number" name="score_min" id="cbtScoreMinFilter" class="bank-input" min="0" max="100" step="0.5" placeholder="Min" value="<?= sanitize($scoreMin) ?>" aria-label="Nilai minimum">
+                                <span aria-hidden="true">–</span>
+                                <input type="number" name="score_max" id="cbtScoreMaxFilter" class="bank-input" min="0" max="100" step="0.5" placeholder="Maks" value="<?= sanitize($scoreMax) ?>" aria-label="Nilai maksimum">
+                            </div>
+                        </div>
+
                         <label class="cbt-filter-field cbt-filter-search">
                             <span class="cbt-filter-label">Cari</span>
                             <span class="cbt-search-box">
                                 <span class="cbt-search-icon" aria-hidden="true">🔍</span>
-                                <input type="search" name="q" id="cbtResultSearchInput" value="<?= sanitize($searchQuery) ?>" placeholder="Nama, NIM, atau program studi…" maxlength="100" autocomplete="off" enterkeyhint="search" aria-label="Cari mahasiswa berdasarkan nama, NIM, atau program studi">
+                                <input type="search" name="q" id="cbtResultSearchInput" value="<?= sanitize($searchQuery) ?>" placeholder="Nama, NIM, prodi, kelas, atau tutor…" maxlength="100" autocomplete="off" enterkeyhint="search" aria-label="Cari mahasiswa berdasarkan nama, NIM, program studi, kelas, atau tutor">
                             </span>
                         </label>
                         <div class="cbt-filter-actions">
-                            <button type="submit" class="bank-button primary">Cari</button>
+                            <button type="submit" class="bank-button primary">Terapkan</button>
                             <?php if ($hasExtraFilter): ?>
-                                <a href="<?= buildTutorialRplResultUrl(['q' => '', 'group' => '', 'pass_filter' => 'all', 'page' => 1]) ?>" class="bank-button" id="cbtResultResetFilters" title="Hapus pencarian, filter kelompok, dan filter kelulusan">✕ Reset</a>
+                                <a href="<?= buildTutorialRplResultUrl($resetFilterOverrides) ?>" class="bank-button" id="cbtResultResetFilters" title="Hapus semua filter aktif">✕ Reset</a>
                             <?php endif; ?>
                         </div>
                     </form>
                     <?php if ($hasExtraFilter): ?>
+                        <?php
+                            $selectedSessionLabel = '';
+                            if ($sessionFilter > 0) {
+                                foreach ($sessionOptions as $so) {
+                                    if ((int)$so['id'] === $sessionFilter) {
+                                        $selectedSessionLabel = (string)($so['title'] ?? ('Sesi #' . $sessionFilter));
+                                        break;
+                                    }
+                                }
+                                if ($selectedSessionLabel === '') $selectedSessionLabel = 'Sesi #' . $sessionFilter;
+                            }
+                            $attemptStatusLabels = ['submitted' => '✓ Selesai', 'ongoing' => '⚡ Berlangsung', 'expired' => '⌛ Waktu Habis'];
+                            $attemptTypeLabels = ['first' => 'Percobaan ke-1', 'retake' => '🔁 Mengulang'];
+                            $practiceLabels = ['complete' => '✓ Praktik Lengkap (≥70)', 'incomplete' => '⚠ Praktik Belum Lengkap'];
+                            $sortLabels = ['oldest' => 'Terlama', 'score_desc' => 'Nilai Tertinggi', 'score_asc' => 'Nilai Terendah', 'name_asc' => 'Nama A–Z', 'nim_asc' => 'NIM A–Z'];
+                        ?>
                         <div class="cbt-active-filters">
                             Filter aktif:
                             <?php if ($groupFilter !== ''): ?><span class="cbt-active-tag">👥 <?= sanitize($groupFilter) ?> <a href="<?= buildTutorialRplResultUrl(['group' => '', 'page' => 1]) ?>" aria-label="Hapus filter kelompok">✕</a></span><?php endif; ?>
+                            <?php if ($tutorFilter !== ''): ?><span class="cbt-active-tag">👨‍🏫 <?= sanitize($tutorFilter) ?> <a href="<?= buildTutorialRplResultUrl(['tutor' => '', 'page' => 1]) ?>" aria-label="Hapus filter tutor">✕</a></span><?php endif; ?>
+                            <?php if ($prodiFilter !== ''): ?><span class="cbt-active-tag">🎓 <?= sanitize($prodiFilter) ?> <a href="<?= buildTutorialRplResultUrl(['prodi' => '', 'page' => 1]) ?>" aria-label="Hapus filter program studi">✕</a></span><?php endif; ?>
+                            <?php if ($sessionFilter > 0): ?><span class="cbt-active-tag">🎯 <?= sanitize($selectedSessionLabel) ?> <a href="<?= buildTutorialRplResultUrl(['session_id' => 0, 'page' => 1]) ?>" aria-label="Hapus filter sesi">✕</a></span><?php endif; ?>
+                            <?php if ($attemptStatusFilter !== 'all'): ?><span class="cbt-active-tag"><?= sanitize($attemptStatusLabels[$attemptStatusFilter] ?? $attemptStatusFilter) ?> <a href="<?= buildTutorialRplResultUrl(['attempt_status' => 'all', 'page' => 1]) ?>" aria-label="Hapus filter status detail">✕</a></span><?php endif; ?>
+                            <?php if ($attemptTypeFilter !== 'all'): ?><span class="cbt-active-tag"><?= sanitize($attemptTypeLabels[$attemptTypeFilter] ?? $attemptTypeFilter) ?> <a href="<?= buildTutorialRplResultUrl(['attempt_type' => 'all', 'page' => 1]) ?>" aria-label="Hapus filter percobaan">✕</a></span><?php endif; ?>
+                            <?php if ($practiceFilter !== 'all'): ?><span class="cbt-active-tag"><?= sanitize($practiceLabels[$practiceFilter] ?? $practiceFilter) ?> <a href="<?= buildTutorialRplResultUrl(['practice_filter' => 'all', 'page' => 1]) ?>" aria-label="Hapus filter nilai praktik">✕</a></span><?php endif; ?>
+                            <?php if ($dateFrom !== '' || $dateTo !== ''): ?><span class="cbt-active-tag">📅 <?= sanitize($dateFrom !== '' ? $dateFrom : '…') ?> s/d <?= sanitize($dateTo !== '' ? $dateTo : '…') ?> <a href="<?= buildTutorialRplResultUrl(['date_from' => '', 'date_to' => '', 'page' => 1]) ?>" aria-label="Hapus filter tanggal">✕</a></span><?php endif; ?>
+                            <?php if ($scoreMin !== '' || $scoreMax !== ''): ?><span class="cbt-active-tag">📊 Nilai <?= sanitize($scoreMin !== '' ? $scoreMin : '0') ?>–<?= sanitize($scoreMax !== '' ? $scoreMax : '100') ?> <a href="<?= buildTutorialRplResultUrl(['score_min' => '', 'score_max' => '', 'page' => 1]) ?>" aria-label="Hapus filter rentang nilai">✕</a></span><?php endif; ?>
+                            <?php if ($sortBy !== 'latest'): ?><span class="cbt-active-tag">↕️ <?= sanitize($sortLabels[$sortBy] ?? $sortBy) ?> <a href="<?= buildTutorialRplResultUrl(['sort' => 'latest', 'page' => 1]) ?>" aria-label="Hapus urutan">✕</a></span><?php endif; ?>
                             <?php if ($passFilter !== 'all'): ?><span class="cbt-active-tag"><?= $passFilter === 'lulus' ? '✓ Lulus' : '✕ Belum Memenuhi' ?> <a href="<?= buildTutorialRplResultUrl(['pass_filter' => 'all', 'page' => 1]) ?>" aria-label="Hapus filter kelulusan">✕</a></span><?php endif; ?>
                             <?php if ($searchQuery !== ''): ?><span class="cbt-active-tag">🔍 &ldquo;<?= sanitize($searchQuery) ?>&rdquo; <a href="<?= buildTutorialRplResultUrl(['q' => '', 'page' => 1]) ?>" aria-label="Hapus pencarian">✕</a></span><?php endif; ?>
                         </div>
@@ -1965,7 +2158,7 @@ include __DIR__ . '/../includes/header.php';
                                 <td colspan="10" class="bank-empty" style="padding:28px 16px">
                                     <div style="font-size:22px;margin-bottom:6px">🔍</div>
                                     <div style="font-weight:700;color:#0f172a;margin-bottom:4px"><?= $searchQuery !== '' ? 'Tidak ditemukan sesi dengan kata kunci &ldquo;' . sanitize($searchQuery) . '&rdquo; pada filter ini.' : 'Tidak ada sesi yang cocok dengan filter ini.' ?></div>
-                                    <a href="<?= buildTutorialRplResultUrl(['q' => '', 'group' => '', 'pass_filter' => 'all', 'page' => 1]) ?>" class="bank-button" style="font-size:11.5px;min-height:28px;margin-top:8px">Reset Filter</a>
+                                    <a href="<?= buildTutorialRplResultUrl($resetFilterOverrides) ?>" class="bank-button" style="font-size:11.5px;min-height:28px;margin-top:8px">Reset Filter</a>
                                 </td>
                             </tr>
                         <?php else: ?>
@@ -3787,6 +3980,17 @@ window.CBT_RESULT_FILTER = <?= json_encode($resultFilter) ?>;
 window.CBT_STATUS_FILTER = <?= json_encode($statusFilter ?? 'all') ?>;
 window.CBT_SEARCH_QUERY = <?= json_encode($searchQuery ?? '') ?>;
 window.CBT_GROUP_FILTER = <?= json_encode($groupFilter ?? '') ?>;
+window.CBT_TUTOR_FILTER = <?= json_encode($tutorFilter ?? '') ?>;
+window.CBT_PRODI_FILTER = <?= json_encode($prodiFilter ?? '') ?>;
+window.CBT_SESSION_FILTER = <?= (int)($sessionFilter ?? 0) ?>;
+window.CBT_ATTEMPT_STATUS_FILTER = <?= json_encode($attemptStatusFilter ?? 'all') ?>;
+window.CBT_ATTEMPT_TYPE_FILTER = <?= json_encode($attemptTypeFilter ?? 'all') ?>;
+window.CBT_PRACTICE_FILTER = <?= json_encode($practiceFilter ?? 'all') ?>;
+window.CBT_DATE_FROM = <?= json_encode($dateFrom ?? '') ?>;
+window.CBT_DATE_TO = <?= json_encode($dateTo ?? '') ?>;
+window.CBT_SCORE_MIN = <?= json_encode($scoreMin ?? '') ?>;
+window.CBT_SCORE_MAX = <?= json_encode($scoreMax ?? '') ?>;
+window.CBT_SORT_BY = <?= json_encode($sortBy ?? 'latest') ?>;
 window.CBT_PASS_FILTER = <?= json_encode($passFilter ?? 'all') ?>;
 window.CBT_PASS_MIN_SCORE = <?= json_encode((float)($passingGrade ?? 70.0)) ?>;
 window.CBT_PAGE = <?= (int)($page ?? 1) ?>;
@@ -3819,11 +4023,37 @@ function initCbtLiveMonitor() {
     const currentStatus = window.CBT_STATUS_FILTER || 'all';
     const currentSearch = window.CBT_SEARCH_QUERY || '';
     const currentGroup = window.CBT_GROUP_FILTER || '';
+    const currentTutor = window.CBT_TUTOR_FILTER || '';
+    const currentProdi = window.CBT_PRODI_FILTER || '';
+    const currentSessionId = Number(window.CBT_SESSION_FILTER) || 0;
+    const currentAttemptStatus = window.CBT_ATTEMPT_STATUS_FILTER || 'all';
+    const currentAttemptType = window.CBT_ATTEMPT_TYPE_FILTER || 'all';
+    const currentPractice = window.CBT_PRACTICE_FILTER || 'all';
+    const currentDateFrom = window.CBT_DATE_FROM || '';
+    const currentDateTo = window.CBT_DATE_TO || '';
+    const currentScoreMin = window.CBT_SCORE_MIN || '';
+    const currentScoreMax = window.CBT_SCORE_MAX || '';
+    const currentSort = window.CBT_SORT_BY || 'latest';
     const currentPass = window.CBT_PASS_FILTER || 'all';
     const passMinScore = Number(window.CBT_PASS_MIN_SCORE) || 70.0;
     const currentPage = Number(window.CBT_PAGE) || 1;
     const currentPerPage = Number(window.CBT_PER_PAGE) || 25;
-    const hasExtraFilter = !!(currentSearch || currentGroup || (currentPass && currentPass !== 'all'));
+    const hasExtraFilter = !!(
+        currentSearch ||
+        currentGroup ||
+        currentTutor ||
+        currentProdi ||
+        currentSessionId > 0 ||
+        (currentAttemptStatus && currentAttemptStatus !== 'all') ||
+        (currentAttemptType && currentAttemptType !== 'all') ||
+        (currentPractice && currentPractice !== 'all') ||
+        currentDateFrom ||
+        currentDateTo ||
+        currentScoreMin !== '' ||
+        currentScoreMax !== '' ||
+        (currentSort && currentSort !== 'latest') ||
+        (currentPass && currentPass !== 'all')
+    );
 
     let timerId = null;
     let isFetching = false;
@@ -4051,6 +4281,17 @@ function initCbtLiveMonitor() {
             '&per_page=' + encodeURIComponent(currentPerPage);
         if (currentSearch) url += '&q=' + encodeURIComponent(currentSearch);
         if (currentGroup) url += '&group=' + encodeURIComponent(currentGroup);
+        if (currentTutor) url += '&tutor=' + encodeURIComponent(currentTutor);
+        if (currentProdi) url += '&prodi=' + encodeURIComponent(currentProdi);
+        if (currentSessionId > 0) url += '&session_id=' + encodeURIComponent(currentSessionId);
+        if (currentAttemptStatus && currentAttemptStatus !== 'all') url += '&attempt_status=' + encodeURIComponent(currentAttemptStatus);
+        if (currentAttemptType && currentAttemptType !== 'all') url += '&attempt_type=' + encodeURIComponent(currentAttemptType);
+        if (currentPractice && currentPractice !== 'all') url += '&practice_filter=' + encodeURIComponent(currentPractice);
+        if (currentDateFrom) url += '&date_from=' + encodeURIComponent(currentDateFrom);
+        if (currentDateTo) url += '&date_to=' + encodeURIComponent(currentDateTo);
+        if (currentScoreMin !== '') url += '&score_min=' + encodeURIComponent(currentScoreMin);
+        if (currentScoreMax !== '') url += '&score_max=' + encodeURIComponent(currentScoreMax);
+        if (currentSort && currentSort !== 'latest') url += '&sort=' + encodeURIComponent(currentSort);
         if (currentPass && currentPass !== 'all') url += '&pass_filter=' + encodeURIComponent(currentPass);
 
         fetch(url, {

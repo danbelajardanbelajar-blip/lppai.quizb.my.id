@@ -1,3 +1,17 @@
+## 2026-12-17 07:50:15 +0700 — Lengkapi filter dan pengurutan tab Hasil Ujian CBT sesuai kolom tabel data
+
+**ID** `CBT-RESULTS-COMPLETE-FILTERS`. **Parent Git** `52702cf`.
+
+**Perubahan dan alasan.** Pada halaman Hasil Ujian & Live Monitoring CBT (`admin/tutorial-cbt.php?tab=results` yang memuat `admin/tutorial-rpl-cbt.php`), filter yang sebelumnya hanya mencakup status sub-tab, paket, kelulusan, kelas/kelompok, dan pencarian teks diperluas agar sesuai seluruh kolom pada tabel `#cbtLiveResultsTable`: ditambah filter **Tutor / Dosen** (`tutor`), **Program Studi** (`prodi`), **Sesi Ujian** (`session_id`), **Status Detail** (`attempt_status`: Selesai / Berlangsung / Waktu Habis), **Percobaan** (`attempt_type`: ke-1 / Mengulang), **Nilai Praktik** khusus Tutorial Reguler (`practice_filter`), **Rentang Tanggal Mulai** (`date_from`–`date_to` WIB), **Rentang Nilai** (`score_min`–`score_max`), serta **Pengurutan** (`sort`: terbaru, terlama, nilai tertinggi/terendah, nama A–Z, NIM A–Z). Seluruh parameter diteruskan ke `buildTutorialRplResultUrl`, tautan ekspor PDF, tag filter aktif, serta `fetchLiveResults()` pada pemantauan live AJAX.
+
+**Lokasi snapshot.** Waktu WIB menunjukkan waktu simpan terakhir tiap file. Riwayat waktu edit per baris tidak tersedia.
+
+- `includes/tutorial-rpl-helper.php` (2026-12-17 07:48:36 WIB): baris 2424–2737 baru/diubah (`tutorialRplCbtResultFilters`, `tutorialRplCbtResultOrderBy`, `tutorialRplCbtResultWhere`, dan `buildTutorialRplResultUrl` untuk seluruh parameter filter & pengurutan baru).
+- `admin/tutorial-rpl-cbt.php` (2026-12-17 07:49:20 WIB): baris 103–153 (`results_pdf` `ORDER BY` & `$backUrl`), baris 467–469 (AJAX `live_results` `ORDER BY`), baris 953–1081 (opsi dropdown `$tutorOptions`, `$prodiOptions`, `$sessionOptions` dan query utama), baris 1672–1910 (tautan ekspor PDF, form grid filter `#cbtResultSearchForm`, dan tag `.cbt-active-filters`), serta baris 3995–4305 (`window.CBT_*` dan `fetchLiveResults`).
+- `assets/css/pretes-cbt-admin.css` (2026-12-17 07:49:26 WIB): baris 456–466 (tata letak responsif `.cbt-filter-form-grid`, `.cbt-filter-col`, `.cbt-filter-date`, `.cbt-filter-score`, dan `.cbt-score-range`).
+
+**Verifikasi.** `git diff --check` lulus untuk ketiga file perubahan. Pemeriksaan sintaks JavaScript inline pada `admin/tutorial-rpl-cbt.php` menggunakan `node --check` lulus (`JS_SYNTAX_OK`). PHP CLI tidak tersedia di mesin lokal ini sehingga `php -l` dan pengujian PHP unit dijalankan di server setelah deploy.
+
 ## 2026-12-16 21:17:00 +0700 — Tambahkan grafik line chart kehadiran mahasiswa P1–P8 di atas kartu KPI
 
 **ID** `REKAP-ABSENSI-LINE-CHART-P1-P8`. **Parent Git** `5eb9dea`.

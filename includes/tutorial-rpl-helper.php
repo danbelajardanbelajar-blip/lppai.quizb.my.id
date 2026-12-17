@@ -2433,6 +2433,42 @@ if (!function_exists('tutorialRplCbtResultFilters')) {
         if (function_exists('mb_substr')) $q = mb_substr($q, 0, 100); else $q = substr($q, 0, 100);
 
         $group = trim((string)($src['group'] ?? ''));
+        $tutor = trim((string)($src['tutor'] ?? ''));
+        $prodi = trim((string)($src['prodi'] ?? ''));
+
+        $sessionIdRaw = trim((string)($src['session_id'] ?? ''));
+        $sessionId = (ctype_digit($sessionIdRaw) && (int)$sessionIdRaw > 0) ? (int)$sessionIdRaw : 0;
+
+        $attemptStatus = trim((string)($src['attempt_status'] ?? 'all'));
+        if (!in_array($attemptStatus, ['all', 'submitted', 'ongoing', 'expired'], true)) $attemptStatus = 'all';
+
+        $attemptType = trim((string)($src['attempt_type'] ?? 'all'));
+        if (!in_array($attemptType, ['all', 'first', 'retake'], true)) $attemptType = 'all';
+
+        $practiceFilter = trim((string)($src['practice_filter'] ?? 'all'));
+        if (!in_array($practiceFilter, ['all', 'complete', 'incomplete'], true)) $practiceFilter = 'all';
+
+        $dateFrom = trim((string)($src['date_from'] ?? ''));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) $dateFrom = '';
+        $dateTo = trim((string)($src['date_to'] ?? ''));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) $dateTo = '';
+
+        $parseScore = static function ($raw): string {
+            $s = trim((string)$raw);
+            if ($s === '' || !is_numeric($s)) return '';
+            $v = max(0.0, min(100.0, (float)$s));
+            return (floor($v) == $v) ? (string)(int)$v : (string)round($v, 2);
+        };
+        $scoreMin = $parseScore($src['score_min'] ?? '');
+        $scoreMax = $parseScore($src['score_max'] ?? '');
+        if ($scoreMin !== '' && $scoreMax !== '' && (float)$scoreMin > (float)$scoreMax) {
+            [$scoreMin, $scoreMax] = [$scoreMax, $scoreMin];
+        }
+
+        $sort = trim((string)($src['sort'] ?? 'latest'));
+        if (!in_array($sort, ['latest', 'oldest', 'score_desc', 'score_asc', 'name_asc', 'nim_asc'], true)) {
+            $sort = 'latest';
+        }
 
         $pass = trim((string)($src['pass_filter'] ?? 'all'));
         if (!in_array($pass, ['all', 'lulus', 'tidak_lulus'], true)) $pass = 'all';
@@ -2447,10 +2483,44 @@ if (!function_exists('tutorialRplCbtResultFilters')) {
             'result_filter' => $result,
             'q' => $q,
             'group' => $group,
+            'tutor' => $tutor,
+            'prodi' => $prodi,
+            'session_id' => $sessionId,
+            'attempt_status' => $attemptStatus,
+            'attempt_type' => $attemptType,
+            'practice_filter' => $practiceFilter,
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'score_min' => $scoreMin,
+            'score_max' => $scoreMax,
+            'sort' => $sort,
             'pass_filter' => $pass,
             'page' => max(1, (int)($src['page'] ?? 1)),
             'per_page' => $perPage,
         ];
+    }
+}
+
+/**
+ * Bangun ORDER BY untuk daftar hasil CBT Tutorial RPL / Reguler.
+ */
+if (!function_exists('tutorialRplCbtResultOrderBy')) {
+    function tutorialRplCbtResultOrderBy(string $sort): string {
+        switch ($sort) {
+            case 'oldest':
+                return 'a.started_at ASC, a.id ASC';
+            case 'score_desc':
+                return 'CASE WHEN a.submitted_at IS NULL THEN 1 ELSE 0 END ASC, COALESCE(a.best_score, a.score, 0) DESC, a.started_at DESC';
+            case 'score_asc':
+                return 'CASE WHEN a.submitted_at IS NULL THEN 1 ELSE 0 END ASC, COALESCE(a.best_score, a.score, 0) ASC, a.started_at DESC';
+            case 'name_asc':
+                return 'u.nama_lengkap ASC, a.started_at DESC';
+            case 'nim_asc':
+                return 'u.nim ASC, a.started_at DESC';
+            case 'latest':
+            default:
+                return 'a.started_at DESC, a.id DESC';
+        }
     }
 }
 
@@ -2469,41 +2539,110 @@ if (!function_exists('tutorialRplCbtResultWhere')) {
             $conds[] = "NOT EXISTS (SELECT 1 FROM tutorial_rpl_cbt_sessions sx WHERE sx.id = a.session_id AND LOWER(TRIM(COALESCE(sx.program_scope, ''))) = 'reguler')";
         }
 
-        if ($f['status_filter'] === 'live') {
+        if (($f['status_filter'] ?? 'all') === 'live') {
             $conds[] = '(a.submitted_at IS NULL AND a.deadline_at > :now_ts)';
             $params[':now_ts'] = $now;
-        } elseif ($f['status_filter'] === 'finished') {
+        } elseif (($f['status_filter'] ?? 'all') === 'finished') {
             $conds[] = '(a.submitted_at IS NOT NULL OR a.deadline_at <= :now_ts)';
             $params[':now_ts'] = $now;
         }
 
-        if ($f['result_filter'] === '1') {
+        $attemptStatus = $f['attempt_status'] ?? 'all';
+        if ($attemptStatus === 'submitted') {
+            $conds[] = 'a.submitted_at IS NOT NULL';
+        } elseif ($attemptStatus === 'ongoing') {
+            $conds[] = '(a.submitted_at IS NULL AND a.deadline_at > :now_ts_det)';
+            $params[':now_ts_det'] = $now;
+        } elseif ($attemptStatus === 'expired') {
+            $conds[] = '(a.submitted_at IS NULL AND a.deadline_at <= :now_ts_det)';
+            $params[':now_ts_det'] = $now;
+        }
+
+        if (($f['result_filter'] ?? 'all') === '1') {
             $conds[] = 'a.package_id = 1';
-        } elseif ($f['result_filter'] === '2') {
+        } elseif (($f['result_filter'] ?? 'all') === '2') {
             $conds[] = 'a.package_id = 2';
         }
 
+        $sessionId = (int)($f['session_id'] ?? 0);
+        if ($sessionId > 0) {
+            $conds[] = 'a.session_id = :session_id';
+            $params[':session_id'] = $sessionId;
+        }
+
         $groupCol = $program === 'reguler' ? 'c.nama_kelas' : 'c.nama_kelompok';
+        $dosenCol = $program === 'reguler' ? 'c.dosen_pengampu' : 'c.dosen_nama';
         if (!empty($f['group'])) {
             $conds[] = "$groupCol = :group_name";
             $params[':group_name'] = $f['group'];
         }
+        if (!empty($f['tutor'])) {
+            $conds[] = "$dosenCol = :tutor_name";
+            $params[':tutor_name'] = $f['tutor'];
+        }
+        if (!empty($f['prodi'])) {
+            $conds[] = 'u.program_studi = :prodi_name';
+            $params[':prodi_name'] = $f['prodi'];
+        }
 
-        if ($withPass && $f['pass_filter'] === 'lulus') {
+        $attemptType = $f['attempt_type'] ?? 'all';
+        if ($attemptType === 'first') {
+            $conds[] = 'COALESCE(a.attempt_no, 1) <= 1';
+        } elseif ($attemptType === 'retake') {
+            $conds[] = 'COALESCE(a.attempt_no, 1) > 1';
+        }
+
+        if ($program === 'reguler') {
+            $practiceFilter = $f['practice_filter'] ?? 'all';
+            $practiceCompleteCond = "EXISTS (SELECT 1 FROM tutorial_registrations trf WHERE trf.user_id = a.user_id AND trf.tutorial_class_id = a.class_id AND COALESCE(trf.nilai_thaharah, -1) >= 70 AND COALESCE(trf.nilai_shalat, -1) >= 70 AND COALESCE(trf.nilai_surat_pendek, -1) >= 70 AND COALESCE(trf.nilai_amaliyah, -1) >= 70 AND COALESCE(trf.nilai_jenazah, -1) >= 70)";
+            if ($practiceFilter === 'complete') {
+                $conds[] = $practiceCompleteCond;
+            } elseif ($practiceFilter === 'incomplete') {
+                $conds[] = "NOT $practiceCompleteCond";
+            }
+        }
+
+        $tzWib = new DateTimeZone('Asia/Jakarta');
+        if (!empty($f['date_from'])) {
+            $dtFrom = DateTimeImmutable::createFromFormat('!Y-m-d', (string)$f['date_from'], $tzWib);
+            if ($dtFrom instanceof DateTimeImmutable) {
+                $conds[] = 'a.started_at >= :date_from_ts';
+                $params[':date_from_ts'] = $dtFrom->getTimestamp();
+            }
+        }
+        if (!empty($f['date_to'])) {
+            $dtTo = DateTimeImmutable::createFromFormat('!Y-m-d', (string)$f['date_to'], $tzWib);
+            if ($dtTo instanceof DateTimeImmutable) {
+                $conds[] = 'a.started_at <= :date_to_ts';
+                $params[':date_to_ts'] = $dtTo->setTime(23, 59, 59)->getTimestamp();
+            }
+        }
+
+        if (($f['score_min'] ?? '') !== '' && is_numeric($f['score_min'])) {
+            $conds[] = '(a.submitted_at IS NOT NULL AND COALESCE(a.best_score, a.score) >= (:score_min + 0))';
+            $params[':score_min'] = (float)$f['score_min'];
+        }
+        if (($f['score_max'] ?? '') !== '' && is_numeric($f['score_max'])) {
+            $conds[] = '(a.submitted_at IS NOT NULL AND COALESCE(a.best_score, a.score) <= (:score_max + 0))';
+            $params[':score_max'] = (float)$f['score_max'];
+        }
+
+        if ($withPass && ($f['pass_filter'] ?? 'all') === 'lulus') {
             $conds[] = '(a.submitted_at IS NOT NULL AND COALESCE(a.best_score, a.score) >= (:pass_min + 0))';
             $params[':pass_min'] = $passingGrade;
-        } elseif ($withPass && $f['pass_filter'] === 'tidak_lulus') {
+        } elseif ($withPass && ($f['pass_filter'] ?? 'all') === 'tidak_lulus') {
             $conds[] = '(a.submitted_at IS NOT NULL AND (COALESCE(a.best_score, a.score) IS NULL OR COALESCE(a.best_score, a.score) < (:pass_min + 0)))';
             $params[':pass_min'] = $passingGrade;
         }
 
         if (!empty($f['q'])) {
             $kw = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $f['q']) . '%';
-            $conds[] = "(u.nama_lengkap LIKE :kw_nama ESCAPE '!' OR u.nim LIKE :kw_nim ESCAPE '!' OR u.program_studi LIKE :kw_prodi ESCAPE '!' OR $groupCol LIKE :kw_grp ESCAPE '!')";
+            $conds[] = "(u.nama_lengkap LIKE :kw_nama ESCAPE '!' OR u.nim LIKE :kw_nim ESCAPE '!' OR u.program_studi LIKE :kw_prodi ESCAPE '!' OR $groupCol LIKE :kw_grp ESCAPE '!' OR $dosenCol LIKE :kw_dsn ESCAPE '!')";
             $params[':kw_nama'] = $kw;
             $params[':kw_nim'] = $kw;
             $params[':kw_prodi'] = $kw;
             $params[':kw_grp'] = $kw;
+            $params[':kw_dsn'] = $kw;
         }
 
         $sql = !empty($conds) ? 'WHERE ' . implode(' AND ', $conds) : '';
@@ -2562,6 +2701,17 @@ if (!function_exists('buildTutorialRplResultUrl')) {
         $result = $overrides['result_filter'] ?? ($cbtFilters['result_filter'] ?? 'all');
         $pass = $overrides['pass_filter'] ?? ($cbtFilters['pass_filter'] ?? 'all');
         $group = array_key_exists('group', $overrides) ? (string)$overrides['group'] : (string)($cbtFilters['group'] ?? '');
+        $tutor = array_key_exists('tutor', $overrides) ? (string)$overrides['tutor'] : (string)($cbtFilters['tutor'] ?? '');
+        $prodi = array_key_exists('prodi', $overrides) ? (string)$overrides['prodi'] : (string)($cbtFilters['prodi'] ?? '');
+        $sessionId = array_key_exists('session_id', $overrides) ? (int)$overrides['session_id'] : (int)($cbtFilters['session_id'] ?? 0);
+        $attemptStatus = $overrides['attempt_status'] ?? ($cbtFilters['attempt_status'] ?? 'all');
+        $attemptType = $overrides['attempt_type'] ?? ($cbtFilters['attempt_type'] ?? 'all');
+        $practiceFilter = $overrides['practice_filter'] ?? ($cbtFilters['practice_filter'] ?? 'all');
+        $dateFrom = array_key_exists('date_from', $overrides) ? (string)$overrides['date_from'] : (string)($cbtFilters['date_from'] ?? '');
+        $dateTo = array_key_exists('date_to', $overrides) ? (string)$overrides['date_to'] : (string)($cbtFilters['date_to'] ?? '');
+        $scoreMin = array_key_exists('score_min', $overrides) ? (string)$overrides['score_min'] : (string)($cbtFilters['score_min'] ?? '');
+        $scoreMax = array_key_exists('score_max', $overrides) ? (string)$overrides['score_max'] : (string)($cbtFilters['score_max'] ?? '');
+        $sort = $overrides['sort'] ?? ($cbtFilters['sort'] ?? 'latest');
         $q = array_key_exists('q', $overrides) ? (string)$overrides['q'] : (string)($cbtFilters['q'] ?? '');
         $page = $overrides['page'] ?? ($cbtFilters['page'] ?? 1);
         $perPage = $overrides['per_page'] ?? ($cbtFilters['per_page'] ?? 25);
@@ -2571,6 +2721,17 @@ if (!function_exists('buildTutorialRplResultUrl')) {
         if ($result !== 'all') $params['result_filter'] = $result;
         if ($pass !== 'all') $params['pass_filter'] = $pass;
         if ($group !== '') $params['group'] = $group;
+        if ($tutor !== '') $params['tutor'] = $tutor;
+        if ($prodi !== '') $params['prodi'] = $prodi;
+        if ($sessionId > 0) $params['session_id'] = $sessionId;
+        if ($attemptStatus !== 'all') $params['attempt_status'] = $attemptStatus;
+        if ($attemptType !== 'all') $params['attempt_type'] = $attemptType;
+        if ($practiceFilter !== 'all') $params['practice_filter'] = $practiceFilter;
+        if ($dateFrom !== '') $params['date_from'] = $dateFrom;
+        if ($dateTo !== '') $params['date_to'] = $dateTo;
+        if ($scoreMin !== '') $params['score_min'] = $scoreMin;
+        if ($scoreMax !== '') $params['score_max'] = $scoreMax;
+        if ($sort !== 'latest') $params['sort'] = $sort;
         if ($q !== '') $params['q'] = $q;
         if ((int)$page > 1) $params['page'] = (int)$page;
         if ((int)$perPage !== 25) $params['per_page'] = (int)$perPage;
