@@ -1,3 +1,14 @@
+## 2026-12-18 19:34:39 +0700 — Pisahkan halaman PDF hasil CBT Reguler per dosen
+
+**ID** `CBT-PDF-PER-DOSEN`. **Parent Git** `de35f7622b3fe4b6990aa6a42304f591359ca97a`.
+
+Waktu WIB hanya menunjukkan simpan terakhir file. Riwayat edit per baris tidak tersedia.
+
+- `admin/tutorial-rpl-cbt.php` (2026-12-18 19:34:39 WIB), baris 161–177, 224–227, 242–247, 273–277, 294–328, 365–389 dan 1722–1723. Kedua ekspor PDF Reguler mengelompokkan hasil terfilter menurut nama dosen, mempertahankan urutan di dalam kelompok dan menempatkan nama kosong di bagian terakhir. Setiap kelompok mulai di halaman baru dengan identitas berulang pada kepala tabel, nomor urut dan ringkasan sendiri. Jumlah lulus mengikuti status baris termasuk praktik agar konsisten. Label tombol menjelaskan pemisahan. RPL tetap satu kelompok.
+- `CHANGELOG-DEV.md` baris 1–10 mencatat paket ini.
+
+**Verifikasi** Lint PHP, `tests/tutorial-rpl-cbt-report-scope-test.php` dan `git diff --check` lulus. Render lokal data contoh dengan Chrome headless dan pemeriksaan teks PDF memakai PyMuPDF lulus untuk nilai dan tanpa nilai (3 halaman masing-masing), daftar panjang (6 halaman), hasil kosong dan RPL (1 halaman masing-masing). Data produksi setelah login belum diuji.
+
 ## 2026-12-18 19:29:12 +0700 — Sederhanakan menu hasil CBT Reguler
 
 **ID** `CBT-REGULER-MENU-HASIL`. **Parent Git** `c1320a5d5a94ebc5c3fe6a159b5d775ac55f9787`.

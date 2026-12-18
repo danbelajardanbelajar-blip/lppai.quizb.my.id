@@ -158,24 +158,23 @@ if (isset($_GET['download'])) {
         $pkgLabelMap = ['all' => 'Semua Paket', '1' => 'Paket 1 (Muslim)', '2' => 'Paket 2 (Kristen)'];
         $passLabelMap = ['all' => 'Semua Kelulusan', 'lulus' => 'Lulus (>= 70)', 'tidak_lulus' => 'Tidak Lulus (< 70)'];
 
-        $totalLulus = 0;
-        $totalTidakLulus = 0;
-        $totalOngoing = 0;
-        $sumScoreSubmitted = 0.0;
-        $cntSubmitted = 0;
-        foreach ($attempts as $a) {
-            $isSub = ($a['submitted_at'] !== null);
-            $deadline = (int)($a['deadline_at'] ?? ($a['started_at'] + 90 * 60));
-            if ($isSub) {
-                $cntSubmitted++;
-                $sc = tutorialCbtOfficialScore($a) ?? 0.0;
-                $sumScoreSubmitted += $sc;
-                if ($sc >= $passingGrade) $totalLulus++; else $totalTidakLulus++;
-            } elseif ($now < $deadline) {
-                $totalOngoing++;
+        // Pertahankan urutan hasil terfilter di dalam masing-masing kelompok.
+        $pdfGroups = [];
+        if ($isRegulerCbt && $attempts) {
+            foreach ($attempts as $attempt) {
+                $lecturer = trim((string)($attempt['dosen_nama'] ?? ''));
+                $key = mb_strtolower($lecturer, 'UTF-8');
+                $pdfGroups[$key] ??= ['name' => $lecturer ?: 'Belum ditentukan', 'rows' => []];
+                $pdfGroups[$key]['rows'][] = $attempt;
             }
+            ksort($pdfGroups, SORT_NATURAL | SORT_FLAG_CASE);
+            if (isset($pdfGroups[''])) {
+                $pdfGroups[] = $pdfGroups[''];
+                unset($pdfGroups['']);
+            }
+        } else {
+            $pdfGroups[] = ['name' => '', 'rows' => $attempts];
         }
-        $avgScore = $cntSubmitted > 0 ? round($sumScoreSubmitted / $cntSubmitted, 2) : 0;
         ?>
         <!DOCTYPE html>
         <html lang="id">
@@ -221,6 +220,10 @@ if (isset($_GET['download'])) {
                 @media print {
                     body { background: #ffffff; }
                     .toolbar-screen { display: none !important; }
+                    .page-sheet + .page-sheet { page-break-before: always; break-before: page; }
+                    .pdf-table thead { display: table-header-group; }
+                    .pdf-table tr { break-inside: avoid; }
+                    .pdf-table tbody tr:last-child { break-after: avoid; }
                     .page-sheet { width: 100%; min-height: auto; margin: 0; padding: 0; box-shadow: none; }
                 }
             </style>
@@ -236,7 +239,12 @@ if (isset($_GET['download'])) {
                 </div>
             </div>
 
-            <main class="page-sheet">
+            <?php foreach ($pdfGroups as $pdfGroup):
+                $groupAttempts = $pdfGroup['rows'];
+                $totalLulus = $totalTidakLulus = $totalOngoing = $cntSubmitted = 0;
+                $sumScoreSubmitted = 0.0;
+            ?>
+            <section class="page-sheet">
                 <header class="kop-surat">
                     <img src="<?= BASE_URL ?>/assets/logo.svg" alt="Logo LPPAI" class="kop-logo" onerror="this.style.display='none'">
                     <div class="kop-text">
@@ -262,6 +270,11 @@ if (isset($_GET['download'])) {
 
                 <table class="pdf-table">
                     <thead>
+                        <?php if ($pdfGroup['name'] !== ''): ?>
+                            <tr><th colspan="<?= $pdfIncludeScore ? 10 : 8 ?>" style="text-align:left; font-size:10pt; padding:6px;">
+                                Dosen Pengampu: <?= htmlspecialchars($pdfGroup['name'], ENT_QUOTES, 'UTF-8') ?>
+                            </th></tr>
+                        <?php endif; ?>
                         <tr>
                             <th width="26">No</th>
                             <th width="82">NIM</th>
@@ -278,10 +291,10 @@ if (isset($_GET['download'])) {
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (empty($attempts)): ?>
+                        <?php if (empty($groupAttempts)): ?>
                             <tr><td colspan="<?= $pdfIncludeScore ? 10 : 8 ?>" class="text-center" style="padding:14px;">Tidak ada data <?= $pdfIncludeScore ? 'hasil ujian' : 'peserta' ?> CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> yang cocok dengan filter aktif.</td></tr>
                         <?php else: ?>
-                            <?php $no = 1; foreach ($attempts as $a):
+                            <?php $no = 1; foreach ($groupAttempts as $a):
                                 $attId = (int)$a['id'];
                                 $stat = $itemStatsMap[$attId] ?? null;
                                 $totalItems = $stat ? (int)$stat['total_items'] : (int)($a['total_questions'] ?? 25);
@@ -296,9 +309,12 @@ if (isset($_GET['download'])) {
                                 $pkgDesc = !empty($a['package_name']) ? $a['package_name'] : (($pkgId === 2) ? 'Paket 2 (Kristen)' : 'Paket 1 (Muslim)');
 
                                 if ($isSubmitted) {
+                                    $cntSubmitted++;
+                                    $sumScoreSubmitted += $score;
                                     if ($pdfIncludeScore) {
                                         $grad = tutorialCbtEvaluateGraduation($score, $passingGrade, $tutorialCbtProgram ?? 'rpl', $a);
                                         $isPass = $grad['passed'];
+                                        if ($isPass) $totalLulus++; else $totalTidakLulus++;
                                         $statusText = $grad['badge_label'];
                                         $statusCls = $isPass ? 'st-pass' : 'st-fail';
                                     } else {
@@ -309,6 +325,7 @@ if (isset($_GET['download'])) {
                                     $statusText = 'Waktu Habis';
                                     $statusCls = 'st-exp';
                                 } else {
+                                    $totalOngoing++;
                                     $statusText = 'Berlangsung';
                                     $statusCls = 'st-live';
                                 }
@@ -345,20 +362,20 @@ if (isset($_GET['download'])) {
                     <div class="rekap-box">
                         <?php if ($pdfIncludeScore): ?>
                         <strong>Ringkasan Hasil Ujian:</strong><br>
-                        • Total Sesi Ditampilkan: <strong><?= count($attempts) ?></strong> peserta<br>
-                        • Selesai &amp; Lulus (&ge; <?= (int)$passingGrade ?>): <strong><?= $totalLulus ?></strong> peserta<br>
-                        • Selesai &amp; Tidak Lulus (&lt; <?= (int)$passingGrade ?>): <strong><?= $totalTidakLulus ?></strong> peserta<br>
+                        • Total Sesi Ditampilkan: <strong><?= count($groupAttempts) ?></strong> peserta<br>
+                        • Selesai &amp; Lulus: <strong><?= $totalLulus ?></strong> peserta<br>
+                        • Selesai &amp; Tidak Lulus: <strong><?= $totalTidakLulus ?></strong> peserta<br>
                         • Sedang Berlangsung: <strong><?= $totalOngoing ?></strong> peserta<br>
-                        • Rata-rata Nilai Selesai: <strong><?= $avgScore ?></strong>
+                        • Rata-rata Nilai Selesai: <strong><?= $cntSubmitted ? round($sumScoreSubmitted / $cntSubmitted, 2) : 0 ?></strong>
                         <?php if ($isRegulerCbt): ?>
                             <br>• Ketentuan Kelulusan Reguler: <strong>CBT &ge; <?= (int)$passingGrade ?> &amp; seluruh 5 nilai praktik &ge; 70</strong>
                         <?php endif; ?>
                         <?php else: ?>
                         <strong>Ringkasan Peserta Ujian:</strong><br>
-                        • Total Peserta Ditampilkan: <strong><?= count($attempts) ?></strong> peserta<br>
+                        • Total Peserta Ditampilkan: <strong><?= count($groupAttempts) ?></strong> peserta<br>
                         • Sudah Mengumpulkan: <strong><?= $cntSubmitted ?></strong> peserta<br>
                         • Sedang Berlangsung: <strong><?= $totalOngoing ?></strong> peserta<br>
-                        • Waktu Habis / Belum Mengumpulkan: <strong><?= max(0, count($attempts) - $cntSubmitted - $totalOngoing) ?></strong> peserta
+                        • Waktu Habis / Belum Mengumpulkan: <strong><?= max(0, count($groupAttempts) - $cntSubmitted - $totalOngoing) ?></strong> peserta
                         <?php endif; ?>
                     </div>
                     <div class="signature-box">
@@ -368,7 +385,8 @@ if (isset($_GET['download'])) {
                         <strong>( _______________________ )</strong>
                     </div>
                 </div>
-            </main>
+            </section>
+            <?php endforeach; ?>
 
             <?php if (isset($_GET['print']) && $_GET['print'] === '1'): ?>
             <script>
@@ -1701,8 +1719,8 @@ include __DIR__ . '/../includes/header.php';
                         $exportPdfSuffix = $exportPdfQs !== '' ? '&amp;' . htmlspecialchars($exportPdfQs, ENT_QUOTES, 'UTF-8') : '';
                         $exportNote = $exportQs !== '' ? ' (mengikuti filter aktif: paket/kelulusan/' . strtolower($cbtGroupLabel) . '/pencarian)' : '';
                     ?>
-                    <a data-no-spa class="bank-button" style="background:#dc2626;color:#ffffff;border-color:#b91c1c;" href="?download=results_pdf&amp;print=1<?= $exportPdfSuffix ?>" target="_blank" rel="noopener" title="Ekspor dokumen PDF hasil ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') . $exportNote ?>">📄 Export PDF</a>
-                    <a data-no-spa class="bank-button" style="color:#b91c1c;border-color:#fca5a5;background:#fef2f2;" href="?download=results_pdf_noscore&amp;print=1<?= $exportPdfSuffix ?>" target="_blank" rel="noopener" title="Ekspor dokumen PDF daftar peserta ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') . $exportNote ?> tanpa nilai, jawaban benar, dan status kelulusan">📄 Export PDF Tanpa Nilai</a>
+                    <a data-no-spa class="bank-button" style="background:#dc2626;color:#ffffff;border-color:#b91c1c;" href="?download=results_pdf&amp;print=1<?= $exportPdfSuffix ?>" target="_blank" rel="noopener" title="Ekspor dokumen PDF hasil ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') . $exportNote ?>">📄 Export PDF<?= $isRegulerCbt ? ' per Dosen' : '' ?></a>
+                    <a data-no-spa class="bank-button" style="color:#b91c1c;border-color:#fca5a5;background:#fef2f2;" href="?download=results_pdf_noscore&amp;print=1<?= $exportPdfSuffix ?>" target="_blank" rel="noopener" title="Ekspor dokumen PDF daftar peserta ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') . $exportNote ?> tanpa nilai, jawaban benar, dan status kelulusan">📄 Export PDF<?= $isRegulerCbt ? ' per Dosen' : '' ?> Tanpa Nilai</a>
                     <?php if (!$isRegulerCbt): ?>
                         <a data-no-spa class="bank-button primary" href="?download=results<?= $exportSuffix ?>" title="Ekspor data nilai ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') . $exportNote ?>">📊 Ekspor Hasil (.xlsx)</a>
                         <a data-no-spa class="bank-button" href="?download=results_noscore<?= $exportSuffix ?>" title="Ekspor daftar peserta ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> tanpa nilai, jawaban benar, dan status kelulusan">📋 Export Tanpa Nilai (.xlsx)</a>
