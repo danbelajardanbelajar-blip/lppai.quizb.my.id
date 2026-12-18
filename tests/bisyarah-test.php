@@ -25,7 +25,8 @@ $pdo->exec("CREATE TABLE tutorial_classes(id,nama_kelas,dosen_pengampu);
     INSERT INTO pretes_attendance_records VALUES(9,7,'2026-10-01 08:00:00');
     CREATE TABLE users(nama_lengkap,role);
     CREATE TABLE keuangan_bisyarah(id INTEGER PRIMARY KEY,penerima,kegiatan,tanggal,sumber,kelas,hadir,mahasiswa,
-        tarif_hadir,tarif_mahasiswa,transaksi_id,UNIQUE(penerima,sumber,kegiatan,tanggal));
+        tarif_hadir,tarif_mahasiswa,k1_nama,k2_nama,k2_kelas,k2_hari,k2_tarif,k3_nama,k3_kelas,k3_hari,k3_tarif,
+        transaksi_id,UNIQUE(penerima,sumber,kegiatan,tanggal));
     CREATE TABLE keuangan_transaksi(id INTEGER PRIMARY KEY,tanggal,jenis,nama,kategori,keterangan,jumlah_item,nilai_per_item,jumlah INTEGER);");
 $sessions = bisyarahSessions($pdo);
 checkHonor($sessions['Tutorial-1-3']['mahasiswa'] === 2 && $sessions['Pretes-9-2026-10-01']['mahasiswa'] === 1);
@@ -36,6 +37,16 @@ $rel = bisyarahRelease($pdo, 'jenis', 'Pretes', 40000, 2000);
 checkHonor($rel['created'] === 1 && $rel['updated'] === 0);
 $rel2 = bisyarahRelease($pdo, 'jenis', 'Pretes', 45000, 2000);
 checkHonor($rel2['created'] === 0 && $rel2['updated'] === 1);
+$scheme = bisyarahReleaseScheme($pdo, [
+    'source_type' => 'Tutorial',
+    'kegiatan' => 'BISYAROH TUTORIAL TEST',
+    'tanggal' => '2026-10-01',
+    'k1_nama' => 'Koreksi Soal', 'k1_tarif' => 2000,
+    'k2_nama' => 'Konsumsi tes', 'k2_tarif' => 25000, 'k2_default_hari' => 3,
+    'k3_nama' => 'Tutorial', 'k3_tarif' => 50000,
+    'include_input_nilai' => 1, 'input_nilai_nama' => 'Petugas Input Nilai',
+]);
+checkHonor($scheme['created'] === 2);
 $pdo->exec("DELETE FROM keuangan_bisyarah");
 $data = ['penerima'=>'Ani','sumber'=>'Tutorial-1-3','hadir'=>'1','tarif_hadir'=>'50000','tarif_mahasiswa'=>'3000'] + $sessions['Tutorial-1-3'];
 checkHonor(bisyarahTotal($data) === 56000);

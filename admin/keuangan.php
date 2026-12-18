@@ -182,6 +182,18 @@ if ($view_check === 'bisyarah') {
                     if ($res['skipped'] > 0) $parts[] = "{$res['skipped']} lunas dilewati";
                     $notice = "Rencana anggaran bisyarah {$res['label']} dirilis (" . ($parts ? implode(', ', $parts) : 'tidak ada perubahan') . ').';
                     break;
+                case 'release-scheme':
+                    $res = bisyarahReleaseScheme($pdo, $_POST);
+                    $parts = [];
+                    if ($res['created'] > 0) $parts[] = "{$res['created']} baru";
+                    if ($res['updated'] > 0) $parts[] = "{$res['updated']} diperbarui";
+                    if ($res['skipped'] > 0) $parts[] = "{$res['skipped']} lunas dilewati";
+                    $notice = "Rencana anggaran bisyarah {$res['label']} dirilis (" . ($parts ? implode(', ', $parts) : 'tidak ada perubahan') . ').';
+                    break;
+                case 'update-row':
+                    bisyarahUpdateRow($pdo, $id, $_POST);
+                    $notice = 'Baris bisyarah diperbarui.';
+                    break;
                 case 'save':
                     bisyarahSave($pdo, $_POST, $sessions);
                     $notice = 'Honor disimpan sebagai belum dibayar.';

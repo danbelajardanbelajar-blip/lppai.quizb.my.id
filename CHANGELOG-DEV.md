@@ -1,3 +1,17 @@
+## 2026-12-18 22:05:53 +0700 — Skema 3 komponen Bisyarah LPPAI, edit baris, Input Nilai, dan cetak tanda tangan
+
+**ID** `KEU-BISYARAH-3-KOMPONEN`. **Parent Git** `7b14432cf567c2bb7e9fc4450486227393263e4b`.
+
+Waktu WIB hanya menunjukkan simpan terakhir tiap file. Riwayat edit per baris tidak tersedia.
+
+- `includes/bisyarah.php` (2026-12-18 22:04:11 WIB), baris 1–509. Tambah kolom komponen 1–3 (`k1_nama`, `k2_nama`, `k2_kelas`, `k2_hari`, `k2_tarif`, `k3_nama`, `k3_kelas`, `k3_hari`, `k3_tarif`) beserta migrasi `ALTER TABLE` aman. Tambah `bisyarahIsThreeComponent`, `bisyarahReleaseScheme` (termasuk opsi baris petugas Input Nilai dari total seluruh mahasiswa), dan `bisyarahUpdateRow`, serta perbarui `bisyarahTotal`, `bisyarahSave`, dan `bisyarahPay`.
+- `admin/keuangan.php` (2026-12-18 22:04:22 WIB), baris 167–178. Tambah handler `release-scheme` dan `update-row`.
+- `includes/bisyarah-view.php` (2026-12-18 22:05:18 WIB), baris 1–534. Tampilkan tabel detail 3 komponen sesuai format dokumen LPPAI (`NO`, `NAMA`, 3 kelompok komponen beserta `mhsw`/`kelas`/`hari`/nominal, `JUMLAH`, baris `TOTAL`), modal edit per baris, tombol tambah baris/petugas manual, serta mode cetak daftar tanda tangan dengan pengesahan Kepala LPPAI.
+- `tests/bisyarah-test.php` (2026-12-18 22:05:35 WIB), baris 27–49. Tambah kolom skema 3 komponen dan uji `bisyarahReleaseScheme`.
+- `CHANGELOG-DEV.md` baris 1–13 mencatat paket ini.
+
+**Verifikasi** Pemeriksaan sintaks JS (`vm.Script`) dan `git diff --check` lulus. Setelah push dan pull ke server produksi, `php -l` dijalankan pada keempat file PHP.
+
 ## 2026-12-18 21:46:28 +0700 — Tombol Delete per kegiatan di Daftar Kegiatan Bisyarah
 
 **ID** `KEU-BISYARAH-DELETE-KEGIATAN`. **Parent Git** `7971319731f7492643904abf9795572a30bff8e5`.

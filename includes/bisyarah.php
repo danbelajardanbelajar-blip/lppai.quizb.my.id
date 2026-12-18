@@ -9,15 +9,37 @@ function ensureBisyarah(PDO $db): void
         kelas INT NOT NULL DEFAULT 1,
         hadir INT NOT NULL, mahasiswa INT NOT NULL,
         tarif_hadir BIGINT NOT NULL, tarif_mahasiswa BIGINT NOT NULL,
+        k1_nama VARCHAR(80) NOT NULL DEFAULT 'Koreksi Soal',
+        k2_nama VARCHAR(80) NOT NULL DEFAULT 'Konsumsi tes',
+        k2_kelas INT NOT NULL DEFAULT 0,
+        k2_hari INT NOT NULL DEFAULT 0,
+        k2_tarif BIGINT NOT NULL DEFAULT 0,
+        k3_nama VARCHAR(80) NOT NULL DEFAULT 'Tutorial',
+        k3_kelas INT NOT NULL DEFAULT 0,
+        k3_hari INT NOT NULL DEFAULT 0,
+        k3_tarif BIGINT NOT NULL DEFAULT 0,
         transaksi_id INT UNIQUE, dibuat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE (penerima, sumber, kegiatan, tanggal),
         FOREIGN KEY (transaksi_id) REFERENCES keuangan_transaksi(id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
     if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
-        $col = $db->query("SHOW COLUMNS FROM keuangan_bisyarah LIKE 'kelas'")->fetch();
-        if (!$col) {
-            $db->exec("ALTER TABLE keuangan_bisyarah ADD COLUMN kelas INT NOT NULL DEFAULT 1 AFTER sumber");
+        $extras = [
+            'kelas' => "INT NOT NULL DEFAULT 1 AFTER sumber",
+            'k1_nama' => "VARCHAR(80) NOT NULL DEFAULT 'Koreksi Soal' AFTER tarif_mahasiswa",
+            'k2_nama' => "VARCHAR(80) NOT NULL DEFAULT 'Konsumsi tes' AFTER k1_nama",
+            'k2_kelas' => "INT NOT NULL DEFAULT 0 AFTER k2_nama",
+            'k2_hari' => "INT NOT NULL DEFAULT 0 AFTER k2_kelas",
+            'k2_tarif' => "BIGINT NOT NULL DEFAULT 0 AFTER k2_hari",
+            'k3_nama' => "VARCHAR(80) NOT NULL DEFAULT 'Tutorial' AFTER k2_tarif",
+            'k3_kelas' => "INT NOT NULL DEFAULT 0 AFTER k3_nama",
+            'k3_hari' => "INT NOT NULL DEFAULT 0 AFTER k3_kelas",
+            'k3_tarif' => "BIGINT NOT NULL DEFAULT 0 AFTER k3_hari",
+        ];
+        foreach ($extras as $col => $def) {
+            if (!$db->query("SHOW COLUMNS FROM keuangan_bisyarah LIKE '$col'")->fetch()) {
+                $db->exec("ALTER TABLE keuangan_bisyarah ADD COLUMN $col $def");
+            }
         }
     }
 }
@@ -73,18 +95,6 @@ function bisyarahSessions(PDO $db): array
     return $sessions;
 }
 
-function bisyarahSplitPetugas(string $raw): array
-{
-    $names = [];
-    foreach (explode('|||', $raw) as $part) {
-        $clean = trim($part);
-        if ($clean !== '' && !in_array($clean, $names, true)) {
-            $names[] = $clean;
-        }
-    }
-    return $names ?: ['Belum ditentukan'];
-}
-
 function bisyarahClassStudentCounts(PDO $db): array
 {
     $counts = [];
@@ -107,6 +117,18 @@ function bisyarahClassStudentCounts(PDO $db): array
         }
     }
     return $counts;
+}
+
+function bisyarahSplitPetugas(string $raw): array
+{
+    $names = [];
+    foreach (explode('|||', $raw) as $part) {
+        $clean = trim($part);
+        if ($clean !== '' && !in_array($clean, $names, true)) {
+            $names[] = $clean;
+        }
+    }
+    return $names ?: ['Belum ditentukan'];
 }
 
 function bisyarahReleaseCatalog(PDO $db): array
@@ -170,7 +192,7 @@ function bisyarahReleaseCatalog(PDO $db): array
         }
     }
 
-    $finalize = static function (array $groups, string $prefix): array {
+    $finalize = static function (array $groups, string $prefix) use ($classCounts): array {
         $out = [];
         foreach ($groups as $key => $g) {
             $rows = [];
@@ -215,8 +237,44 @@ function bisyarahReleaseCatalog(PDO $db): array
     ];
 }
 
+function bisyarahIsThreeComponent(array $row): bool
+{
+    return (int)($row['k2_tarif'] ?? 0) > 0
+        || (int)($row['k3_tarif'] ?? 0) > 0
+        || (int)($row['k2_hari'] ?? 0) > 0
+        || (int)($row['k3_hari'] ?? 0) > 0
+        || (int)($row['k2_kelas'] ?? 0) > 0
+        || (int)($row['k3_kelas'] ?? 0) > 0;
+}
+
 function bisyarahTotal(array $data): int
 {
+    if (bisyarahIsThreeComponent($data)) {
+        $fields = [
+            'mahasiswa' => [0, 100000],
+            'tarif_mahasiswa' => [0, 9999999999999],
+            'k2_kelas' => [0, 100000],
+            'k2_hari' => [0, 100000],
+            'k2_tarif' => [0, 9999999999999],
+            'k3_kelas' => [0, 100000],
+            'k3_hari' => [0, 100000],
+            'k3_tarif' => [0, 9999999999999],
+        ];
+        foreach ($fields as $field => [$min, $max]) {
+            $val = $data[$field] ?? 0;
+            if (filter_var($val, FILTER_VALIDATE_INT, ['options' => ['min_range' => $min, 'max_range' => $max]]) === false) {
+                throw new InvalidArgumentException('Periksa jumlah dan nominal komponen bisyarah. Gunakan bilangan bulat.');
+            }
+        }
+        $total = ((int)($data['mahasiswa'] ?? 0) * (int)($data['tarif_mahasiswa'] ?? 0))
+            + ((int)($data['k2_hari'] ?? 0) * (int)($data['k2_tarif'] ?? 0))
+            + ((int)($data['k3_hari'] ?? 0) * (int)($data['k3_tarif'] ?? 0));
+        if ($total < 1 || $total > 9999999999999) {
+            throw new InvalidArgumentException('Total honor harus antara Rp 1 dan Rp 9.999.999.999.999.');
+        }
+        return $total;
+    }
+
     foreach (['hadir', 'mahasiswa', 'tarif_hadir', 'tarif_mahasiswa'] as $field) {
         $max = str_starts_with($field, 'tarif') ? 9999999999999 : 100000;
         if (filter_var($data[$field] ?? null, FILTER_VALIDATE_INT, ['options' => [
@@ -249,6 +307,33 @@ function bisyarahSave(PDO $db, array $data, array $sessions): void
         || !checkdate($parts[2], $parts[3], $parts[1])) {
         throw new InvalidArgumentException('Lengkapi penerima, kegiatan dan tanggal yang valid.');
     }
+
+    if (bisyarahIsThreeComponent($data)) {
+        bisyarahTotal($data);
+        $k1Nama = mb_substr(trim((string)($data['k1_nama'] ?? 'Koreksi Soal')) ?: 'Koreksi Soal', 0, 80);
+        $k2Nama = mb_substr(trim((string)($data['k2_nama'] ?? 'Konsumsi tes')) ?: 'Konsumsi tes', 0, 80);
+        $k3Nama = mb_substr(trim((string)($data['k3_nama'] ?? 'Tutorial')) ?: 'Tutorial', 0, 80);
+        $k2Kelas = (int)($data['k2_kelas'] ?? 0);
+        $k2Hari = (int)($data['k2_hari'] ?? 0);
+        $k2Tarif = (int)($data['k2_tarif'] ?? 0);
+        $k3Kelas = (int)($data['k3_kelas'] ?? 0);
+        $k3Hari = (int)($data['k3_hari'] ?? 0);
+        $k3Tarif = (int)($data['k3_tarif'] ?? 0);
+        $hadirCompat = max(1, $k3Hari ?: $k2Hari);
+        $kelasCompat = max(1, $k3Kelas ?: $k2Kelas);
+
+        $stmt = $db->prepare('INSERT INTO keuangan_bisyarah
+            (penerima,kegiatan,tanggal,sumber,kelas,hadir,mahasiswa,tarif_hadir,tarif_mahasiswa,
+             k1_nama,k2_nama,k2_kelas,k2_hari,k2_tarif,k3_nama,k3_kelas,k3_hari,k3_tarif)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        $stmt->execute([
+            $name, $activity, $date, $source, $kelasCompat, $hadirCompat, (int)($data['mahasiswa'] ?? 0),
+            $k3Tarif, (int)($data['tarif_mahasiswa'] ?? 0),
+            $k1Nama, $k2Nama, $k2Kelas, $k2Hari, $k2Tarif, $k3Nama, $k3Kelas, $k3Hari, $k3Tarif,
+        ]);
+        return;
+    }
+
     bisyarahTotal(['kelas' => $kelas] + $data);
     if ($source !== 'manual') {
         $session = $sessions[$source] ?? null;
@@ -332,6 +417,161 @@ function bisyarahRelease(PDO $db, string $mode, string $target, int $tarifHadir,
     return ['created' => $created, 'updated' => $updated, 'skipped' => $skipped, 'label' => $kegiatan];
 }
 
+function bisyarahReleaseScheme(PDO $db, array $cfg): array
+{
+    $sourceType = (string)($cfg['source_type'] ?? '');
+    $kegiatan = mb_substr(trim((string)($cfg['kegiatan'] ?? '')), 0, 180);
+    $tanggal = (string)($cfg['tanggal'] ?? '');
+    if ($kegiatan === '' || !preg_match('/^([1-9]\d{3})-(\d{2})-(\d{2})$/D', $tanggal, $parts)
+        || !checkdate($parts[2], $parts[3], $parts[1])) {
+        throw new InvalidArgumentException('Lengkapi nama kegiatan dan tanggal yang valid.');
+    }
+
+    $k1Nama = mb_substr(trim((string)($cfg['k1_nama'] ?? 'Koreksi Soal')) ?: 'Koreksi Soal', 0, 80);
+    $k2Nama = mb_substr(trim((string)($cfg['k2_nama'] ?? 'Konsumsi tes')) ?: 'Konsumsi tes', 0, 80);
+    $k3Nama = mb_substr(trim((string)($cfg['k3_nama'] ?? 'Tutorial')) ?: 'Tutorial', 0, 80);
+    $k1Tarif = (int)($cfg['k1_tarif'] ?? 0);
+    $k2Tarif = (int)($cfg['k2_tarif'] ?? 0);
+    $k3Tarif = (int)($cfg['k3_tarif'] ?? 0);
+    $k2DefaultHari = max(0, (int)($cfg['k2_default_hari'] ?? 0));
+    $includeInputNilai = !empty($cfg['include_input_nilai']);
+    $inputNilaiNama = mb_substr(trim((string)($cfg['input_nilai_nama'] ?? 'ZAINUL UMAMI, S.Pd.I (Input Nilai)')) ?: 'Input Nilai', 0, 150);
+
+    $catalog = bisyarahReleaseCatalog($db);
+    $group = $catalog['jenis'][$sourceType] ?? null;
+    if (!$group || empty($group['rows'])) {
+        throw new InvalidArgumentException('Sumber presensi tidak ditemukan atau belum memiliki data kehadiran.');
+    }
+
+    $sumber = "Skema-$sourceType";
+    $rowsToSave = [];
+    $sumMhs = 0;
+
+    foreach ($group['rows'] as $row) {
+        $sumMhs += (int)$row['mahasiswa'];
+        $k2Hari = $sourceType === 'Pretes' ? (int)$row['hadir'] : ($k2DefaultHari > 0 ? $k2DefaultHari : (int)$row['hadir']);
+        $k3Hari = (int)$row['hadir'];
+        $rowsToSave[] = [
+            'penerima' => $row['penerima'],
+            'mahasiswa' => (int)$row['mahasiswa'],
+            'k2_kelas' => (int)$row['kelas'],
+            'k2_hari' => $k2Hari,
+            'k3_kelas' => (int)$row['kelas'],
+            'k3_hari' => $k3Hari,
+        ];
+    }
+
+    if ($includeInputNilai && $sumMhs > 0 && $k1Tarif > 0) {
+        $rowsToSave[] = [
+            'penerima' => $inputNilaiNama,
+            'mahasiswa' => $sumMhs,
+            'k2_kelas' => 0,
+            'k2_hari' => 0,
+            'k3_kelas' => 0,
+            'k3_hari' => 0,
+        ];
+    }
+
+    $find = $db->prepare('SELECT id, transaksi_id FROM keuangan_bisyarah WHERE penerima=? AND sumber=? AND kegiatan=? AND tanggal=?');
+    $insert = $db->prepare('INSERT INTO keuangan_bisyarah
+        (penerima,kegiatan,tanggal,sumber,kelas,hadir,mahasiswa,tarif_hadir,tarif_mahasiswa,
+         k1_nama,k2_nama,k2_kelas,k2_hari,k2_tarif,k3_nama,k3_kelas,k3_hari,k3_tarif)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    $update = $db->prepare('UPDATE keuangan_bisyarah
+        SET kelas=?, hadir=?, mahasiswa=?, tarif_hadir=?, tarif_mahasiswa=?,
+            k1_nama=?, k2_nama=?, k2_kelas=?, k2_hari=?, k2_tarif=?,
+            k3_nama=?, k3_kelas=?, k3_hari=?, k3_tarif=?
+        WHERE id=? AND transaksi_id IS NULL');
+
+    $created = $updated = $skipped = 0;
+    $db->beginTransaction();
+    try {
+        foreach ($rowsToSave as $r) {
+            $payload = [
+                'mahasiswa' => $r['mahasiswa'],
+                'tarif_mahasiswa' => $k1Tarif,
+                'k2_kelas' => $r['k2_kelas'],
+                'k2_hari' => $r['k2_hari'],
+                'k2_tarif' => $k2Tarif,
+                'k3_kelas' => $r['k3_kelas'],
+                'k3_hari' => $r['k3_hari'],
+                'k3_tarif' => $k3Tarif,
+            ];
+            bisyarahTotal($payload);
+            $hadirCompat = max(1, $r['k3_hari'] ?: $r['k2_hari']);
+            $kelasCompat = max(1, $r['k3_kelas'] ?: $r['k2_kelas']);
+
+            $find->execute([$r['penerima'], $sumber, $kegiatan, $tanggal]);
+            $existing = $find->fetch(PDO::FETCH_ASSOC);
+            if ($existing) {
+                if ($existing['transaksi_id']) {
+                    $skipped++;
+                } else {
+                    $update->execute([
+                        $kelasCompat, $hadirCompat, $r['mahasiswa'], $k3Tarif, $k1Tarif,
+                        $k1Nama, $k2Nama, $r['k2_kelas'], $r['k2_hari'], $k2Tarif,
+                        $k3Nama, $r['k3_kelas'], $r['k3_hari'], $k3Tarif,
+                        $existing['id'],
+                    ]);
+                    $updated++;
+                }
+            } else {
+                $insert->execute([
+                    $r['penerima'], $kegiatan, $tanggal, $sumber,
+                    $kelasCompat, $hadirCompat, $r['mahasiswa'], $k3Tarif, $k1Tarif,
+                    $k1Nama, $k2Nama, $r['k2_kelas'], $r['k2_hari'], $k2Tarif,
+                    $k3Nama, $r['k3_kelas'], $r['k3_hari'], $k3Tarif,
+                ]);
+                $created++;
+            }
+        }
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollBack();
+        throw $e;
+    }
+
+    return ['created' => $created, 'updated' => $updated, 'skipped' => $skipped, 'label' => $kegiatan];
+}
+
+function bisyarahUpdateRow(PDO $db, int $id, array $data): void
+{
+    $stmt = $db->prepare('SELECT * FROM keuangan_bisyarah WHERE id=? AND transaksi_id IS NULL');
+    $stmt->execute([$id]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        throw new InvalidArgumentException('Data tidak ditemukan atau sudah lunas.');
+    }
+    $name = trim((string)($data['penerima'] ?? $row['penerima']));
+    if ($name === '' || mb_strlen($name) > 150) {
+        throw new InvalidArgumentException('Nama penerima tidak valid.');
+    }
+    $payload = [
+        'mahasiswa' => (int)($data['mahasiswa'] ?? $row['mahasiswa']),
+        'tarif_mahasiswa' => (int)($data['tarif_mahasiswa'] ?? $row['tarif_mahasiswa']),
+        'k2_kelas' => (int)($data['k2_kelas'] ?? $row['k2_kelas']),
+        'k2_hari' => (int)($data['k2_hari'] ?? $row['k2_hari']),
+        'k2_tarif' => (int)($data['k2_tarif'] ?? $row['k2_tarif']),
+        'k3_kelas' => (int)($data['k3_kelas'] ?? $row['k3_kelas']),
+        'k3_hari' => (int)($data['k3_hari'] ?? $row['k3_hari']),
+        'k3_tarif' => (int)($data['k3_tarif'] ?? $row['k3_tarif']),
+    ];
+    bisyarahTotal($payload);
+    $hadirCompat = max(1, $payload['k3_hari'] ?: $payload['k2_hari']);
+    $kelasCompat = max(1, $payload['k3_kelas'] ?: $payload['k2_kelas']);
+
+    $db->prepare('UPDATE keuangan_bisyarah
+        SET penerima=?, kelas=?, hadir=?, mahasiswa=?, tarif_hadir=?, tarif_mahasiswa=?,
+            k2_kelas=?, k2_hari=?, k2_tarif=?, k3_kelas=?, k3_hari=?, k3_tarif=?
+        WHERE id=? AND transaksi_id IS NULL')
+        ->execute([
+            $name, $kelasCompat, $hadirCompat, $payload['mahasiswa'], $payload['k3_tarif'], $payload['tarif_mahasiswa'],
+            $payload['k2_kelas'], $payload['k2_hari'], $payload['k2_tarif'],
+            $payload['k3_kelas'], $payload['k3_hari'], $payload['k3_tarif'],
+            $id,
+        ]);
+}
+
 function bisyarahPay(PDO $db, int $id): void
 {
     $db->beginTransaction();
@@ -345,8 +585,15 @@ function bisyarahPay(PDO $db, int $id): void
         }
         $total = bisyarahTotal($row);
         $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
-        $kelas = (int)($row['kelas'] ?? 1);
-        $detail = "{$row['tanggal']} · {$row['kegiatan']} · {$row['hadir']} hadir ({$kelas} kelas) × {$row['tarif_hadir']} + {$row['mahasiswa']} mahasiswa × {$row['tarif_mahasiswa']}";
+        if (bisyarahIsThreeComponent($row)) {
+            $detail = "{$row['tanggal']} · {$row['kegiatan']} · "
+                . ($row['k1_nama'] ?: 'Koreksi') . " {$row['mahasiswa']}×{$row['tarif_mahasiswa']} + "
+                . ($row['k2_nama'] ?: 'Komp2') . " {$row['k2_hari']}×{$row['k2_tarif']} + "
+                . ($row['k3_nama'] ?: 'Komp3') . " {$row['k3_hari']}×{$row['k3_tarif']}";
+        } else {
+            $kelas = (int)($row['kelas'] ?? 1);
+            $detail = "{$row['tanggal']} · {$row['kegiatan']} · {$row['hadir']} hadir ({$kelas} kelas) × {$row['tarif_hadir']} + {$row['mahasiswa']} mahasiswa × {$row['tarif_mahasiswa']}";
+        }
         $db->prepare("INSERT INTO keuangan_transaksi
             (tanggal,jenis,nama,kategori,keterangan,jumlah_item,nilai_per_item,jumlah)
             VALUES (?,'pengeluaran',?,'Bisyarah',?,1,?,?)")
