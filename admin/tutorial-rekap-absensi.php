@@ -1759,16 +1759,17 @@ include __DIR__ . '/../includes/header.php';
     <!-- ============================================================== -->
 
     <?php
-    $teachingTotals = [];
-    foreach ($dosenClassReports as $report) {
-        $teacher = trim((string)$report['class']['dosen_pengampu']);
+    $attendanceByTeacher = [];
+    foreach ($filteredStudents as $student) {
+        $teacher = trim((string)$student['dosen_pengampu']);
         if ($teacher === '') continue;
-        $teachingTotals[$teacher] ??= ['held' => 0, 'target' => 0];
-        $teachingTotals[$teacher]['held'] += $report['conducted_count'];
-        $teachingTotals[$teacher]['target'] += $max_pertemuan;
+        $summary = $studentSummaries[$student['reg_id']];
+        $attendanceByTeacher[$teacher] ??= ['hadir' => 0, 'opportunities' => 0];
+        $attendanceByTeacher[$teacher]['hadir'] += $summary['hadir'];
+        $attendanceByTeacher[$teacher]['opportunities'] += $summary['held_count'];
     }
-    ksort($teachingTotals, SORT_NATURAL | SORT_FLAG_CASE);
-    $countScale = max([1, ...array_column($teachingTotals, 'held')]);
+    ksort($attendanceByTeacher, SORT_NATURAL | SORT_FLAG_CASE);
+    $countScale = max([1, ...array_column($attendanceByTeacher, 'hadir')]);
     ?>
     <style>
         .teaching-chart { margin-bottom:24px; padding:20px; }
@@ -1795,33 +1796,33 @@ include __DIR__ . '/../includes/header.php';
         }
     </style>
     <section class="card teaching-chart" aria-labelledby="teaching-title">
-        <?php if ($teachingTotals): ?>
+        <?php if ($attendanceByTeacher): ?>
             <input type="radio" name="teaching_metric" id="teach-percent" value="percent" checked>
             <input type="radio" name="teaching_metric" id="teach-count" value="count">
         <?php endif; ?>
         <div class="chart-controls">
-            <h3 id="teaching-title">Perbandingan Pertemuan Terlaksana per Dosen</h3>
-            <?php if ($teachingTotals): ?>
+            <h3 id="teaching-title">Perbandingan Kehadiran Mahasiswa (H) per Dosen</h3>
+            <?php if ($attendanceByTeacher): ?>
                 <div class="chart-switch">
                     <label for="teach-percent">Persentase</label>
                     <label for="teach-count">Jumlah</label>
                 </div>
             <?php endif; ?>
         </div>
-        <?php if (!$teachingTotals): ?>
-            <p>Tidak ada dosen untuk filter yang dipilih.</p>
+        <?php if (!$attendanceByTeacher): ?>
+            <p>Tidak ada mahasiswa dengan dosen pengampu untuk filter yang dipilih.</p>
         <?php else: ?>
-            <p class="percent-value">Persentase dari target <?= $max_pertemuan ?> pertemuan per kelas yang diampu.</p>
-            <p class="count-value">Jumlah pertemuan terlaksana di seluruh kelas yang diampu.</p>
-            <?php foreach ($teachingTotals as $teacher => $totals):
-                $percent = round(100 * $totals['held'] / $totals['target'], 1);
-                $countWidth = round(100 * $totals['held'] / $countScale, 2);
+            <p class="percent-value">Total H dibagi total kesempatan hadir mahasiswa pada pertemuan terlaksana. Tanda — berarti belum ada pertemuan.</p>
+            <p class="count-value">Setiap mahasiswa yang hadir dihitung satu kali per pertemuan. Hanya status Hadir (H) yang dijumlahkan.</p>
+            <?php foreach ($attendanceByTeacher as $teacher => $totals):
+                $percent = $totals['opportunities'] > 0 ? round(100 * $totals['hadir'] / $totals['opportunities'], 1) : null;
+                $countWidth = round(100 * $totals['hadir'] / $countScale, 2);
             ?>
                 <div class="teacher-row">
                     <span><?= sanitize((string)$teacher) ?></span>
-                    <div class="track" aria-hidden="true" style="--percent:<?= $percent ?>%;--count:<?= $countWidth ?>%"></div>
-                    <strong class="percent-value"><?= str_replace('.', ',', (string)$percent) ?>%</strong>
-                    <strong class="count-value"><?= $totals['held'] ?></strong>
+                    <div class="track" aria-hidden="true" style="--percent:<?= $percent ?? 0 ?>%;--count:<?= $countWidth ?>%"></div>
+                    <strong class="percent-value"><?= $percent === null ? '—' : str_replace('.', ',', (string)$percent) . '%' ?></strong>
+                    <strong class="count-value"><?= $totals['hadir'] ?></strong>
                 </div>
             <?php endforeach; ?>
         <?php endif; ?>

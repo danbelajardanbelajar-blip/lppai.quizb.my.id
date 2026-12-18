@@ -1,3 +1,15 @@
+## 2026-12-18 18:56:56 +0700 — Koreksi grafik kehadiran mahasiswa per dosen
+
+**ID** `REKAP-DOSEN-H`. **Parent Git** `85b9447ea52cfce6a1a9fa48e86f56b8b06053fb`.
+
+Waktu WIB hanya menunjukkan simpan terakhir tiap file. Riwayat edit per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` (2026-12-18 18:56:39 WIB), baris 1762–1772 dan 1799–1825, grafik tab Dosen. Ganti progres mengajar dengan total H dan persentase H terhadap kesempatan hadir dari rekap mahasiswa terfilter. Kelas tanpa pertemuan tidak menambah pembagi.
+- `tests/tutorial-rekap-absensi-test.php` (2026-12-18 18:56:56 WIB), baris 481–494 dan 549–550, uji grafik admin untuk status H, gabungan kelas, perbandingan dosen, filter kosong dan kelas tanpa pertemuan.
+- `CHANGELOG-DEV.md` baris 1–11 mencatat koreksi ini.
+
+**Verifikasi** Lint PHP kedua file, 75 pengujian fungsi dan `git diff --check` lulus. Tampilan browser belum diuji.
+
 ## 2026-12-18 18:51:26 +0700 — Grafik perbandingan mengajar dosen
 
 **ID** `REKAP-DOSEN-BAR`. **Parent Git** `1f88d92f997d1707435a4213dd4d81799808b107`.
