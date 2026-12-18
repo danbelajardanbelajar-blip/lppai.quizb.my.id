@@ -206,7 +206,8 @@ if ($view_check === 'bisyarah') {
             $notice = $e->getCode() === '23000' ? 'Honor untuk kegiatan, tanggal, dan penerima ini sudah ada.' : 'Gagal menyimpan honor. Periksa data dan coba lagi.';
         }
         $_SESSION['bisyarah_notice'] = $notice;
-        header('Location: ' . BASE_URL . '/admin/keuangan.php?view=bisyarah');
+        $retKeg = trim((string)($_POST['return_kegiatan'] ?? ''));
+        header('Location: ' . BASE_URL . '/admin/keuangan.php?view=bisyarah' . ($retKeg !== '' ? '&kegiatan=' . urlencode($retKeg) : ''));
         exit;
     }
 }

@@ -5,24 +5,64 @@ $jenisList = $catalog['jenis'] ?? [];
 
 $honors = $pdo->query('SELECT b.*, t.tanggal AS dibayar FROM keuangan_bisyarah b
     LEFT JOIN keuangan_transaksi t ON t.id=b.transaksi_id ORDER BY b.tanggal DESC,b.id DESC')->fetchAll(PDO::FETCH_ASSOC);
+
 $pending = $paid = 0;
 $pendingCount = $paidCount = 0;
-$jenisFilterOptions = [];
+$activities = [];
+
 foreach ($honors as $h) {
     $rowTotal = bisyarahTotal($h);
-    if ($h['transaksi_id']) {
+    $isPaid = (bool)$h['transaksi_id'];
+    if ($isPaid) {
         $paid += $rowTotal;
         $paidCount++;
     } else {
         $pending += $rowTotal;
         $pendingCount++;
     }
-    $k = trim((string)($h['kegiatan'] ?? ''));
-    if ($k !== '' && !in_array($k, $jenisFilterOptions, true)) {
-        $jenisFilterOptions[] = $k;
+
+    $keg = (string)$h['kegiatan'];
+    if (!isset($activities[$keg])) {
+        $activities[$keg] = [
+            'kegiatan' => $keg,
+            'tanggal' => (string)$h['tanggal'],
+            'dosen' => [],
+            'hadir' => 0,
+            'kelas' => 0,
+            'mahasiswa' => 0,
+            'total' => 0,
+            'paid_total' => 0,
+            'pending_total' => 0,
+            'paid_count' => 0,
+            'pending_count' => 0,
+            'tx_ids' => [],
+            'rows' => [],
+        ];
     }
+    $act = &$activities[$keg];
+    $act['rows'][] = $h;
+    $act['dosen'][$h['penerima']] = true;
+    $act['hadir'] += (int)$h['hadir'];
+    $act['kelas'] += (int)($h['kelas'] ?? 1);
+    $act['mahasiswa'] += (int)$h['mahasiswa'];
+    $act['total'] += $rowTotal;
+    if (strcmp((string)$h['tanggal'], $act['tanggal']) > 0) {
+        $act['tanggal'] = (string)$h['tanggal'];
+    }
+    if ($isPaid) {
+        $act['paid_total'] += $rowTotal;
+        $act['paid_count']++;
+        $act['tx_ids'][] = 'Transaksi #' . (int)$h['transaksi_id'];
+    } else {
+        $act['pending_total'] += $rowTotal;
+        $act['pending_count']++;
+    }
+    unset($act);
 }
-sort($jenisFilterOptions);
+
+$selectedKegiatan = trim((string)($_GET['kegiatan'] ?? ''));
+$activeActivity = ($selectedKegiatan !== '' && isset($activities[$selectedKegiatan])) ? $activities[$selectedKegiatan] : null;
+
 $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
 $token = csrfToken();
 $legacy = array_filter($transactions, static fn($t) => $t['jenis'] === 'pengeluaran'
@@ -32,6 +72,7 @@ $notice = $_SESSION['bisyarah_notice'] ?? null;
 unset($_SESSION['bisyarah_notice']);
 $isErrorNotice = $notice !== null && preg_match('/^(Gagal|Periksa|Lengkapi|Presensi|Honor sudah|Honor tidak|Honor untuk|Tindakan|Total honor|Pilih kegiatan|Kegiatan tidak|Jumlah kelas)/i', trim($notice)) === 1;
 $hasJenis = count($jenisList) > 0;
+$baseBisyarahUrl = (defined('BASE_URL') ? BASE_URL : '') . '/admin/keuangan.php?view=bisyarah';
 ?>
 <style>
 .bis-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:14px 0 18px}
@@ -49,8 +90,7 @@ $hasJenis = count($jenisList) > 0;
 .bis-top-bar .btn {width:auto;margin:0}
 .bis-toolbar {display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:10px 0 12px}
 .bis-toolbar-controls {display:flex;gap:8px;flex-wrap:wrap;align-items:center;flex:1;min-width:240px}
-.bis-toolbar-controls input,.bis-toolbar-controls select {box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:14px;background:#fff;color:#0f172a}
-.bis-toolbar-controls input {max-width:260px;flex:1;min-width:180px}
+.bis-toolbar-controls input {box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:14px;background:#fff;color:#0f172a;max-width:280px;flex:1;min-width:180px}
 .bis-pills {display:inline-flex;gap:6px;flex-wrap:wrap}
 .bis-pill {border:1px solid #cbd5e1;background:#fff;color:#334155;padding:6px 11px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer}
 .bis-pill.active {background:#0f766e;border-color:#0f766e;color:#fff}
@@ -59,6 +99,8 @@ $hasJenis = count($jenisList) > 0;
 .bis-table td {padding:12px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top}
 .bis-table small {display:block;margin-top:4px;color:#64748b;font-size:12px}
 .bis-table .btn {width:auto;margin:0}
+.bis-keg-link {color:#0f172a;font-weight:700;text-decoration:none}
+.bis-keg-link:hover {color:#0f766e;text-decoration:underline}
 .bis-badge {display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}
 .bis-badge.pending {background:#fef3c7;color:#92400e}
 .bis-badge.paid {background:#d1fae5;color:#065f46}
@@ -86,129 +128,219 @@ $hasJenis = count($jenisList) > 0;
     <p role="status" class="bis-notice<?= $isErrorNotice ? ' error' : '' ?>"><?= sanitize($notice) ?></p>
 <?php endif; ?>
 
-<div class="bis-cards">
-    <div class="bis-card pending">
-        <div class="bis-card-label">Belum dibayar</div>
-        <div class="bis-card-value"><?= formatCurrency($pending) ?></div>
-        <div class="bis-card-meta"><?= $pendingCount ?> dosen/item menunggu pembayaran</div>
-    </div>
-    <div class="bis-card paid">
-        <div class="bis-card-label">Sudah dibayar</div>
-        <div class="bis-card-value"><?= formatCurrency($paid) ?></div>
-        <div class="bis-card-meta"><?= $paidCount ?> dosen/item tercatat di pengeluaran</div>
-    </div>
-    <div class="bis-card total">
-        <div class="bis-card-label">Total Bisyarah</div>
-        <div class="bis-card-value"><?= formatCurrency($paid + $pending + $legacyTotal) ?></div>
-        <div class="bis-card-meta"><?= ($pendingCount + $paidCount) ?> baris<?= $legacyTotal > 0 ? ' + transaksi lama' : '' ?></div>
-    </div>
-</div>
-
-<div class="bis-top-bar">
-    <div>
-        <h4>Daftar Anggaran Bisyarah</h4>
-        <p class="bis-hint">Tandai lunas setelah pembayaran dilakukan. Sistem mencatat pengeluaran hari ini tanpa mengirim uang. Catatan lunas terkunci.</p>
-    </div>
-    <button type="button" class="btn btn-success" id="bis-open-modal">+ Tambah Anggaran Bisyarah</button>
-</div>
-
-<?php if (!$honors): ?>
-    <p>Belum ada rencana anggaran bisyarah. Klik <strong>+ Tambah Anggaran Bisyarah</strong> di atas untuk membuat atau merilis anggaran.</p>
-<?php else: ?>
-<div class="bis-toolbar">
-    <div class="bis-toolbar-controls">
-        <input type="search" id="bis-list-search" placeholder="Cari nama dosen, jenis bisyarah, atau tanggal..." aria-label="Cari daftar bisyarah">
-        <select id="bis-list-jenis" aria-label="Filter jenis bisyarah">
-            <option value="">Semua Jenis</option>
-            <?php foreach ($jenisFilterOptions as $jf): ?>
-                <option value="<?= sanitize(mb_strtolower($jf)) ?>"><?= sanitize($jf) ?></option>
-            <?php endforeach; ?>
-        </select>
-        <div class="bis-pills" role="group" aria-label="Filter status pembayaran">
-            <button type="button" class="bis-pill active" data-filter="all">Semua (<?= count($honors) ?>)</button>
-            <button type="button" class="bis-pill" data-filter="pending">Belum dibayar (<?= $pendingCount ?>)</button>
-            <button type="button" class="bis-pill" data-filter="paid">Lunas (<?= $paidCount ?>)</button>
+<?php if ($activeActivity !== null): ?>
+    <!-- LEVEL 2: DETAIL KEGIATAN (Daftar Nama Dosen & Bisyarah) -->
+    <div class="bis-top-bar">
+        <div>
+            <h4><?= sanitize($activeActivity['kegiatan']) ?></h4>
+            <p class="bis-hint">Daftar nama dosen dan rincian bisyarah untuk kegiatan ini. Tandai lunas setelah pembayaran dilakukan.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a href="<?= sanitize($baseBisyarahUrl) ?>" class="btn btn-secondary">← Kembali ke Daftar Kegiatan</a>
+            <button type="button" class="btn btn-success" id="bis-open-modal">+ Tambah Anggaran Bisyarah</button>
         </div>
     </div>
-    <span class="bis-hint" id="bis-list-count"></span>
-</div>
 
-<div style="overflow-x:auto">
-<table class="bis-table" id="bis-table">
-    <thead>
-        <tr>
-            <th>Nama Dosen</th>
-            <th>Jumlah Kehadiran</th>
-            <th>Jumlah Kelas</th>
-            <th>Jumlah Mahasiswa</th>
-            <th>Jumlah Bisyarah</th>
-            <th>Pembayaran</th>
-        </tr>
-    </thead>
-    <tbody>
-    <?php foreach ($honors as $h):
-        $rowTotal = bisyarahTotal($h);
-        $formattedTotal = formatCurrency($rowTotal);
-        $isPaid = (bool)$h['transaksi_id'];
-        $kelasCount = (int)($h['kelas'] ?? 1);
-        $jenisKey = mb_strtolower(trim((string)($h['kegiatan'] ?? '')));
-        $searchKey = mb_strtolower($h['penerima'] . ' ' . $h['kegiatan'] . ' ' . $h['tanggal']);
-    ?>
-        <tr data-row data-status="<?= $isPaid ? 'paid' : 'pending' ?>" data-jenis="<?= sanitize($jenisKey) ?>" data-search="<?= sanitize($searchKey) ?>">
-            <td><strong><?= sanitize($h['penerima']) ?></strong><small><?= sanitize($h['kegiatan']) ?> · <?= sanitize($h['tanggal']) ?></small></td>
-            <td><?= (int)$h['hadir'] ?> pertemuan<small>× <?= formatCurrency($h['tarif_hadir']) ?></small></td>
-            <td><?= $kelasCount ?> kelas</td>
-            <td><?= (int)$h['mahasiswa'] ?> mahasiswa<small>× <?= formatCurrency($h['tarif_mahasiswa']) ?></small></td>
-            <td><strong><?= $formattedTotal ?></strong></td>
-            <td>
-            <?php if ($isPaid): ?>
-                <span class="bis-badge paid">Lunas</span>
-                <small><?= sanitize($h['dibayar']) ?> · Transaksi #<?= (int)$h['transaksi_id'] ?></small>
-            <?php else: ?>
-                <span class="bis-badge pending">Belum dibayar</span>
-                <form method="post" data-no-spa class="bis-row-actions">
-                    <input type="hidden" name="csrf_token" value="<?= $token ?>">
-                    <input type="hidden" name="view" value="bisyarah">
-                    <input type="hidden" name="id" value="<?= (int)$h['id'] ?>">
-                    <button class="btn btn-primary btn-sm" name="action" value="pay" onclick="return confirm('Tandai lunas bisyarah untuk <?= sanitize($h['penerima']) ?> sebesar <?= sanitize($formattedTotal) ?>? Pengeluaran akan dicatat hari ini.')">Tandai lunas</button>
-                    <button class="btn btn-danger btn-sm" name="action" value="remove" onclick="return confirm('Hapus bisyarah belum dibayar untuk <?= sanitize($h['penerima']) ?>?')">Hapus</button>
-                </form>
-            <?php endif; ?>
-            </td>
-        </tr>
-    <?php endforeach; ?>
-        <tr id="bis-list-empty" style="display:none"><td colspan="6" style="text-align:center;color:#64748b;padding:20px">Tidak ada data bisyarah yang sesuai dengan filter.</td></tr>
-    </tbody>
-</table>
-</div>
+    <div class="bis-cards">
+        <div class="bis-card pending">
+            <div class="bis-card-label">Belum dibayar</div>
+            <div class="bis-card-value"><?= formatCurrency($activeActivity['pending_total']) ?></div>
+            <div class="bis-card-meta"><?= $activeActivity['pending_count'] ?> dosen menunggu pembayaran</div>
+        </div>
+        <div class="bis-card paid">
+            <div class="bis-card-label">Sudah dibayar</div>
+            <div class="bis-card-value"><?= formatCurrency($activeActivity['paid_total']) ?></div>
+            <div class="bis-card-meta"><?= $activeActivity['paid_count'] ?> dosen lunas</div>
+        </div>
+        <div class="bis-card total">
+            <div class="bis-card-label">Total Kegiatan</div>
+            <div class="bis-card-value"><?= formatCurrency($activeActivity['total']) ?></div>
+            <div class="bis-card-meta"><?= count($activeActivity['dosen']) ?> dosen · <?= $activeActivity['hadir'] ?> pertemuan · <?= $activeActivity['mahasiswa'] ?> mahasiswa</div>
+        </div>
+    </div>
+
+    <div class="bis-toolbar">
+        <div class="bis-toolbar-controls">
+            <input type="search" id="bis-list-search" placeholder="Cari nama dosen atau tanggal..." aria-label="Cari nama dosen">
+            <div class="bis-pills" role="group" aria-label="Filter status pembayaran">
+                <button type="button" class="bis-pill active" data-filter="all">Semua (<?= count($activeActivity['rows']) ?>)</button>
+                <button type="button" class="bis-pill" data-filter="pending">Belum dibayar (<?= $activeActivity['pending_count'] ?>)</button>
+                <button type="button" class="bis-pill" data-filter="paid">Lunas (<?= $activeActivity['paid_count'] ?>)</button>
+            </div>
+        </div>
+        <span class="bis-hint" id="bis-list-count"></span>
+    </div>
+
+    <div style="overflow-x:auto">
+    <table class="bis-table" id="bis-table">
+        <thead>
+            <tr>
+                <th>Nama Dosen</th>
+                <th>Jumlah Kehadiran</th>
+                <th>Jumlah Kelas</th>
+                <th>Jumlah Mahasiswa</th>
+                <th>Jumlah Bisyarah</th>
+                <th>Pembayaran</th>
+            </tr>
+        </thead>
+        <tbody>
+        <?php foreach ($activeActivity['rows'] as $h):
+            $rowTotal = bisyarahTotal($h);
+            $formattedTotal = formatCurrency($rowTotal);
+            $isPaid = (bool)$h['transaksi_id'];
+            $kelasCount = (int)($h['kelas'] ?? 1);
+            $searchKey = mb_strtolower($h['penerima'] . ' ' . $h['tanggal']);
+        ?>
+            <tr data-row data-status="<?= $isPaid ? 'paid' : 'pending' ?>" data-search="<?= sanitize($searchKey) ?>">
+                <td><strong><?= sanitize($h['penerima']) ?></strong><small><?= sanitize($h['tanggal']) ?></small></td>
+                <td><?= (int)$h['hadir'] ?> pertemuan<small>× <?= formatCurrency($h['tarif_hadir']) ?></small></td>
+                <td><?= $kelasCount ?> kelas</td>
+                <td><?= (int)$h['mahasiswa'] ?> mahasiswa<small>× <?= formatCurrency($h['tarif_mahasiswa']) ?></small></td>
+                <td><strong><?= $formattedTotal ?></strong></td>
+                <td>
+                <?php if ($isPaid): ?>
+                    <span class="bis-badge paid">Lunas</span>
+                    <small><?= sanitize($h['dibayar']) ?> · Transaksi #<?= (int)$h['transaksi_id'] ?></small>
+                <?php else: ?>
+                    <span class="bis-badge pending">Belum dibayar</span>
+                    <form method="post" data-no-spa class="bis-row-actions">
+                        <input type="hidden" name="csrf_token" value="<?= $token ?>">
+                        <input type="hidden" name="view" value="bisyarah">
+                        <input type="hidden" name="return_kegiatan" value="<?= sanitize($activeActivity['kegiatan']) ?>">
+                        <input type="hidden" name="id" value="<?= (int)$h['id'] ?>">
+                        <button class="btn btn-primary btn-sm" name="action" value="pay" onclick="return confirm('Tandai lunas bisyarah untuk <?= sanitize($h['penerima']) ?> sebesar <?= sanitize($formattedTotal) ?>? Pengeluaran akan dicatat hari ini.')">Tandai lunas</button>
+                        <button class="btn btn-danger btn-sm" name="action" value="remove" onclick="return confirm('Hapus bisyarah belum dibayar untuk <?= sanitize($h['penerima']) ?>?')">Hapus</button>
+                    </form>
+                <?php endif; ?>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+            <tr id="bis-list-empty" style="display:none"><td colspan="6" style="text-align:center;color:#64748b;padding:20px">Tidak ada nama dosen yang sesuai dengan filter.</td></tr>
+        </tbody>
+    </table>
+    </div>
+<?php else: ?>
+    <!-- LEVEL 1: LIST KEGIATAN BISYARAH -->
+    <div class="bis-cards">
+        <div class="bis-card pending">
+            <div class="bis-card-label">Belum dibayar</div>
+            <div class="bis-card-value"><?= formatCurrency($pending) ?></div>
+            <div class="bis-card-meta"><?= $pendingCount ?> dosen/item menunggu pembayaran</div>
+        </div>
+        <div class="bis-card paid">
+            <div class="bis-card-label">Sudah dibayar</div>
+            <div class="bis-card-value"><?= formatCurrency($paid) ?></div>
+            <div class="bis-card-meta"><?= $paidCount ?> dosen/item tercatat di pengeluaran</div>
+        </div>
+        <div class="bis-card total">
+            <div class="bis-card-label">Total Bisyarah</div>
+            <div class="bis-card-value"><?= formatCurrency($paid + $pending + $legacyTotal) ?></div>
+            <div class="bis-card-meta"><?= count($activities) ?> jenis kegiatan<?= $legacyTotal > 0 ? ' + transaksi lama' : '' ?></div>
+        </div>
+    </div>
+
+    <div class="bis-top-bar">
+        <div>
+            <h4>Daftar Kegiatan Bisyarah</h4>
+            <p class="bis-hint">Pilih kegiatan untuk melihat daftar nama dosen dan rincian bisyarahnya, atau tambah jenis anggaran bisyarah baru.</p>
+        </div>
+        <button type="button" class="btn btn-success" id="bis-open-modal">+ Tambah Anggaran Bisyarah</button>
+    </div>
+
+    <?php if (!$activities): ?>
+        <p>Belum ada rencana anggaran bisyarah. Klik <strong>+ Tambah Anggaran Bisyarah</strong> di atas untuk membuat atau merilis anggaran.</p>
+    <?php else: ?>
+    <div class="bis-toolbar">
+        <div class="bis-toolbar-controls">
+            <input type="search" id="bis-list-search" placeholder="Cari nama kegiatan atau tanggal..." aria-label="Cari daftar kegiatan">
+            <div class="bis-pills" role="group" aria-label="Filter status kegiatan">
+                <button type="button" class="bis-pill active" data-filter="all">Semua (<?= count($activities) ?>)</button>
+                <button type="button" class="bis-pill" data-filter="pending">Ada belum dibayar</button>
+                <button type="button" class="bis-pill" data-filter="paid">Semua lunas</button>
+            </div>
+        </div>
+        <span class="bis-hint" id="bis-list-count"></span>
+    </div>
+
+    <div style="overflow-x:auto">
+    <table class="bis-table" id="bis-table">
+        <thead>
+            <tr>
+                <th>Kegiatan</th>
+                <th>Jumlah Dosen</th>
+                <th>Kehadiran &amp; Kelas</th>
+                <th>Total Mahasiswa</th>
+                <th>Total Bisyarah</th>
+                <th>Status</th>
+                <th>Aksi</th>
+            </tr>
+        </thead>
+        <tbody>
+        <?php foreach ($activities as $act):
+            $detailUrl = $baseBisyarahUrl . '&kegiatan=' . urlencode($act['kegiatan']);
+            $allPaid = $act['pending_count'] === 0 && $act['paid_count'] > 0;
+            $statusKey = $allPaid ? 'paid' : 'pending';
+            $searchKey = mb_strtolower($act['kegiatan'] . ' ' . $act['tanggal']);
+        ?>
+            <tr data-row data-status="<?= $statusKey ?>" data-search="<?= sanitize($searchKey) ?>">
+                <td>
+                    <a href="<?= sanitize($detailUrl) ?>" class="bis-keg-link"><?= sanitize($act['kegiatan']) ?></a>
+                    <small>Update: <?= sanitize($act['tanggal']) ?></small>
+                </td>
+                <td><strong><?= count($act['dosen']) ?></strong> dosen</td>
+                <td><?= (int)$act['hadir'] ?> pertemuan<small><?= (int)$act['kelas'] ?> kelas</small></td>
+                <td><?= (int)$act['mahasiswa'] ?> mahasiswa</td>
+                <td><strong><?= formatCurrency($act['total']) ?></strong></td>
+                <td>
+                    <?php if ($allPaid): ?>
+                        <span class="bis-badge paid">Lunas (<?= $act['paid_count'] ?>)</span>
+                    <?php elseif ($act['paid_count'] > 0): ?>
+                        <span class="bis-badge pending"><?= $act['pending_count'] ?> belum · <?= $act['paid_count'] ?> lunas</span>
+                    <?php else: ?>
+                        <span class="bis-badge pending">Belum dibayar (<?= $act['pending_count'] ?>)</span>
+                    <?php endif; ?>
+                    <?php if ($act['tx_ids']): ?>
+                        <small><?= sanitize(implode(', ', $act['tx_ids'])) ?></small>
+                    <?php endif; ?>
+                </td>
+                <td>
+                    <a href="<?= sanitize($detailUrl) ?>" class="btn btn-primary btn-sm">Lihat Detail</a>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+            <tr id="bis-list-empty" style="display:none"><td colspan="7" style="text-align:center;color:#64748b;padding:20px">Tidak ada kegiatan yang sesuai dengan filter.</td></tr>
+        </tbody>
+    </table>
+    </div>
+    <?php endif; ?>
+<?php endif; ?>
+
+<?php if ($activeActivity !== null || $activities): ?>
 <script>
 (() => {
     const search = document.getElementById('bis-list-search');
-    const jenisSel = document.getElementById('bis-list-jenis');
     const pills = Array.from(document.querySelectorAll('.bis-pill[data-filter]'));
     const rows = Array.from(document.querySelectorAll('#bis-table tbody tr[data-row]'));
     const emptyRow = document.getElementById('bis-list-empty');
     const countEl = document.getElementById('bis-list-count');
+    if (!search || !emptyRow) return;
     let activeFilter = 'all';
 
     function applyFilter() {
         const q = search.value.trim().toLowerCase();
-        const j = jenisSel.value;
         let shown = 0;
         rows.forEach(row => {
             const matchStatus = activeFilter === 'all' || row.dataset.status === activeFilter;
-            const matchJenis = !j || row.dataset.jenis === j;
             const matchSearch = !q || row.dataset.search.includes(q);
-            const visible = matchStatus && matchJenis && matchSearch;
+            const visible = matchStatus && matchSearch;
             row.style.display = visible ? '' : 'none';
             if (visible) shown++;
         });
         emptyRow.style.display = shown === 0 ? '' : 'none';
-        countEl.textContent = (q || j || activeFilter !== 'all') ? `Menampilkan ${shown} dari ${rows.length} baris` : '';
+        countEl.textContent = (q || activeFilter !== 'all') ? `Menampilkan ${shown} dari ${rows.length} baris` : '';
     }
 
     search.addEventListener('input', applyFilter);
-    jenisSel.addEventListener('change', applyFilter);
     pills.forEach(pill => pill.addEventListener('click', () => {
         activeFilter = pill.dataset.filter;
         pills.forEach(p => p.classList.toggle('active', p === pill));
@@ -233,6 +365,9 @@ $hasJenis = count($jenisList) > 0;
             <input type="hidden" name="release_mode" id="bis-release-mode" value="<?= $hasJenis ? 'jenis' : '' ?>">
             <input type="hidden" name="release_target" id="bis-release-target" value="">
             <input type="hidden" name="sumber" value="manual">
+            <?php if ($activeActivity !== null): ?>
+                <input type="hidden" name="return_kegiatan" value="<?= sanitize($activeActivity['kegiatan']) ?>">
+            <?php endif; ?>
 
             <div class="bis-step">
                 <div class="bis-step-title">1. Pilih / Tambah Jenis Bisyarah</div>
@@ -255,7 +390,7 @@ $hasJenis = count($jenisList) > 0;
 
                 <div id="bis-custom-fields" class="bis-grid" style="margin-top:12px;<?= $hasJenis ? 'display:none;' : '' ?>">
                     <label>Nama Jenis Bisyarah / Kegiatan
-                        <input name="kegiatan" id="bis-custom-kegiatan" maxlength="180" placeholder="Contoh: Rapat / Pengawas / Panitia">
+                        <input name="kegiatan" id="bis-custom-kegiatan" maxlength="180" value="<?= $activeActivity !== null ? sanitize($activeActivity['kegiatan']) : '' ?>" placeholder="Contoh: Rapat / Pengawas / Panitia">
                     </label>
                     <label>Nama Dosen / Penerima
                         <input name="penerima" id="bis-custom-penerima" maxlength="150" list="bis-names" placeholder="Nama lengkap penerima">
@@ -412,7 +547,7 @@ $hasJenis = count($jenisList) > 0;
         } catch (e) {}
     }
 
-    openBtn.addEventListener('click', openModal);
+    if (openBtn) openBtn.addEventListener('click', openModal);
     closeBtn.addEventListener('click', closeModal);
     cancelBtn.addEventListener('click', closeModal);
     backdrop.addEventListener('click', e => { if (e.target === backdrop) closeModal(); });

@@ -1,3 +1,15 @@
+## 2026-12-18 21:20:16 +0700 — Hierarki List Kegiatan dan Detail Dosen di Bisyarah
+
+**ID** `KEU-BISYARAH-KEGIATAN-DETAIL`. **Parent Git** `957bf4a7538c18f414f2682be7ed262cd3116c57`.
+
+Waktu WIB hanya menunjukkan simpan terakhir tiap file. Riwayat edit per baris tidak tersedia.
+
+- `admin/keuangan.php` (2026-12-18 21:19:26 WIB), baris 208–209. Pertahankan parameter `kegiatan` saat redirect setelah `POST` (`pay` / `remove`) agar admin tetap berada di halaman detail kegiatan yang sedang dibuka.
+- `includes/bisyarah-view.php` (2026-12-18 21:20:00 WIB), baris 1–446. Ubah tampilan awal menjadi **Daftar Kegiatan Bisyarah** (mengelompokkan jumlah dosen, pertemuan, kelas, mahasiswa, total bisyarah, dan status per kegiatan) dengan tombol **+ Tambah Anggaran Bisyarah** di atasnya. Daftar nama dosen dan rincian bisyarahnya ditampilkan saat mengklik kegiatan / **Lihat Detail** (`?view=bisyarah&kegiatan=...`).
+- `CHANGELOG-DEV.md` baris 1–11 mencatat paket ini.
+
+**Verifikasi** Pemeriksaan sintaks JS (`vm.Script`) dan `git diff --check` lulus. Setelah push dan pull di server produksi, `php -l` dijalankan pada `admin/keuangan.php` dan `includes/bisyarah-view.php`.
+
 ## 2026-12-18 21:16:13 +0700 — List table & modal Tambah Anggaran Bisyarah
 
 **ID** `KEU-BISYARAH-MODAL-LIST`. **Parent Git** `5925ceb4c40a2f70c5163604fc39f686cce6781f`.
