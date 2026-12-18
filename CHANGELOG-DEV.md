@@ -1,3 +1,14 @@
+## 2026-12-18 23:23:38 +0700 — Perbaiki validasi HTML5 step pada input nominal Non-Kurikulum
+
+**ID** `KEU-BISYARAH-FIX-STEP`. **Parent Git** `28f845416f82bd10a6d93a002e42d734e414def3`.
+
+Waktu WIB hanya menunjukkan simpan terakhir file implementasi. Riwayat edit per baris tidak tersedia.
+
+- `includes/bisyarah-view.php` (2026-12-18 23:23:22 WIB), baris 600. Hapus atribut `step="5000"` dari input `tarif` (`min="1"`) agar nominal kelipatan bulat seperti `100000` tidak ditolak oleh validasi HTML5 browser (`95001` / `100001`).
+- `CHANGELOG-DEV.md` baris 1–10 mencatat paket ini.
+
+**Verifikasi** `git diff --check` lulus. Setelah push dan pull di server produksi, `php -l` dijalankan pada `includes/bisyarah-view.php`.
+
 ## 2026-12-18 23:20:10 +0700 — Tab Kegiatan Non-Kurikulum di Bisyarah
 
 **ID** `KEU-BISYARAH-NON-KURIKULUM`. **Parent Git** `262c0dcc8e59f0ecab69338fddd9ae77c5b4d978`.

@@ -597,7 +597,7 @@ $tglCetak = (int)$dtNow->format('j') . ' ' . ($indoMonths[(int)$dtNow->format('n
                             <input type="number" name="jumlah" id="bis-nk-jumlah" value="1" min="1" max="100000" disabled>
                         </label>
                         <label>Nominal per Satuan (Rp)
-                            <input type="number" name="tarif" id="bis-nk-tarif" value="100000" min="1" step="5000" disabled>
+                            <input type="number" name="tarif" id="bis-nk-tarif" value="100000" min="1" disabled>
                         </label>
                     </div>
                 </div>
