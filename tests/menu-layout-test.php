@@ -60,6 +60,8 @@ $html = $render('admin', 'tutorial-data-pendaftar.php');
 $check(str_contains($html, 'class="nav-group open" data-group="admin-tutorial"') && str_contains($html, 'submenu-toggle active')
     && str_contains($html, '<div class="submenu" style="display: block;">'), 'Halaman submenu membuka grup dan submenu');
 
+$html = $render('admin', 'keuangan.php', [], ['view' => 'bisyarah']);
+$check(str_contains($html, 'class="nav-group open" data-group="admin-keuangan"') && str_contains($html, 'keuangan.php?view=bisyarah" class="page-nav active"'), 'Bisyarah aktif dalam grup Keuangan');
 $html = $render('admin', 'keuangan.php', [], ['view' => 'laporan']);
 $check(str_contains($html, 'class="nav-group open" data-group="admin-keuangan"') && str_contains($html, 'keuangan.php?view=laporan" class="page-nav active"'), 'Keuangan: grup terbuka dan tampilan aktif');
 $html = $render('admin', 'users.php', [], ['view' => 'laporan']);
@@ -108,7 +110,7 @@ $check(array_slice($keys, 1, 3) === ['admin-sistem', 'admin-pretes', 'admin-pret
 $check($byKey['admin-sistem'][0] === 'admin.sidebar.manajemen_menu' && $byKey['admin-sistem'][1] === 'admin.sidebar.tutorial_rekap_absensi'
     && $byKey['admin-pretes'][0]['children'][0] === 'admin.sidebar.tutorial_data_pendaftar' && count($byKey['admin-pretes'][0]['children']) === 4, 'Menu pindahan dipertahankan; menu yang belum ada masuk ke induk bawaannya (termasuk submenu yang sudah dipindah)');
 $check(count($flat) === count(array_unique($flat)) && !in_array('x.tidak_ada', $flat, true) && !in_array('mhs.sidebar.dashboard', $flat, true)
-    && count($flat) === 48, 'Kunci asing, milik role lain, dan ganda diabaikan; 48 menu admin lengkap');
+    && count($flat) === 49, 'Kunci asing, milik role lain, dan ganda diabaikan; 49 menu admin lengkap');
 $check(menuLayoutValidate('admin', menuLayoutCompact($merged['layout'])) === [], 'Hasil gabungan selalu lolos validasi ketat');
 
 $valid = menuLayoutCompact(menuLayoutDefault('mahasiswa'));

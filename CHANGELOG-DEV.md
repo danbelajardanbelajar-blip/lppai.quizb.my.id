@@ -1,3 +1,19 @@
+## 2026-12-18 19:54:03 +0700 — Menu Bisyarah di Keuangan
+
+**ID** `KEU-BISYARAH`. **Parent Git** `80e9296c29b045ee5379223c462d0c3291171d52`.
+
+Waktu WIB hanya menunjukkan simpan terakhir file implementasi dan tes. Riwayat edit per baris tidak tersedia.
+
+- `admin/keuangan.php` (2026-12-18 19:53:30 WIB), baris 11, 148, 515, 1098–1124. Tambahkan Bisyarah pada pemeriksaan kode akses, judul dan navigasi. Tampilkan pengeluaran kategori Bisyarah dan total dari transaksi yang ada agar tidak perlu input ulang.
+- `includes/menu-layout.php` (2026-12-18 19:53:30 WIB), baris 68–69, 150. Daftarkan tautan dan status aktif pada grup Keuangan.
+- `includes/menu-rules.php` (2026-12-18 19:53:30 WIB), baris 126. Masukkan Bisyarah dalam katalog menu admin agar dapat diatur.
+- `tests/menu-layout-test.php` (2026-12-18 19:54:03 WIB), baris 63–64, 113. Uji grup terbuka, tautan aktif dan jumlah menu.
+- `tests/menu-manajemen-test.php` (2026-12-18 19:54:03 WIB), baris 70, 92, 96. Sesuaikan jumlah katalog, badge dan uji grup tersembunyi.
+- `tests/menu-rules-test.php` (2026-12-18 19:54:03 WIB), baris 230. Periksa jumlah 49 menu admin.
+- `CHANGELOG-DEV.md` baris 1–15 mencatat paket ini.
+
+**Verifikasi** Lint enam file PHP, tes menu-layout, menu-manajemen, menu-rules dan git diff --check lulus. Uji render potongan Bisyarah dengan data contoh lulus untuk kondisi kosong, filter kategori dan jenis, total serta escape nama. Halaman produksi setelah login belum diuji.
+
 ## 2026-12-18 19:34:39 +0700 — Pisahkan halaman PDF hasil CBT Reguler per dosen
 
 **ID** `CBT-PDF-PER-DOSEN`. **Parent Git** `de35f7622b3fe4b6990aa6a42304f591359ca97a`.

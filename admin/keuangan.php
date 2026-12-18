@@ -8,7 +8,7 @@ requireAdmin();
 
 $view_check = isset($_POST['view']) ? $_POST['view'] : (isset($_GET['view']) ? $_GET['view'] : 'rencana-anggaran');
 
-if (in_array($view_check, ['rencana-anggaran', 'transaksi', 'laporan'])) {
+if (in_array($view_check, ['rencana-anggaran', 'transaksi', 'bisyarah', 'laporan'])) {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['keuangan_access_code'])) {
         if ($_POST['keuangan_access_code'] === '071062') {
             $_SESSION['keuangan_unlocked'] = true;
@@ -145,6 +145,7 @@ $view = isset($_GET['view']) ? $_GET['view'] : 'rencana-anggaran';
 $viewLabels = [
     'rencana-anggaran' => 'Rencana Anggaran',
     'transaksi' => 'Transaksi (In/Out)',
+    'bisyarah' => 'Bisyarah',
     'laporan' => 'Laporan',
 ];
 $viewTitle = $viewLabels[$view] ?? 'Keuangan';
@@ -511,6 +512,7 @@ include __DIR__ . '/../includes/header.php';
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
             <a href="<?= BASE_URL ?>/admin/keuangan.php?view=rencana-anggaran" class="btn btn-secondary" style="width:auto;">Rencana Anggaran</a>
             <a href="<?= BASE_URL ?>/admin/keuangan.php?view=transaksi" class="btn btn-secondary" style="width:auto;">Transaksi (In/Out)</a>
+            <a href="<?= BASE_URL ?>/admin/keuangan.php?view=bisyarah" class="btn btn-secondary" style="width:auto;">Bisyarah</a>
             <a href="<?= BASE_URL ?>/admin/keuangan.php?view=laporan" class="btn btn-secondary" style="width:auto;">Laporan</a>
         </div>
 
@@ -1093,6 +1095,33 @@ include __DIR__ . '/../includes/header.php';
                     }
                 });
             </script>
+        <?php elseif ($view === 'bisyarah'): ?>
+            <p>Catat pengeluaran di menu Transaksi (In/Out) dengan kategori <strong>Bisyarah</strong>.</p>
+            <?php
+            $bisyarah = array_filter($transactions, static fn($row) =>
+                $row['jenis'] === 'pengeluaran' && strcasecmp(trim($row['kategori'] ?? ''), 'Bisyarah') === 0
+            );
+            ?>
+            <?php if (!$bisyarah): ?>
+                <p>Belum ada pengeluaran bisyarah.</p>
+            <?php else: ?>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; text-align:left;">
+                        <thead><tr><th>Tanggal</th><th>Nama transaksi</th><th>Keterangan</th><th>Jumlah</th></tr></thead>
+                        <tbody>
+                            <?php foreach ($bisyarah as $row): ?>
+                                <tr>
+                                    <td><?= sanitize($row['tanggal']) ?></td>
+                                    <td><?= sanitize($row['nama']) ?></td>
+                                    <td><?= sanitize($row['keterangan'] ?? '') ?></td>
+                                    <td><?= formatCurrency($row['jumlah']) ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                        <tfoot><tr><th colspan="3">Total bisyarah</th><td><?= formatCurrency(array_sum(array_column($bisyarah, 'jumlah'))) ?></td></tr></tfoot>
+                    </table>
+                </div>
+            <?php endif; ?>
         <?php else: ?>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:20px;">
                 <div class="stat-card">

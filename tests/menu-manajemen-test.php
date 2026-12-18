@@ -67,7 +67,7 @@ try {
     $check(menuRuleDescribe('menu_pretes_tampil') === menuRuleConditions()['menu_pretes_tampil']['label'], 'Uraian kondisi tunggal');
     $check(menuRuleDescribe([]) === 'Selalu tampil', 'Uraian aturan kosong');
     $check(str_contains(menuRuleDescribe(['all' => ['tutorial_aktif'], 'none' => ['pretes_aktif']]), 'kecuali'), 'Uraian memuat bagian "kecuali"');
-    $check(count(array_filter(menuRuleItems(), fn($i) => $i['role'] === 'admin' && $i['area'] === 'sidebar')) === 48, 'Katalog memuat 48 menu sidebar admin (termasuk Manajemen Menu)');
+    $check(count(array_filter(menuRuleItems(), fn($i) => $i['role'] === 'admin' && $i['area'] === 'sidebar')) === 49, 'Katalog memuat 49 menu sidebar admin (termasuk Manajemen Menu)');
 
     // ── 2. Sidebar asli dengan aturan tersimpan ────────────────────────────────
     if (!defined('BASE_URL')) define('BASE_URL', '');
@@ -89,11 +89,11 @@ try {
     $adminUser = ['id' => 1, 'role' => 'admin', 'nama_lengkap' => 'Admin'];
     $html = $renderSidebar($adminUser);
     $check($badges($html) === ['admin-pretes' => 8, 'admin-pretes-rpl' => 8, 'admin-tutorial' => 5, 'admin-tutorial-rpl' => 8, 'admin-sertifikat' => 2,
-        'admin-keuangan' => 3, 'admin-pengguna' => 4, 'admin-administrasi' => 2, 'admin-sistem' => 4], 'Badge bawaan sama dengan angka lama (+Manajemen Menu di Sistem): ' . json_encode($badges($html)));
+        'admin-keuangan' => 4, 'admin-pengguna' => 4, 'admin-administrasi' => 2, 'admin-sistem' => 4], 'Badge bawaan sama dengan angka lama (+Manajemen Menu di Sistem): ' . json_encode($badges($html)));
     $check(str_contains($html, 'href="/admin/manajemen-menu.php"'), 'Sidebar admin memuat tautan Manajemen Menu');
     $check(str_contains($renderSidebar($adminUser, '/admin/manajemen-menu.php'), 'class="nav-group open" data-group="admin-sistem"'), 'Grup Sistem terbuka di halaman Manajemen Menu');
 
-    foreach (['keuangan_rencana', 'keuangan_transaksi', 'keuangan_laporan', 'users', 'tutorial_pendaftaran_kolektif', 'tutorial_data_pendaftar', 'tutorial_pengaturan_generate', 'tutorial_hasil_plotting'] as $key) {
+    foreach (['keuangan_rencana', 'keuangan_transaksi', 'keuangan_bisyarah', 'keuangan_laporan', 'users', 'tutorial_pendaftaran_kolektif', 'tutorial_data_pendaftar', 'tutorial_pengaturan_generate', 'tutorial_hasil_plotting'] as $key) {
         menuRuleSave($pdo, 'admin.sidebar.' . $key, 'sembunyi', [], 1);
     }
     $html = $renderSidebar($adminUser);

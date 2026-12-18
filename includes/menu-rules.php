@@ -123,6 +123,7 @@ function menuRuleAdminSidebarItems(): array {
         ['pengambilan_sertifikat', 'Manajemen Sertifikat', 'Pengambilan Sertifikat', 'admin/pengambilan-sertifikat.php'],
         ['keuangan_rencana', 'Keuangan', 'Rencana Anggaran', 'admin/keuangan.php?view=rencana-anggaran'],
         ['keuangan_transaksi', 'Keuangan', 'Transaksi (In/Out)', 'admin/keuangan.php?view=transaksi'],
+        ['keuangan_bisyarah', 'Keuangan', 'Bisyarah', 'admin/keuangan.php?view=bisyarah'],
         ['keuangan_laporan', 'Keuangan', 'Laporan', 'admin/keuangan.php?view=laporan'],
         ['users', 'Pengguna & Fasilitas', 'Kelola Pengguna', 'admin/users.php'],
         ['ruangan', 'Pengguna & Fasilitas', 'Kelola Ruangan', 'admin/ruangan.php'],
