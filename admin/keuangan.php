@@ -164,6 +164,24 @@ if ($view_check === 'bisyarah') {
         try {
             $id = (int)($_POST['id'] ?? 0);
             switch ($_POST['action'] ?? '') {
+                case 'release':
+                    $mode = (string)($_POST['release_mode'] ?? '');
+                    $target = (string)($_POST['release_target'] ?? '');
+                    if (!in_array($mode, ['jenis', 'kelas'], true) || $target === '') {
+                        throw new InvalidArgumentException('Pilih kegiatan yang valid terlebih dahulu.');
+                    }
+                    $tarifHadir = filter_var($_POST['tarif_hadir'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 9999999999999]]);
+                    $tarifMhs = filter_var($_POST['tarif_mahasiswa'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 9999999999999]]);
+                    if ($tarifHadir === false || $tarifMhs === false) {
+                        throw new InvalidArgumentException('Periksa nominal tarif per pertemuan dan tarif per mahasiswa.');
+                    }
+                    $res = bisyarahRelease($pdo, $mode, $target, $tarifHadir, $tarifMhs);
+                    $parts = [];
+                    if ($res['created'] > 0) $parts[] = "{$res['created']} baru";
+                    if ($res['updated'] > 0) $parts[] = "{$res['updated']} diperbarui";
+                    if ($res['skipped'] > 0) $parts[] = "{$res['skipped']} lunas dilewati";
+                    $notice = "Rencana anggaran bisyarah {$res['label']} dirilis (" . ($parts ? implode(', ', $parts) : 'tidak ada perubahan') . ').';
+                    break;
                 case 'save':
                     bisyarahSave($pdo, $_POST, $sessions);
                     $notice = 'Honor disimpan sebagai belum dibayar.';

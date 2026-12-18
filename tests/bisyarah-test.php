@@ -24,13 +24,19 @@ $pdo->exec("CREATE TABLE tutorial_classes(id,nama_kelas,dosen_pengampu);
     CREATE TABLE pretes_attendance_records(session_id,registration_id,attended_at);
     INSERT INTO pretes_attendance_records VALUES(9,7,'2026-10-01 08:00:00');
     CREATE TABLE users(nama_lengkap,role);
-    CREATE TABLE keuangan_bisyarah(id INTEGER PRIMARY KEY,penerima,kegiatan,tanggal,sumber,hadir,mahasiswa,
+    CREATE TABLE keuangan_bisyarah(id INTEGER PRIMARY KEY,penerima,kegiatan,tanggal,sumber,kelas,hadir,mahasiswa,
         tarif_hadir,tarif_mahasiswa,transaksi_id,UNIQUE(penerima,sumber,kegiatan,tanggal));
     CREATE TABLE keuangan_transaksi(id INTEGER PRIMARY KEY,tanggal,jenis,nama,kategori,keterangan,jumlah_item,nilai_per_item,jumlah INTEGER);");
 $sessions = bisyarahSessions($pdo);
 checkHonor($sessions['Tutorial-1-3']['mahasiswa'] === 2 && $sessions['Pretes-9-2026-10-01']['mahasiswa'] === 1);
-checkHonor($sessions['Jenis-Tutorial']['hadir'] === 1 && $sessions['Jenis-Tutorial']['mahasiswa'] === 2);
-checkHonor($sessions['Jenis-Pretes']['hadir'] === 1 && $sessions['Jenis-Pretes']['mahasiswa'] === 1);
+$catalog = bisyarahReleaseCatalog($pdo);
+checkHonor($catalog['jenis']['Tutorial']['jumlah_dosen'] === 1 && $catalog['jenis']['Tutorial']['jumlah_kelas'] === 1 && $catalog['jenis']['Tutorial']['jumlah_hadir'] === 1 && $catalog['jenis']['Tutorial']['jumlah_mahasiswa'] === 2);
+checkHonor($catalog['kelas']['Pretes-9']['jumlah_dosen'] === 1 && $catalog['kelas']['Pretes-9']['jumlah_mahasiswa'] === 1);
+$rel = bisyarahRelease($pdo, 'jenis', 'Pretes', 40000, 2000);
+checkHonor($rel['created'] === 1 && $rel['updated'] === 0);
+$rel2 = bisyarahRelease($pdo, 'jenis', 'Pretes', 45000, 2000);
+checkHonor($rel2['created'] === 0 && $rel2['updated'] === 1);
+$pdo->exec("DELETE FROM keuangan_bisyarah");
 $data = ['penerima'=>'Ani','sumber'=>'Tutorial-1-3','hadir'=>'1','tarif_hadir'=>'50000','tarif_mahasiswa'=>'3000'] + $sessions['Tutorial-1-3'];
 checkHonor(bisyarahTotal($data) === 56000);
 foreach (['hadir'=>0,'mahasiswa'=>3,'tarif_hadir'=>-5,'tanggal'=>'2026-02-30','tarif_mahasiswa'=>'0.5'] as $k=>$v) {

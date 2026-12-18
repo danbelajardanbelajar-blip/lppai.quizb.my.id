@@ -1,3 +1,17 @@
+## 2026-12-18 20:22:37 +0700 — Revisi total alur Rilis Rencana Anggaran Bisyarah
+
+**ID** `KEU-BISYARAH-RILIS`. **Parent Git** `20205e6f3407b92a0fbdc11a292bd183ad5bdd0c`.
+
+Waktu WIB hanya menunjukkan simpan terakhir tiap file. Riwayat edit per baris tidak tersedia.
+
+- `includes/bisyarah.php` (2026-12-18 20:21:01 WIB), baris 1–304. Tambah kolom `kelas` di `keuangan_bisyarah` (beserta migrasi `ALTER TABLE` aman), `bisyarahRawSessions`, `bisyarahReleaseCatalog` (agregasi per dosen untuk mode `jenis` dan `kelas`), serta `bisyarahRelease` untuk merilis/memperbarui baris anggaran per dosen secara atomik.
+- `admin/keuangan.php` (2026-12-18 20:21:25 WIB), baris 167–184. Tambah handler `case 'release'` untuk memproses rilis rencana anggaran Bisyarah dari tab Per Jenis maupun Per Kelas.
+- `includes/bisyarah-view.php` (2026-12-18 20:22:04 WIB), baris 1–460. Revisi total seluruh tab (**Per Jenis**, **Per Kelas**, **Isi Manual**) menjadi alur 3 langkah: pilih kegiatan → tentukan nominal per pertemuan & per mahasiswa → klik **Rilis Rencana Anggaran Bisyarah**, lalu tampilkan tabel **Nama Dosen**, **Jumlah Kehadiran**, **Jumlah Kelas**, **Jumlah Mahasiswa**, **Jumlah Bisyarah**, dan **Pembayaran**.
+- `tests/bisyarah-test.php` (2026-12-18 20:22:18 WIB), baris 27–40. Sesuaikan skema `kelas` serta uji `bisyarahReleaseCatalog` dan `bisyarahRelease`.
+- `CHANGELOG-DEV.md` baris 1–13 mencatat paket ini.
+
+**Verifikasi** Pemeriksaan sintaks JS (`vm.Script`), simulasi alur 3 tab (`Per Jenis`, `Per Kelas`, `Isi Manual`) di Node.js, dan `git diff --check` lulus. Setelah push dan pull ke server produksi, `php -l` dijalankan pada keempat file PHP.
+
 ## 2026-12-18 20:14:22 +0700 — Anggaran Bisyarah per jenis kegiatan
 
 **ID** `KEU-BISYARAH-PER-JENIS`. **Parent Git** `d04ddb10d536b529649aec860524952d9d81ac98`.

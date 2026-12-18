@@ -1,10 +1,13 @@
 <?php
 if (!isset($sessions, $pdo)) return;
+$catalog = bisyarahReleaseCatalog($pdo);
+$jenisList = $catalog['jenis'] ?? [];
+$kelasList = $catalog['kelas'] ?? [];
+
 $honors = $pdo->query('SELECT b.*, t.tanggal AS dibayar FROM keuangan_bisyarah b
     LEFT JOIN keuangan_transaksi t ON t.id=b.transaksi_id ORDER BY b.tanggal DESC,b.id DESC')->fetchAll(PDO::FETCH_ASSOC);
 $pending = $paid = 0;
 $pendingCount = $paidCount = 0;
-$recordedKeys = [];
 foreach ($honors as $h) {
     $rowTotal = bisyarahTotal($h);
     if ($h['transaksi_id']) {
@@ -14,9 +17,6 @@ foreach ($honors as $h) {
         $pending += $rowTotal;
         $pendingCount++;
     }
-    if (($h['sumber'] ?? '') !== '' && $h['sumber'] !== 'manual') {
-        $recordedKeys[$h['sumber']][] = $h['penerima'];
-    }
 }
 $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
 $token = csrfToken();
@@ -25,11 +25,9 @@ $legacy = array_filter($transactions, static fn($t) => $t['jenis'] === 'pengelua
 $legacyTotal = array_sum(array_column($legacy, 'jumlah'));
 $notice = $_SESSION['bisyarah_notice'] ?? null;
 unset($_SESSION['bisyarah_notice']);
-$isErrorNotice = $notice !== null && preg_match('/^(Gagal|Periksa|Lengkapi|Presensi|Honor sudah|Honor tidak|Honor untuk|Tindakan|Total honor)/i', trim($notice)) === 1;
-$jenisSessions = array_filter($sessions, static fn($_, $k) => str_starts_with($k, 'Jenis-'), ARRAY_FILTER_USE_BOTH);
-$detailSessions = array_filter($sessions, static fn($_, $k) => !str_starts_with($k, 'Jenis-'), ARRAY_FILTER_USE_BOTH);
-$hasJenis = count($jenisSessions) > 0;
-$hasDetails = count($detailSessions) > 0;
+$isErrorNotice = $notice !== null && preg_match('/^(Gagal|Periksa|Lengkapi|Presensi|Honor sudah|Honor tidak|Honor untuk|Tindakan|Total honor|Pilih kegiatan|Kegiatan tidak|Jumlah kelas)/i', trim($notice)) === 1;
+$hasJenis = count($jenisList) > 0;
+$hasKelas = count($kelasList) > 0;
 ?>
 <style>
 .bis-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:14px 0 20px}
@@ -43,23 +41,21 @@ $hasDetails = count($detailSessions) > 0;
 .bis-notice {padding:12px 14px;border-radius:8px;margin:0 0 16px;font-size:14px;font-weight:500;border:1px solid #a7f3d0;background:#ecfdf5;color:#065f46}
 .bis-notice.error {border-color:#fecaca;background:#fef2f2;color:#991b1b}
 .bis-panel {background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:16px;margin-bottom:22px}
-.bis-panel-head {display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.bis-panel-head {display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .bis-panel-head h4 {margin:0}
-.bis-mode {display:inline-flex;background:#e2e8f0;padding:3px;border-radius:8px;gap:4px}
+.bis-mode {display:inline-flex;background:#e2e8f0;padding:3px;border-radius:8px;gap:4px;flex-wrap:wrap}
 .bis-mode button {border:0;background:transparent;padding:7px 12px;border-radius:6px;font-size:13px;font-weight:600;color:#475569;cursor:pointer}
 .bis-mode button.active {background:#fff;color:#0f172a;box-shadow:0 1px 2px rgba(15,23,42,.08)}
-.bis-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:12px;margin:12px 0}
+.bis-step {background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:14px;margin-bottom:12px}
+.bis-step-title {font-size:13px;font-weight:700;color:#0f766e;text-transform:uppercase;letter-spacing:.03em;margin:0 0 10px}
+.bis-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
 .bis-grid label {display:grid;gap:5px;font-size:13px;font-weight:600;color:#334155}
-.bis-grid input,.bis-grid select,.bis-toolbar input,.bis-toolbar select {box-sizing:border-box;width:100%;min-width:0;padding:9px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:14px;background:#fff;color:#0f172a}
-.bis-grid input:read-only {background:#eef2f7;color:#475569}
-.bis-session-filter {display:grid;grid-template-columns:150px 1fr;gap:8px;margin-bottom:8px}
-@media (max-width:640px){.bis-session-filter{grid-template-columns:1fr}}
+.bis-grid input,.bis-grid select,.bis-toolbar input {box-sizing:border-box;width:100%;min-width:0;padding:9px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:14px;background:#fff;color:#0f172a}
+.bis-filter-row {display:grid;grid-template-columns:150px 1fr;gap:8px;margin-bottom:10px}
+@media (max-width:640px){.bis-filter-row{grid-template-columns:1fr}}
 .bis-hint {font-size:12px;color:#64748b;margin:4px 0 0;font-weight:400}
-.bis-chips {display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;align-items:center}
-.bis-chip {border:1px solid #cbd5e1;background:#fff;color:#1e293b;border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}
-.bis-chip:hover {background:#e2e8f0}
-.bis-total-bar {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#edf6f5;color:#134e4a;padding:12px 14px;border-radius:8px;margin:12px 0}
-.bis-total-amount {font-size:18px;font-weight:700}
+.bis-preview-box {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#edf6f5;color:#134e4a;padding:12px 14px;border-radius:8px;margin:12px 0}
+.bis-preview-total {font-size:18px;font-weight:700}
 .bis-actions {display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .bis-actions .btn,.bis-table .btn {width:auto;margin:0}
 .bis-inline-err {display:none;padding:10px 12px;border-radius:7px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:13px;margin:10px 0}
@@ -70,7 +66,7 @@ $hasDetails = count($detailSessions) > 0;
 .bis-pill {border:1px solid #cbd5e1;background:#fff;color:#334155;padding:6px 11px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer}
 .bis-pill.active {background:#0f766e;border-color:#0f766e;color:#fff}
 .bis-table {width:100%;border-collapse:collapse;text-align:left;font-size:14px}
-.bis-table th {background:#f1f5f9;color:#334155;font-size:13px;padding:10px 8px;border-bottom:2px solid #cbd5e1}
+.bis-table th {background:#f1f5f9;color:#334155;font-size:13px;padding:10px 8px;border-bottom:2px solid #cbd5e1;white-space:nowrap}
 .bis-table td {padding:12px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top}
 .bis-table small {display:block;margin-top:4px;color:#64748b;font-size:12px}
 .bis-badge {display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}
@@ -88,122 +84,148 @@ $hasDetails = count($detailSessions) > 0;
     <div class="bis-card pending">
         <div class="bis-card-label">Belum dibayar</div>
         <div class="bis-card-value"><?= formatCurrency($pending) ?></div>
-        <div class="bis-card-meta"><?= $pendingCount ?> honor menunggu pembayaran</div>
+        <div class="bis-card-meta"><?= $pendingCount ?> dosen/item menunggu pembayaran</div>
     </div>
     <div class="bis-card paid">
         <div class="bis-card-label">Sudah dibayar</div>
         <div class="bis-card-value"><?= formatCurrency($paid) ?></div>
-        <div class="bis-card-meta"><?= $paidCount ?> honor tercatat di pengeluaran</div>
+        <div class="bis-card-meta"><?= $paidCount ?> dosen/item tercatat di pengeluaran</div>
     </div>
     <div class="bis-card total">
         <div class="bis-card-label">Total Bisyarah</div>
         <div class="bis-card-value"><?= formatCurrency($paid + $pending + $legacyTotal) ?></div>
-        <div class="bis-card-meta"><?= ($pendingCount + $paidCount) ?> rekap<?= $legacyTotal > 0 ? ' + transaksi lama' : '' ?></div>
+        <div class="bis-card-meta"><?= ($pendingCount + $paidCount) ?> baris<?= $legacyTotal > 0 ? ' + transaksi lama' : '' ?></div>
     </div>
 </div>
 
 <div class="bis-panel">
     <div class="bis-panel-head">
         <div>
-            <h4>Hitung honor</h4>
-            <p class="bis-hint">Buat anggaran Bisyarah sekaligus per jenis kegiatan (Tutorial / Pretes), per kelas, atau isi manual.</p>
+            <h4>Rencana Anggaran Bisyarah</h4>
+            <p class="bis-hint">Pilih kegiatan, tentukan nominal bisyarah per pertemuan dan per mahasiswa, lalu klik Rilis untuk menampilkan daftar per dosen.</p>
         </div>
-        <div class="bis-mode" role="group" aria-label="Mode input honor">
-            <button type="button" id="bis-mode-jenis" class="<?= $hasJenis ? 'active' : '' ?>"<?= $hasJenis ? '' : ' disabled title="Belum ada data presensi"' ?>>Per Jenis Kegiatan</button>
-            <button type="button" id="bis-mode-session" class=""<?= $hasDetails ? '' : ' disabled title="Belum ada data presensi"' ?>>Per Kelas / Sesi</button>
-            <button type="button" id="bis-mode-manual" class="<?= $hasJenis ? '' : 'active' ?>">Isi Manual</button>
+        <div class="bis-mode" role="group" aria-label="Pilih mode kegiatan">
+            <button type="button" id="bis-tab-jenis" class="<?= $hasJenis ? 'active' : '' ?>"<?= $hasJenis ? '' : ' disabled title="Belum ada data presensi"' ?>>Per Jenis</button>
+            <button type="button" id="bis-tab-kelas"<?= $hasKelas ? '' : ' disabled title="Belum ada data kelas"' ?>>Per Kelas</button>
+            <button type="button" id="bis-tab-manual" class="<?= $hasJenis ? '' : 'active' ?>">Isi Manual</button>
         </div>
     </div>
 
     <form method="post" data-no-spa id="bis-form">
         <input type="hidden" name="csrf_token" value="<?= $token ?>">
         <input type="hidden" name="view" value="bisyarah">
-        <input type="hidden" name="action" value="save">
+        <input type="hidden" name="action" id="bis-action" value="<?= $hasJenis ? 'release' : 'save' ?>">
+        <input type="hidden" name="release_mode" id="bis-release-mode" value="<?= $hasJenis ? 'jenis' : '' ?>">
+        <input type="hidden" name="sumber" value="manual">
 
-        <div id="bis-session-box" style="<?= $hasJenis ? '' : 'display:none;' ?>">
-            <div class="bis-session-filter" id="bis-session-filter-row" style="display:none">
-                <select id="bis-session-type" aria-label="Filter jenis sesi">
-                    <option value="">Semua jenis</option>
-                    <option value="Tutorial">Tutorial</option>
-                    <option value="Pretes">Pretes</option>
-                </select>
-                <input type="search" id="bis-session-search" placeholder="Cari kelas, ruangan, tanggal, atau dosen..." aria-label="Cari sesi presensi">
+        <!-- Langkah 1: Pilih Kegiatan -->
+        <div class="bis-step">
+            <div class="bis-step-title">1. Pilih Kegiatan</div>
+
+            <!-- Panel Per Jenis -->
+            <div id="bis-panel-jenis" style="<?= $hasJenis ? '' : 'display:none;' ?>">
+                <div class="bis-grid">
+                    <label style="grid-column:1/-1">Jenis Kegiatan
+                        <select id="bis-select-jenis">
+                            <?php foreach ($jenisList as $key => $g): ?>
+                                <option value="<?= sanitize($key) ?>"
+                                    data-dosen="<?= (int)$g['jumlah_dosen'] ?>"
+                                    data-hadir="<?= (int)$g['jumlah_hadir'] ?>"
+                                    data-kelas="<?= (int)$g['jumlah_kelas'] ?>"
+                                    data-mhs="<?= (int)$g['jumlah_mahasiswa'] ?>">
+                                    <?= sanitize($g['label']) ?> · <?= (int)$g['jumlah_dosen'] ?> dosen · <?= (int)$g['jumlah_hadir'] ?> pertemuan · <?= (int)$g['jumlah_kelas'] ?> kelas · <?= (int)$g['jumlah_mahasiswa'] ?> mahasiswa
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                </div>
             </div>
-            <div class="bis-grid" style="margin-top:0">
-                <label style="grid-column:1/-1"><span id="bis-sumber-label">Pilih jenis kegiatan</span> <span id="bis-session-count" class="bis-hint" style="display:inline;margin-left:6px"></span>
-                    <select name="sumber" id="bis-sumber">
-                        <option value="manual">Isi manual · semua kegiatan dan kegiatan tambahan</option>
-                        <?php foreach ($sessions as $key => $s):
-                            $isJenis = str_starts_with($key, 'Jenis-');
-                            $petugasLabel = str_replace('|||', ', ', $s['petugas']);
-                            $recordedTag = isset($recordedKeys[$key]) ? ' · [Sudah dicatat: ' . implode(', ', $recordedKeys[$key]) . ']' : '';
-                            $hadirVal = (int)($s['hadir'] ?? 1);
-                            $typeVal = $isJenis ? 'Jenis' : (str_starts_with($key, 'Tutorial-') ? 'Tutorial' : 'Pretes');
-                        ?>
-                            <option value="<?= sanitize($key) ?>"
-                                data-date="<?= sanitize($s['tanggal'] ?? '') ?>"
-                                data-activity="<?= sanitize($s['kegiatan']) ?>"
-                                data-hadir="<?= $hadirVal ?>"
-                                data-count="<?= (int)$s['mahasiswa'] ?>"
-                                data-petugas="<?= sanitize($s['petugas']) ?>"
-                                data-type="<?= $typeVal ?>">
-                                <?php if ($isJenis): ?>
-                                    <?= sanitize($s['kegiatan'] . ' · ' . (int)$s['mahasiswa'] . ' mahasiswa hadir · s.d. ' . ($s['tanggal'] ?? '')) . sanitize($recordedTag) ?>
-                                <?php else: ?>
-                                    <?= sanitize(($s['tanggal'] ?? '') . ' · ' . $s['kegiatan'] . ($petugasLabel !== '' ? ' · ' . $petugasLabel : '')) ?> · <?= (int)$s['mahasiswa'] ?> hadir<?= sanitize($recordedTag) ?>
-                                <?php endif; ?>
-                            </option>
-                        <?php endforeach; ?>
+
+            <!-- Panel Per Kelas -->
+            <div id="bis-panel-kelas" style="display:none;">
+                <div class="bis-filter-row">
+                    <select id="bis-kelas-type" aria-label="Filter jenis kelas">
+                        <option value="">Semua jenis</option>
+                        <option value="Tutorial">Tutorial</option>
+                        <option value="Pretes">Pretes</option>
                     </select>
+                    <input type="search" id="bis-kelas-search" placeholder="Cari nama kelas, ruangan, atau dosen..." aria-label="Cari kelas">
+                </div>
+                <div class="bis-grid">
+                    <label style="grid-column:1/-1">Pilih Kelas <span id="bis-kelas-count" class="bis-hint" style="display:inline;margin-left:6px"></span>
+                        <select id="bis-select-kelas">
+                            <?php foreach ($kelasList as $key => $g): ?>
+                                <option value="<?= sanitize($key) ?>"
+                                    data-type="<?= sanitize($g['type']) ?>"
+                                    data-dosen="<?= (int)$g['jumlah_dosen'] ?>"
+                                    data-hadir="<?= (int)$g['jumlah_hadir'] ?>"
+                                    data-kelas="<?= (int)$g['jumlah_kelas'] ?>"
+                                    data-mhs="<?= (int)$g['jumlah_mahasiswa'] ?>">
+                                    <?= sanitize($g['label']) ?> · <?= (int)$g['jumlah_dosen'] ?> dosen · <?= (int)$g['jumlah_hadir'] ?> pertemuan · <?= (int)$g['jumlah_mahasiswa'] ?> mahasiswa
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Panel Isi Manual -->
+            <div id="bis-panel-manual" style="<?= $hasJenis ? 'display:none;' : '' ?>">
+                <div class="bis-grid">
+                    <label>Nama Dosen / Penerima
+                        <input name="penerima" id="bis-manual-penerima" maxlength="150" list="bis-names" placeholder="Nama lengkap dosen">
+                        <datalist id="bis-names">
+                            <?php foreach ($pdo->query("SELECT DISTINCT nama_lengkap FROM users WHERE role='dosen' ORDER BY nama_lengkap") as $person): ?>
+                                <option value="<?= sanitize($person['nama_lengkap'] ?? '') ?>"></option>
+                            <?php endforeach; ?>
+                        </datalist>
+                    </label>
+                    <label>Nama Kegiatan
+                        <input name="kegiatan" id="bis-manual-kegiatan" maxlength="180" placeholder="Contoh: Rapat / Bimbingan / Tutorial">
+                    </label>
+                    <label>Tanggal Kegiatan
+                        <input type="date" name="tanggal" id="bis-manual-tanggal" value="<?= $today ?>">
+                    </label>
+                    <label>Jumlah Kehadiran (Pertemuan)
+                        <input type="number" name="hadir" id="bis-manual-hadir" min="1" max="100000" value="1">
+                    </label>
+                    <label>Jumlah Kelas
+                        <input type="number" name="kelas" id="bis-manual-kelas" min="1" max="100000" value="1">
+                    </label>
+                    <label>Jumlah Mahasiswa
+                        <input type="number" name="mahasiswa" id="bis-manual-mhs" min="0" max="100000" value="0">
+                    </label>
+                </div>
+            </div>
+
+            <input type="hidden" name="release_target" id="bis-release-target" value="">
+        </div>
+
+        <!-- Langkah 2: Nominal Bisyarah -->
+        <div class="bis-step">
+            <div class="bis-step-title">2. Tentukan Nominal Bisyarah</div>
+            <div class="bis-grid">
+                <label>Nominal per Pertemuan / Kehadiran (Rp)
+                    <input type="number" name="tarif_hadir" id="bis-tarif-hadir" required min="0" max="9999999999999" value="0" step="1000">
+                </label>
+                <label>Nominal per Mahasiswa (Rp)
+                    <input type="number" name="tarif_mahasiswa" id="bis-tarif-mhs" required min="0" max="9999999999999" value="0" step="500">
                 </label>
             </div>
+            <p class="bis-hint" id="bis-tarif-hint" style="display:none">
+                Nominal terakhir diterapkan otomatis. <button type="button" id="bis-tarif-reset" class="bis-link-btn">Reset ke 0</button>
+            </p>
         </div>
 
-        <div class="bis-grid">
-            <label>Dosen / tutor / penerima
-                <input name="penerima" id="bis-penerima" required maxlength="150" list="bis-names" placeholder="Nama lengkap penerima">
-                <datalist id="bis-names">
-                    <?php foreach ($pdo->query("SELECT DISTINCT nama_lengkap FROM users WHERE role='dosen' ORDER BY nama_lengkap") as $person): ?>
-                        <option value="<?= sanitize($person['nama_lengkap'] ?? '') ?>"></option>
-                    <?php endforeach; ?>
-                </datalist>
-                <div id="bis-petugas-chips" class="bis-chips" style="display:none"></div>
-            </label>
-            <label>Kegiatan
-                <input name="kegiatan" required maxlength="180" placeholder="Nama kegiatan atau kelas">
-            </label>
-            <label>Tanggal kegiatan
-                <input type="date" name="tanggal" required value="<?= $today ?>">
-            </label>
-        </div>
-
-        <div class="bis-grid">
-            <label>Jumlah hadir penerima
-                <input type="number" name="hadir" required min="1" max="100000" value="1">
-            </label>
-            <label>Tarif per kehadiran (Rp)
-                <input type="number" name="tarif_hadir" required min="0" max="9999999999999" value="0" step="1000">
-            </label>
-            <label>Mahasiswa hadir
-                <input type="number" name="mahasiswa" required min="0" max="100000" value="0">
-            </label>
-            <label>Tarif per mahasiswa (Rp)
-                <input type="number" name="tarif_mahasiswa" required min="0" max="9999999999999" value="0" step="500">
-            </label>
-        </div>
-        <p class="bis-hint" id="bis-tarif-hint" style="display:none">
-            Tarif terakhir diterapkan otomatis. <button type="button" id="bis-tarif-reset" class="bis-link-btn">Reset tarif ke 0</button>
-        </p>
-
-        <div class="bis-total-bar" aria-live="polite">
-            <span id="bis-total-detail">Kehadiran Rp 0 + mahasiswa Rp 0</span>
-            <span class="bis-total-amount" id="bis-total">Total: Rp 0</span>
+        <!-- Langkah 3: Ringkasan & Tombol Rilis -->
+        <div class="bis-preview-box" aria-live="polite">
+            <span id="bis-preview-detail">Pilih kegiatan dan isi nominal bisyarah.</span>
+            <span class="bis-preview-total" id="bis-preview-total">Estimasi: Rp 0</span>
         </div>
         <div id="bis-form-error" class="bis-inline-err" role="alert"></div>
 
         <div class="bis-actions">
-            <button type="submit" class="btn btn-primary">Simpan honor</button>
-            <button type="button" id="bis-reset-form" class="btn btn-secondary">Reset formulir</button>
+            <button type="submit" class="btn btn-primary" id="bis-btn-rilis">Rilis Rencana Anggaran Bisyarah</button>
         </div>
     </form>
 </div>
@@ -211,249 +233,201 @@ $hasDetails = count($detailSessions) > 0;
 <script>
 (() => {
     const form = document.getElementById('bis-form');
-    const f = form.elements;
-    const modeJenisBtn = document.getElementById('bis-mode-jenis');
-    const modeSessionBtn = document.getElementById('bis-mode-session');
-    const modeManualBtn = document.getElementById('bis-mode-manual');
-    const sessionBox = document.getElementById('bis-session-box');
-    const sessionFilterRow = document.getElementById('bis-session-filter-row');
-    const sumberLabel = document.getElementById('bis-sumber-label');
-    const sessionType = document.getElementById('bis-session-type');
-    const sessionSearch = document.getElementById('bis-session-search');
-    const sessionCount = document.getElementById('bis-session-count');
-    const chipsBox = document.getElementById('bis-petugas-chips');
-    const totalDetail = document.getElementById('bis-total-detail');
-    const totalMain = document.getElementById('bis-total');
-    const formError = document.getElementById('bis-form-error');
+    const actionInput = document.getElementById('bis-action');
+    const modeInput = document.getElementById('bis-release-mode');
+    const targetInput = document.getElementById('bis-release-target');
+
+    const tabJenis = document.getElementById('bis-tab-jenis');
+    const tabKelas = document.getElementById('bis-tab-kelas');
+    const tabManual = document.getElementById('bis-tab-manual');
+
+    const panelJenis = document.getElementById('bis-panel-jenis');
+    const panelKelas = document.getElementById('bis-panel-kelas');
+    const panelManual = document.getElementById('bis-panel-manual');
+
+    const selJenis = document.getElementById('bis-select-jenis');
+    const selKelas = document.getElementById('bis-select-kelas');
+    const kelasType = document.getElementById('bis-kelas-type');
+    const kelasSearch = document.getElementById('bis-kelas-search');
+    const kelasCount = document.getElementById('bis-kelas-count');
+
+    const mPenerima = document.getElementById('bis-manual-penerima');
+    const mKegiatan = document.getElementById('bis-manual-kegiatan');
+    const mTanggal = document.getElementById('bis-manual-tanggal');
+    const mHadir = document.getElementById('bis-manual-hadir');
+    const mKelas = document.getElementById('bis-manual-kelas');
+    const mMhs = document.getElementById('bis-manual-mhs');
+
+    const tHadir = document.getElementById('bis-tarif-hadir');
+    const tMhs = document.getElementById('bis-tarif-mhs');
     const tarifHint = document.getElementById('bis-tarif-hint');
     const tarifReset = document.getElementById('bis-tarif-reset');
-    const resetBtn = document.getElementById('bis-reset-form');
+
+    const previewDetail = document.getElementById('bis-preview-detail');
+    const previewTotal = document.getElementById('bis-preview-total');
+    const formError = document.getElementById('bis-form-error');
 
     const rp = n => 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
-    const allOptions = Array.from(f.sumber.options).map(opt => ({
+    const allKelas = Array.from(selKelas.options).map(opt => ({
         value: opt.value,
         text: opt.textContent.trim(),
-        date: opt.dataset.date || '',
-        activity: opt.dataset.activity || '',
-        hadir: opt.dataset.hadir || '1',
-        count: opt.dataset.count || '0',
-        petugas: opt.dataset.petugas || '',
         type: opt.dataset.type || '',
+        dosen: opt.dataset.dosen || '0',
+        hadir: opt.dataset.hadir || '0',
+        kelas: opt.dataset.kelas || '1',
+        mhs: opt.dataset.mhs || '0',
         search: opt.textContent.toLowerCase()
     }));
-    const jenisOptions = allOptions.filter(o => o.type === 'Jenis');
-    const detailOptions = allOptions.filter(o => o.value !== 'manual' && o.type !== 'Jenis');
-    let activeMode = jenisOptions.length > 0 ? 'jenis' : 'manual';
 
-    function calcValues() {
-        const h = Math.max(0, Number(f.hadir.value) || 0);
-        const th = Math.max(0, Number(f.tarif_hadir.value) || 0);
-        const m = Math.max(0, Number(f.mahasiswa.value) || 0);
-        const tm = Math.max(0, Number(f.tarif_mahasiswa.value) || 0);
-        return { a: h * th, b: m * tm, total: h * th + m * tm };
-    }
+    let currentTab = selJenis.options.length > 0 ? 'jenis' : 'manual';
 
-    function calculate() {
-        const { a, b, total } = calcValues();
-        totalDetail.textContent = 'Kehadiran ' + rp(a) + ' + mahasiswa ' + rp(b);
-        totalMain.textContent = 'Total: ' + rp(total);
-        if (total > 0) formError.style.display = 'none';
-    }
+    function updatePreview() {
+        const th = Math.max(0, Number(tHadir.value) || 0);
+        const tm = Math.max(0, Number(tMhs.value) || 0);
 
-    function renderPetugasChips(raw) {
-        const names = raw.split('|||').map(s => s.trim()).filter((v, i, arr) => v !== '' && arr.indexOf(v) === i);
-        chipsBox.innerHTML = '';
-        if (names.length === 0) {
-            chipsBox.style.display = 'none';
-            return;
+        if (currentTab === 'manual') {
+            const h = Math.max(0, Number(mHadir.value) || 0);
+            const k = Math.max(1, Number(mKelas.value) || 1);
+            const m = Math.max(0, Number(mMhs.value) || 0);
+            const tot = h * th + m * tm;
+            previewDetail.textContent = `${h} pertemuan · ${k} kelas · ${m} mahasiswa`;
+            previewTotal.textContent = 'Total: ' + rp(tot);
+            if (tot > 0) formError.style.display = 'none';
+            return tot;
         }
-        const label = document.createElement('span');
-        label.className = 'bis-hint';
-        label.style.margin = '0';
-        label.textContent = activeMode === 'jenis' ? 'Saran penerima:' : 'Petugas sesi:';
-        chipsBox.appendChild(label);
-        names.forEach(name => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'bis-chip';
-            btn.textContent = name;
-            btn.addEventListener('click', () => {
-                f.penerima.value = name;
-                f.penerima.dataset.autofilled = '1';
-            });
-            chipsBox.appendChild(btn);
-        });
-        chipsBox.style.display = 'flex';
-        if (f.penerima.value.trim() === '' || f.penerima.dataset.autofilled === '1') {
-            f.penerima.value = names[0];
-            f.penerima.dataset.autofilled = '1';
+
+        const sel = currentTab === 'jenis' ? selJenis : selKelas;
+        const opt = sel.selectedOptions[0];
+        if (!opt) {
+            targetInput.value = '';
+            previewDetail.textContent = 'Tidak ada data kegiatan yang cocok.';
+            previewTotal.textContent = 'Estimasi: Rp 0';
+            return 0;
         }
+        targetInput.value = opt.value;
+        const d = Number(opt.dataset.dosen) || 0;
+        const h = Number(opt.dataset.hadir) || 0;
+        const k = Number(opt.dataset.kelas) || 0;
+        const m = Number(opt.dataset.mhs) || 0;
+        const tot = h * th + m * tm;
+        previewDetail.textContent = `${d} dosen · ${h} kehadiran · ${k} kelas · ${m} mahasiswa`;
+        previewTotal.textContent = 'Estimasi: ' + rp(tot);
+        if (tot > 0) formError.style.display = 'none';
+        return tot;
     }
 
-    function selectSession() {
-        const opt = f.sumber.selectedOptions[0];
-        const manual = !opt || opt.value === 'manual';
-        for (const key of ['kegiatan', 'tanggal', 'hadir', 'mahasiswa']) f[key].readOnly = !manual;
-        if (manual) {
-            f.kegiatan.value = '';
-            f.tanggal.value = f.tanggal.defaultValue;
-            f.hadir.value = 1;
-            f.mahasiswa.value = 0;
-            if (f.penerima.dataset.autofilled === '1') {
-                f.penerima.value = '';
-                f.penerima.dataset.autofilled = '';
-            }
-            chipsBox.style.display = 'none';
-            chipsBox.innerHTML = '';
-        } else {
-            f.kegiatan.value = opt.dataset.activity || '';
-            f.tanggal.value = opt.dataset.date || f.tanggal.defaultValue;
-            f.hadir.value = opt.dataset.hadir || '1';
-            f.mahasiswa.value = opt.dataset.count || 0;
-            renderPetugasChips(opt.dataset.petugas || '');
-        }
-        calculate();
-    }
-
-    function rebuildSumberOptions() {
-        const currentVal = f.sumber.value;
-        const pool = activeMode === 'jenis' ? jenisOptions : detailOptions;
-        const q = activeMode === 'session' ? sessionSearch.value.trim().toLowerCase() : '';
-        const type = activeMode === 'session' ? sessionType.value : '';
-        const matched = pool.filter(o => (!type || o.type === type) && (!q || o.search.includes(q)));
-
-        f.sumber.innerHTML = '';
-        const manualOpt = document.createElement('option');
-        manualOpt.value = 'manual';
-        manualOpt.textContent = allOptions[0].text;
-        f.sumber.appendChild(manualOpt);
-
+    function filterKelas() {
+        const q = kelasSearch.value.trim().toLowerCase();
+        const tp = kelasType.value;
+        const prev = selKelas.value;
+        const matched = allKelas.filter(o => (!tp || o.type === tp) && (!q || o.search.includes(q)));
+        selKelas.innerHTML = '';
         matched.forEach(o => {
             const opt = document.createElement('option');
             opt.value = o.value;
             opt.textContent = o.text;
-            opt.dataset.date = o.date;
-            opt.dataset.activity = o.activity;
-            opt.dataset.hadir = o.hadir;
-            opt.dataset.count = o.count;
-            opt.dataset.petugas = o.petugas;
             opt.dataset.type = o.type;
-            f.sumber.appendChild(opt);
+            opt.dataset.dosen = o.dosen;
+            opt.dataset.hadir = o.hadir;
+            opt.dataset.kelas = o.kelas;
+            opt.dataset.mhs = o.mhs;
+            selKelas.appendChild(opt);
         });
-
-        sessionCount.textContent = activeMode === 'session'
-            ? `(${matched.length} dari ${detailOptions.length} sesi)`
-            : `(${matched.length} jenis kegiatan)`;
-
-        if (matched.some(o => o.value === currentVal)) {
-            f.sumber.value = currentVal;
-        } else if (activeMode !== 'manual' && matched.length > 0) {
-            f.sumber.value = matched[0].value;
-            selectSession();
-        } else {
-            f.sumber.value = 'manual';
-            selectSession();
-        }
+        kelasCount.textContent = `(${matched.length} dari ${allKelas.length} kelas)`;
+        if (matched.some(o => o.value === prev)) selKelas.value = prev;
+        updatePreview();
     }
 
-    function setMode(mode) {
-        if (mode === 'jenis' && jenisOptions.length === 0) mode = 'manual';
-        if (mode === 'session' && detailOptions.length === 0) mode = 'manual';
-        activeMode = mode;
+    function setTab(tab) {
+        if (tab === 'jenis' && selJenis.options.length === 0) tab = 'manual';
+        if (tab === 'kelas' && allKelas.length === 0) tab = 'manual';
+        currentTab = tab;
 
-        modeJenisBtn.classList.toggle('active', mode === 'jenis');
-        modeSessionBtn.classList.toggle('active', mode === 'session');
-        modeManualBtn.classList.toggle('active', mode === 'manual');
-        sessionBox.style.display = mode === 'manual' ? 'none' : '';
-        sessionFilterRow.style.display = mode === 'session' ? '' : 'none';
-        sumberLabel.textContent = mode === 'jenis' ? 'Pilih jenis kegiatan' : 'Pilih sesi presensi';
+        tabJenis.classList.toggle('active', tab === 'jenis');
+        tabKelas.classList.toggle('active', tab === 'kelas');
+        tabManual.classList.toggle('active', tab === 'manual');
 
-        if (mode === 'manual') {
-            f.sumber.value = 'manual';
-            selectSession();
-        } else {
-            rebuildSumberOptions();
-            if (f.sumber.value === 'manual' && f.sumber.options.length > 1) {
-                f.sumber.selectedIndex = 1;
-                selectSession();
-            }
-        }
+        panelJenis.style.display = tab === 'jenis' ? '' : 'none';
+        panelKelas.style.display = tab === 'kelas' ? '' : 'none';
+        panelManual.style.display = tab === 'manual' ? '' : 'none';
+
+        const isManual = tab === 'manual';
+        actionInput.value = isManual ? 'save' : 'release';
+        modeInput.value = isManual ? '' : tab;
+        mPenerima.required = isManual;
+        mKegiatan.required = isManual;
+        mTanggal.required = isManual;
+        mHadir.required = isManual;
+        mKelas.required = isManual;
+        mMhs.required = isManual;
+
+        if (tab === 'kelas') filterKelas();
+        updatePreview();
     }
 
     function restoreTariffs() {
         try {
-            const savedHadir = localStorage.getItem('bis_tarif_hadir');
-            const savedMhs = localStorage.getItem('bis_tarif_mahasiswa');
+            const sh = localStorage.getItem('bis_tarif_hadir');
+            const sm = localStorage.getItem('bis_tarif_mahasiswa');
             let applied = false;
-            if (savedHadir !== null && Number(savedHadir) > 0 && f.tarif_hadir.value === '0') {
-                f.tarif_hadir.value = savedHadir;
-                applied = true;
-            }
-            if (savedMhs !== null && Number(savedMhs) > 0 && f.tarif_mahasiswa.value === '0') {
-                f.tarif_mahasiswa.value = savedMhs;
-                applied = true;
-            }
+            if (sh !== null && Number(sh) > 0 && tHadir.value === '0') { tHadir.value = sh; applied = true; }
+            if (sm !== null && Number(sm) > 0 && tMhs.value === '0') { tMhs.value = sm; applied = true; }
             if (applied) tarifHint.style.display = 'block';
         } catch (e) {}
     }
 
     function saveTariffs() {
         try {
-            localStorage.setItem('bis_tarif_hadir', String(Math.max(0, Number(f.tarif_hadir.value) || 0)));
-            localStorage.setItem('bis_tarif_mahasiswa', String(Math.max(0, Number(f.tarif_mahasiswa.value) || 0)));
+            localStorage.setItem('bis_tarif_hadir', String(Math.max(0, Number(tHadir.value) || 0)));
+            localStorage.setItem('bis_tarif_mahasiswa', String(Math.max(0, Number(tMhs.value) || 0)));
         } catch (e) {}
     }
 
-    modeJenisBtn.addEventListener('click', () => setMode('jenis'));
-    modeSessionBtn.addEventListener('click', () => setMode('session'));
-    modeManualBtn.addEventListener('click', () => setMode('manual'));
-    sessionType.addEventListener('change', rebuildSumberOptions);
-    sessionSearch.addEventListener('input', rebuildSumberOptions);
-    f.sumber.addEventListener('change', selectSession);
-    f.penerima.addEventListener('input', () => { f.penerima.dataset.autofilled = ''; });
-    f.tarif_hadir.addEventListener('input', saveTariffs);
-    f.tarif_mahasiswa.addEventListener('input', saveTariffs);
+    tabJenis.addEventListener('click', () => setTab('jenis'));
+    tabKelas.addEventListener('click', () => setTab('kelas'));
+    tabManual.addEventListener('click', () => setTab('manual'));
+    selJenis.addEventListener('change', updatePreview);
+    selKelas.addEventListener('change', updatePreview);
+    kelasType.addEventListener('change', filterKelas);
+    kelasSearch.addEventListener('input', filterKelas);
+    tHadir.addEventListener('input', () => { saveTariffs(); updatePreview(); });
+    tMhs.addEventListener('input', () => { saveTariffs(); updatePreview(); });
     tarifReset.addEventListener('click', () => {
-        f.tarif_hadir.value = 0;
-        f.tarif_mahasiswa.value = 0;
+        tHadir.value = 0; tMhs.value = 0;
         tarifHint.style.display = 'none';
-        saveTariffs();
-        calculate();
+        saveTariffs(); updatePreview();
     });
-    resetBtn.addEventListener('click', () => {
-        f.penerima.value = '';
-        f.penerima.dataset.autofilled = '';
-        sessionSearch.value = '';
-        sessionType.value = '';
-        setMode(jenisOptions.length > 0 ? 'jenis' : 'manual');
-        formError.style.display = 'none';
-    });
-    form.addEventListener('input', calculate);
+    form.addEventListener('input', updatePreview);
     form.addEventListener('submit', e => {
-        const { total } = calcValues();
-        if (total < 1) {
+        const tot = updatePreview();
+        if (currentTab !== 'manual' && !targetInput.value) {
             e.preventDefault();
-            formError.textContent = 'Total honor masih Rp 0. Isi tarif per kehadiran atau tarif per mahasiswa terlebih dahulu.';
+            formError.textContent = 'Pilih kegiatan terlebih dahulu sebelum merilis rencana anggaran.';
             formError.style.display = 'block';
-            f.tarif_hadir.focus();
+            return;
+        }
+        if (tot < 1) {
+            e.preventDefault();
+            formError.textContent = 'Nominal total bisyarah masih Rp 0. Isi nominal per pertemuan atau per mahasiswa terlebih dahulu.';
+            formError.style.display = 'block';
+            tHadir.focus();
             return;
         }
         saveTariffs();
     });
 
     restoreTariffs();
-    setMode(jenisOptions.length > 0 ? 'jenis' : 'manual');
-    calculate();
+    setTab(selJenis.options.length > 0 ? 'jenis' : 'manual');
 })();
 </script>
 
-<h4 style="margin-top:24px;margin-bottom:4px">Daftar honor</h4>
+<h4 style="margin-top:24px;margin-bottom:4px">Tabel Rencana & Pembayaran Bisyarah</h4>
 <p class="bis-hint" style="margin-bottom:10px">Tandai lunas setelah pembayaran dilakukan. Sistem mencatat pengeluaran hari ini tanpa mengirim uang. Catatan lunas terkunci.</p>
 
-<?php if (!$honors): ?><p>Belum ada honor yang disimpan.</p><?php else: ?>
+<?php if (!$honors): ?><p>Belum ada rencana anggaran bisyarah yang dirilis.</p><?php else: ?>
 <div class="bis-toolbar">
     <div class="bis-toolbar-controls">
-        <input type="search" id="bis-list-search" placeholder="Cari penerima, kegiatan, atau tanggal..." aria-label="Cari daftar honor">
+        <input type="search" id="bis-list-search" placeholder="Cari nama dosen, kegiatan, atau tanggal..." aria-label="Cari daftar bisyarah">
         <div class="bis-pills" role="group" aria-label="Filter status pembayaran">
             <button type="button" class="bis-pill active" data-filter="all">Semua (<?= count($honors) ?>)</button>
             <button type="button" class="bis-pill" data-filter="pending">Belum dibayar (<?= $pendingCount ?>)</button>
@@ -465,17 +439,29 @@ $hasDetails = count($detailSessions) > 0;
 
 <div style="overflow-x:auto">
 <table class="bis-table" id="bis-table">
-    <thead><tr><th>Penerima dan kegiatan</th><th>Perhitungan</th><th>Total</th><th>Pembayaran</th></tr></thead>
+    <thead>
+        <tr>
+            <th>Nama Dosen</th>
+            <th>Jumlah Kehadiran</th>
+            <th>Jumlah Kelas</th>
+            <th>Jumlah Mahasiswa</th>
+            <th>Jumlah Bisyarah</th>
+            <th>Pembayaran</th>
+        </tr>
+    </thead>
     <tbody>
     <?php foreach ($honors as $h):
         $rowTotal = bisyarahTotal($h);
         $formattedTotal = formatCurrency($rowTotal);
         $isPaid = (bool)$h['transaksi_id'];
+        $kelasCount = (int)($h['kelas'] ?? 1);
         $searchKey = mb_strtolower($h['penerima'] . ' ' . $h['kegiatan'] . ' ' . $h['tanggal']);
     ?>
         <tr data-row data-status="<?= $isPaid ? 'paid' : 'pending' ?>" data-search="<?= sanitize($searchKey) ?>">
             <td><strong><?= sanitize($h['penerima']) ?></strong><small><?= sanitize($h['kegiatan']) ?> · <?= sanitize($h['tanggal']) ?></small></td>
-            <td><?= (int)$h['hadir'] ?> hadir × <?= formatCurrency($h['tarif_hadir']) ?><small><?= (int)$h['mahasiswa'] ?> mahasiswa × <?= formatCurrency($h['tarif_mahasiswa']) ?></small></td>
+            <td><?= (int)$h['hadir'] ?> pertemuan<small>× <?= formatCurrency($h['tarif_hadir']) ?></small></td>
+            <td><?= $kelasCount ?> kelas</td>
+            <td><?= (int)$h['mahasiswa'] ?> mahasiswa<small>× <?= formatCurrency($h['tarif_mahasiswa']) ?></small></td>
             <td><strong><?= $formattedTotal ?></strong></td>
             <td>
             <?php if ($isPaid): ?>
@@ -487,14 +473,14 @@ $hasDetails = count($detailSessions) > 0;
                     <input type="hidden" name="csrf_token" value="<?= $token ?>">
                     <input type="hidden" name="view" value="bisyarah">
                     <input type="hidden" name="id" value="<?= (int)$h['id'] ?>">
-                    <button class="btn btn-primary btn-sm" name="action" value="pay" onclick="return confirm('Tandai lunas honor untuk <?= sanitize($h['penerima']) ?> sebesar <?= sanitize($formattedTotal) ?>? Pengeluaran akan dicatat hari ini.')">Tandai lunas</button>
-                    <button class="btn btn-danger btn-sm" name="action" value="remove" onclick="return confirm('Hapus honor belum dibayar untuk <?= sanitize($h['penerima']) ?>?')">Hapus</button>
+                    <button class="btn btn-primary btn-sm" name="action" value="pay" onclick="return confirm('Tandai lunas bisyarah untuk <?= sanitize($h['penerima']) ?> sebesar <?= sanitize($formattedTotal) ?>? Pengeluaran akan dicatat hari ini.')">Tandai lunas</button>
+                    <button class="btn btn-danger btn-sm" name="action" value="remove" onclick="return confirm('Hapus bisyarah belum dibayar untuk <?= sanitize($h['penerima']) ?>?')">Hapus</button>
                 </form>
             <?php endif; ?>
             </td>
         </tr>
     <?php endforeach; ?>
-        <tr id="bis-list-empty" style="display:none"><td colspan="4" style="text-align:center;color:#64748b;padding:20px">Tidak ada honor yang sesuai dengan filter.</td></tr>
+        <tr id="bis-list-empty" style="display:none"><td colspan="6" style="text-align:center;color:#64748b;padding:20px">Tidak ada data bisyarah yang sesuai dengan filter.</td></tr>
     </tbody>
 </table>
 </div>
@@ -518,7 +504,7 @@ $hasDetails = count($detailSessions) > 0;
             if (visible) shown++;
         });
         emptyRow.style.display = shown === 0 ? '' : 'none';
-        countEl.textContent = (q || activeFilter !== 'all') ? `Menampilkan ${shown} dari ${rows.length} honor` : '';
+        countEl.textContent = (q || activeFilter !== 'all') ? `Menampilkan ${shown} dari ${rows.length} baris` : '';
     }
 
     search.addEventListener('input', applyFilter);
