@@ -1,3 +1,15 @@
+## 2026-12-18 19:22:53 +0700 — Satukan segmen P1–P8 dalam satu batang per dosen
+
+**ID** `REKAP-H-SATU-BATANG`. **Parent Git** `f61afeed08361085826663acd8dc186acda1c6ff`.
+
+Waktu WIB hanya menunjukkan simpan terakhir tiap file. Riwayat edit per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` (2026-12-18 19:22:53 WIB), baris 1806–1821 dan 1840–1871, grafik tab Dosen. Hilangkan deretan batang kecil agar perbandingan lebih ringkas. Setiap segmen memakai lebar sebanding dengan kontribusi H dan warna sesuai nilai pertemuan pada mode aktif. Label P dan rincian saat kursor diarahkan membantu identifikasi.
+- `tests/tutorial-rekap-absensi-test.php` (2026-12-18 19:22:40 WIB), baris 483–489, 493, 500 dan 560–562, uji satu batang, segmen, warna, gabungan kelas dan nilai nol.
+- `CHANGELOG-DEV.md` baris 1–11 mencatat paket ini.
+
+**Verifikasi** Lint PHP kedua file, 79 pengujian fungsi dan `git diff --check` lulus. Tampilan browser belum diuji.
+
 ## 2026-12-18 19:17:09 +0700 — Warna grafik H per dosen dan pertemuan P1–P8
 
 **ID** `REKAP-H-WARNA-P1-P8`. **Parent Git** `b848c552fa013a602334dbd337d7abfc295509e4`.
