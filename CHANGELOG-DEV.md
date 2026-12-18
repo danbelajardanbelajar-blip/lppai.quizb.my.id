@@ -1,3 +1,15 @@
+## 2026-12-18 19:17:09 +0700 — Warna grafik H per dosen dan pertemuan P1–P8
+
+**ID** `REKAP-H-WARNA-P1-P8`. **Parent Git** `b848c552fa013a602334dbd337d7abfc295509e4`.
+
+Waktu WIB hanya menunjukkan simpan terakhir tiap file. Riwayat edit per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` (2026-12-18 19:16:53 WIB), baris 1763–1790, 1807–1824, 1846–1877, grafik tab Dosen. Hitung H per pertemuan dari mahasiswa terfilter dan tampilkan batang berwarna beserta legenda agar P1–P8 bisa dibandingkan. Persentase memakai proporsi hadir. Jumlah memakai maksimum bersama untuk P1–P8 dan maksimum terpisah untuk total dosen.
+- `tests/tutorial-rekap-absensi-test.php` (2026-12-18 19:17:09 WIB), baris 483–486, 490–491, 497–498 dan 557–559, uji warna dan nilai tiap mode, penggabungan kelas, nol H dan pertemuan yang belum terlaksana.
+- `CHANGELOG-DEV.md` baris 1–11 mencatat paket ini.
+
+**Verifikasi** Lint PHP kedua file, 79 pengujian fungsi dan `git diff --check` lulus. Tampilan browser belum diuji.
+
 ## 2026-12-18 18:56:56 +0700 — Koreksi grafik kehadiran mahasiswa per dosen
 
 **ID** `REKAP-DOSEN-H`. **Parent Git** `85b9447ea52cfce6a1a9fa48e86f56b8b06053fb`.

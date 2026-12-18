@@ -1760,6 +1760,8 @@ include __DIR__ . '/../includes/header.php';
 
     <?php
     $attendanceByTeacher = [];
+    $teacherMeetings = [];
+    $peakHadir = 0;
     foreach ($filteredStudents as $student) {
         $teacher = trim((string)$student['dosen_pengampu']);
         if ($teacher === '') continue;
@@ -1767,9 +1769,25 @@ include __DIR__ . '/../includes/header.php';
         $attendanceByTeacher[$teacher] ??= ['hadir' => 0, 'opportunities' => 0];
         $attendanceByTeacher[$teacher]['hadir'] += $summary['hadir'];
         $attendanceByTeacher[$teacher]['opportunities'] += $summary['held_count'];
+        $cid = (int)$student['tutorial_class_id'];
+        $uid = (int)$student['user_id'];
+        foreach ($heldMeetingsByClass[$cid] ?? [] as $p) {
+            $teacherMeetings[$teacher][$p] ??= ['hadir' => 0, 'total' => 0];
+            $teacherMeetings[$teacher][$p]['total']++;
+            if (($attendanceMap[$cid][$uid][$p] ?? '') === 'hadir') {
+                $teacherMeetings[$teacher][$p]['hadir']++;
+                $peakHadir = max($peakHadir, $teacherMeetings[$teacher][$p]['hadir']);
+            }
+        }
     }
     ksort($attendanceByTeacher, SORT_NATURAL | SORT_FLAG_CASE);
     $countScale = max([1, ...array_column($attendanceByTeacher, 'hadir')]);
+    $attendanceColor = static fn(float $value): string => match (true) {
+        $value >= 90 => '#047857',
+        $value >= 75 => '#2563eb',
+        $value >= 50 => '#b45309',
+        default => '#dc2626',
+    };
     ?>
     <style>
         .teaching-chart { margin-bottom:24px; padding:20px; }
@@ -1786,11 +1804,24 @@ include __DIR__ . '/../includes/header.php';
         .teaching-chart .teacher-row { display:grid; grid-template-columns:minmax(0, 26%) 1fr 65px; gap:12px; align-items:center; padding:7px 0; font-size:13px; color:#334155; overflow-wrap:anywhere; }
         .teaching-chart .teacher-row strong { text-align:right; font-variant-numeric:tabular-nums; }
         .teaching-chart .track { background:#edf2f7; height:16px; border-radius:5px; }
-        .teaching-chart .track::before { content:""; display:block; height:100%; width:var(--percent); background:#059669; border-radius:inherit; }
-        #teach-count:checked ~ .teacher-row .track::before { width:var(--count); background:#2563eb; }
+        .teaching-chart .track::before { content:""; display:block; height:100%; width:var(--percent); background:var(--pct-color); border-radius:inherit; }
+        #teach-count:checked ~ div .track::before { width:var(--count); background:var(--num-color); }
+        .teaching-chart .chart-key { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12px; color:#475569; margin-bottom:12px; }
+        .teaching-chart .chart-key span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; background:var(--key); }
+        .teaching-chart .meeting-bars { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:10px; padding:4px 0 14px; border-bottom:1px solid #e2e8f0; margin-bottom:8px; }
+        .teaching-chart .meeting-bar { font-size:12px; font-variant-numeric:tabular-nums; color:#64748b; }
+        .teaching-chart .meeting-bar strong { float:right; color:var(--pct-color); }
+        #teach-count:checked ~ .meeting-bars strong { color:var(--num-color); }
+        .teaching-chart .meeting-bar .track { height:8px; margin-top:5px; }
+        #teach-count:checked ~ .meeting-bars .percent-value,
+        #teach-percent:checked ~ .meeting-bars .count-value,
         #teach-count:checked ~ .percent-value, #teach-count:checked ~ .teacher-row .percent-value,
         #teach-percent:checked ~ .count-value, #teach-percent:checked ~ .teacher-row .count-value { display:none; }
+        @media (max-width:1000px) {
+            .teaching-chart .meeting-bars { grid-template-columns:repeat(4,minmax(0,1fr)); }
+        }
         @media (max-width:640px) {
+            .teaching-chart .meeting-bar strong { float:none; display:block; }
             .teaching-chart .teacher-row { grid-template-columns:1fr 65px; gap:6px; }
             .teaching-chart .teacher-row span { grid-column:1 / -1; }
         }
@@ -1812,17 +1843,37 @@ include __DIR__ . '/../includes/header.php';
         <?php if (!$attendanceByTeacher): ?>
             <p>Tidak ada mahasiswa dengan dosen pengampu untuk filter yang dipilih.</p>
         <?php else: ?>
-            <p class="percent-value">Total H dibagi total kesempatan hadir mahasiswa pada pertemuan terlaksana. Tanda — berarti belum ada pertemuan.</p>
-            <p class="count-value">Setiap mahasiswa yang hadir dihitung satu kali per pertemuan. Hanya status Hadir (H) yang dijumlahkan.</p>
+            <p class="percent-value">Setiap batang menunjukkan persentase mahasiswa hadir (H) pada pertemuan yang terlaksana. Batang utama merangkum seluruh pertemuan.</p>
+            <p class="count-value">Jumlah H dibandingkan dengan nilai tertinggi pada grafik. Skala P1–P8 hingga <?= $peakHadir ?> H per pertemuan, skala total hingga <?= max(array_column($attendanceByTeacher, 'hadir')) ?> H per dosen.</p>
+            <div class="chart-key">
+                <?php foreach ([0 => '&lt;50%', 50 => '50–&lt;75%', 75 => '75–&lt;90%', 90 => '90–100%'] as $threshold => $label): ?>
+                    <span style="--key:<?= $attendanceColor($threshold) ?>"><?= $label ?></span>
+                <?php endforeach; ?>
+                <span style="--key:#94a3b8">— Belum terlaksana</span>
+            </div>
             <?php foreach ($attendanceByTeacher as $teacher => $totals):
                 $percent = $totals['opportunities'] > 0 ? round(100 * $totals['hadir'] / $totals['opportunities'], 1) : null;
                 $countWidth = round(100 * $totals['hadir'] / $countScale, 2);
             ?>
                 <div class="teacher-row">
                     <span><?= sanitize((string)$teacher) ?></span>
-                    <div class="track" aria-hidden="true" style="--percent:<?= $percent ?? 0 ?>%;--count:<?= $countWidth ?>%"></div>
+                    <div class="track" aria-hidden="true" style="--percent:<?= $percent ?? 0 ?>%;--count:<?= $countWidth ?>%;--pct-color:<?= $attendanceColor($percent ?? 0) ?>;--num-color:<?= $attendanceColor($countWidth) ?>"></div>
                     <strong class="percent-value"><?= $percent === null ? '—' : str_replace('.', ',', (string)$percent) . '%' ?></strong>
                     <strong class="count-value"><?= $totals['hadir'] ?></strong>
+                </div>
+                <div class="meeting-bars">
+                    <?php for ($p = 1; $p <= $max_pertemuan; $p++):
+                        $meeting = $teacherMeetings[$teacher][$p] ?? null;
+                        $pctH = $meeting ? round(100 * $meeting['hadir'] / $meeting['total'], 1) : 0;
+                        $relativeH = $meeting ? round(100 * $meeting['hadir'] / max(1, $peakHadir), 2) : 0;
+                    ?>
+                        <div class="meeting-bar" style="--percent:<?= $pctH ?>%;--count:<?= $relativeH ?>%;--pct-color:<?= $meeting ? $attendanceColor($pctH) : '#64748b' ?>;--num-color:<?= $meeting ? $attendanceColor($relativeH) : '#64748b' ?>">
+                            P<?= $p ?>
+                            <strong class="percent-value"><?= $meeting ? str_replace('.', ',', (string)$pctH) . '%' : '—' ?></strong>
+                            <strong class="count-value"><?= $meeting['hadir'] ?? '—' ?></strong>
+                            <div class="track" aria-hidden="true"></div>
+                        </div>
+                    <?php endfor; ?>
                 </div>
             <?php endforeach; ?>
         <?php endif; ?>

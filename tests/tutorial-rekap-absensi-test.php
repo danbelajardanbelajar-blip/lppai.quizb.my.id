@@ -480,14 +480,22 @@ assertCondition(!str_contains($outputAdminMhs, 'id="teaching-title"'), 'Grafik d
 assertCondition(substr_count($outputAdminDosen, 'class="teacher-row"') === 1
     && str_contains($outputAdminDosen, 'class="percent-value">75%</strong>')
     && str_contains($outputAdminDosen, 'class="count-value">9</strong>'), 'Grafik menghitung 9 H dari 12 kesempatan tanpa izin, sakit, atau absen');
+assertCondition(substr_count($outputAdminDosen, 'class="meeting-bar"') === 8
+    && preg_match('~--percent:100%;--count:100%;--pct-color:#047857;--num-color:#047857">\s*P1\s*<strong class="percent-value">100%</strong>\s*<strong class="count-value">2</strong>~', $outputAdminDosen)
+    && preg_match('~--percent:50%;--count:50%;--pct-color:#b45309;--num-color:#b45309">\s*P4~', $outputAdminDosen),
+    'Batang P1–P8 memakai warna sesuai persentase dan jumlah H');
 $pdoFixture->beginTransaction();
 $pdoFixture->exec("INSERT INTO tutorial_attendance (tutorial_class_id, user_id, pertemuan_ke, status_hadir) VALUES (20, 4, 1, 'hadir')");
 $combined = renderAdminRekap($tempDir, ['tab' => 'dosen']);
+assertCondition(preg_match('~--percent:100%;--count:100%;[^"]+">\s*P1\s*<strong class="percent-value">100%</strong>\s*<strong class="count-value">3</strong>~', $combined),
+    'P1 menjumlahkan H kedua kelas pada dosen yang sama');
 assertCondition(str_contains($combined, 'class="percent-value">76,9%</strong>')
     && str_contains($combined, 'class="count-value">10</strong>'), 'Grafik menggabungkan 10 H dari 13 kesempatan dua kelas berbeda ukuran');
 $pdoFixture->exec("UPDATE tutorial_classes SET dosen_pengampu = 'Dosen B' WHERE id = 20");
 $comparison = renderAdminRekap($tempDir, ['tab' => 'dosen']);
 $pdoFixture->rollBack();
+assertCondition(preg_match('~--percent:100%;--count:50%;--pct-color:#047857;--num-color:#b45309">\s*P1~', $comparison),
+    'P1 dengan 1 dari 1 hadir berwarna hijau untuk persentase dan jingga untuk jumlah relatif terhadap 2 H');
 assertCondition(substr_count($comparison, 'class="teacher-row"') === 2
     && str_contains($comparison, '--percent:75%;--count:100%')
     && str_contains($comparison, '--percent:100%;--count:11.11%'), 'Grafik membandingkan 9 H dan 1 H dengan persentase masing-masing dosen');
@@ -546,6 +554,9 @@ assertCondition(
     'P8 dengan absensi tanpa mahasiswa hadir menampilkan 0/2'
 );
 $dosenClassWithoutMeetings = renderAdminRekap($tempDir, ['tab' => 'dosen', 'class_id' => 20]);
+assertCondition(preg_match('~--pct-color:#dc2626;--num-color:#dc2626">\s*P8\s*<strong class="percent-value">0%</strong>~', $dosenClassAttendance)
+    && preg_match('~--pct-color:#64748b;--num-color:#64748b">\s*P8\s*<strong class="percent-value">—</strong>~', $dosenClassWithoutMeetings),
+    'Grafik membedakan nol H dan pertemuan yang belum terlaksana');
 assertCondition(str_contains($dosenClassWithoutMeetings, 'class="percent-value">—</strong>')
     && str_contains($dosenClassWithoutMeetings, 'class="count-value">0</strong>'), 'Grafik kelas tanpa pertemuan menampilkan tanda pisah dan nol H');
 assertCondition(
