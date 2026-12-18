@@ -314,8 +314,107 @@ function bisyarahReleaseCatalog(PDO $db): array
         return $out;
     };
 
+    $jenisOut = $finalize($jenisMap, 'Jenis');
+
+    // Tambahkan Tutorial RPL dari tutorial_rpl_classes + tutorial_rpl_registrations
+    try {
+        $rplRows = $db->query("SELECT c.dosen_nama AS penerima,
+                COUNT(DISTINCT c.id) AS kelas,
+                COUNT(DISTINCT r.user_id) AS mahasiswa,
+                MAX(DATE(COALESCE(r.registered_at, c.created_at))) AS tanggal
+            FROM tutorial_rpl_classes c
+            LEFT JOIN tutorial_rpl_registrations r ON r.schedule_id = c.id
+            WHERE c.is_active = 1 AND TRIM(COALESCE(c.dosen_nama, '')) <> ''
+            GROUP BY c.dosen_nama
+            ORDER BY c.dosen_nama")->fetchAll(PDO::FETCH_ASSOC);
+        if ($rplRows) {
+            $rows = [];
+            $totH = $totK = $totM = 0;
+            $maxDate = '';
+            foreach ($rplRows as $r) {
+                $k = max(1, (int)$r['kelas']);
+                $m = (int)$r['mahasiswa'];
+                $rows[] = [
+                    'penerima' => mb_substr(trim($r['penerima']), 0, 150),
+                    'hadir' => $k,
+                    'kelas' => $k,
+                    'mahasiswa' => $m,
+                    'tanggal' => (string)$r['tanggal'],
+                ];
+                $totH += $k; $totK += $k; $totM += $m;
+                if (strcmp((string)$r['tanggal'], $maxDate) > 0) $maxDate = (string)$r['tanggal'];
+            }
+            $jenisOut['Tutorial RPL'] = [
+                'key' => 'Tutorial RPL',
+                'sumber' => 'Jenis-Tutorial RPL',
+                'type' => 'Tutorial RPL',
+                'label' => 'Tutorial RPL',
+                'tanggal' => $maxDate ?: date('Y-m-d'),
+                'jumlah_dosen' => count($rows),
+                'jumlah_kelas' => $totK,
+                'jumlah_hadir' => $totH,
+                'jumlah_mahasiswa' => $totM,
+                'rows' => $rows,
+            ];
+        }
+    } catch (PDOException $e) {
+        // Abaikan jika tabel Tutorial RPL belum ada
+    }
+
+    // Tambahkan Pretes & Pretes RPL dari pretes_registrations jika belum ada dari pretes_attendance_records
+    foreach ([
+        'Pretes' => "COALESCE(periode, '') NOT LIKE '%RPL%'",
+        'Pretes RPL' => "COALESCE(periode, '') LIKE '%RPL%'",
+    ] as $pKey => $pWhere) {
+        if (isset($jenisOut[$pKey])) continue;
+        try {
+            $pRows = $db->query("SELECT dosen_penguji AS penerima,
+                    COUNT(DISTINCT NULLIF(TRIM(COALESCE(hari_pilihan, '')), '')) AS hari,
+                    COUNT(DISTINCT NULLIF(TRIM(COALESCE(ruangan, '')), '')) AS kelas,
+                    COUNT(DISTINCT user_id) AS mahasiswa,
+                    MAX(DATE(tanggal_daftar)) AS tanggal
+                FROM pretes_registrations
+                WHERE $pWhere AND TRIM(COALESCE(dosen_penguji, '')) <> ''
+                GROUP BY dosen_penguji
+                ORDER BY dosen_penguji")->fetchAll(PDO::FETCH_ASSOC);
+            if ($pRows) {
+                $rows = [];
+                $totH = $totK = $totM = 0;
+                $maxDate = '';
+                foreach ($pRows as $r) {
+                    $h = max(1, (int)$r['hari']);
+                    $k = max(1, (int)$r['kelas']);
+                    $m = (int)$r['mahasiswa'];
+                    $rows[] = [
+                        'penerima' => mb_substr(trim($r['penerima']), 0, 150),
+                        'hadir' => $h,
+                        'kelas' => $k,
+                        'mahasiswa' => $m,
+                        'tanggal' => (string)$r['tanggal'],
+                    ];
+                    $totH += $h; $totK += $k; $totM += $m;
+                    if (strcmp((string)$r['tanggal'], $maxDate) > 0) $maxDate = (string)$r['tanggal'];
+                }
+                $jenisOut[$pKey] = [
+                    'key' => $pKey,
+                    'sumber' => "Jenis-$pKey",
+                    'type' => $pKey,
+                    'label' => $pKey,
+                    'tanggal' => $maxDate ?: date('Y-m-d'),
+                    'jumlah_dosen' => count($rows),
+                    'jumlah_kelas' => $totK,
+                    'jumlah_hadir' => $totH,
+                    'jumlah_mahasiswa' => $totM,
+                    'rows' => $rows,
+                ];
+            }
+        } catch (PDOException $e) {
+            // Abaikan jika tabel pretes_registrations belum ada
+        }
+    }
+
     return [
-        'jenis' => $finalize($jenisMap, 'Jenis'),
+        'jenis' => $jenisOut,
         'kelas' => $finalize($kelasMap, 'Kelas'),
     ];
 }
@@ -532,7 +631,8 @@ function bisyarahReleaseScheme(PDO $db, array $cfg): array
 
     foreach ($group['rows'] as $row) {
         $sumMhs += (int)$row['mahasiswa'];
-        $k2Hari = $sourceType === 'Pretes' ? (int)$row['hadir'] : ($k2DefaultHari > 0 ? $k2DefaultHari : (int)$row['hadir']);
+        $isPretes = str_starts_with($sourceType, 'Pretes');
+        $k2Hari = $isPretes ? (int)$row['hadir'] : ($k2DefaultHari > 0 ? $k2DefaultHari : (int)$row['hadir']);
         $k3Hari = (int)$row['hadir'];
         $rowsToSave[] = [
             'penerima' => $row['penerima'],

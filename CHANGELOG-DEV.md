@@ -1,3 +1,15 @@
+## 2026-12-18 22:32:21 +0700 — Hapus opsi baris manual di dropdown dan muat semua kegiatan DB
+
+**ID** `KEU-BISYARAH-SEMUA-KEGIATAN`. **Parent Git** `5981492cdfb31cefc9fe67c0ce3fd88b37ebc655`.
+
+Waktu WIB hanya menunjukkan simpan terakhir tiap file. Riwayat edit per baris tidak tersedia.
+
+- `includes/bisyarah.php` (2026-12-18 22:31:15 WIB), baris 295–385, 632–636. Tambah sumber `Tutorial RPL` (dari `tutorial_rpl_classes` & `tutorial_rpl_registrations`), `Pretes`, dan `Pretes RPL` (dari `pretes_registrations`) pada `bisyarahReleaseCatalog`, serta dukung seluruh tipe Pretes di `bisyarahReleaseScheme`.
+- `includes/bisyarah-view.php` (2026-12-18 22:32:01 WIB), baris 486–498, 609–660. Hapus opsi `Tambah 1 Baris Manual` dari dropdown `Sumber Kegiatan (Database)`, tampilkan seluruh jenis kegiatan dari database, dan lengkapi preset komponen untuk `Tutorial`, `Tutorial RPL`, `Pretes`, dan `Pretes RPL`.
+- `CHANGELOG-DEV.md` baris 1–11 mencatat paket ini.
+
+**Verifikasi** Pemeriksaan sintaks JS (`vm.Script`) dan `git diff --check` lulus. Setelah push dan pull di server produksi, `php -l` dan verifikasi daftar `bisyarahReleaseCatalog` dijalankan di server.
+
 ## 2026-12-18 22:24:00 +0700 — Hitung Koreksi Soal dosen hanya untuk mahasiswa lulus praktik dan CBT
 
 **ID** `KEU-BISYARAH-KOREKSI-LULUS`. **Parent Git** `12ae9b8ebb0d2116713bd043058f663b30ce457b`.

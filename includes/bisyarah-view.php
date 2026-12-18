@@ -484,15 +484,13 @@ $tglCetak = (int)$dtNow->format('j') . ' ' . ($indoMonths[(int)$dtNow->format('n
             <div class="bis-step">
                 <div class="bis-step-title">1. Sumber &amp; Identitas Kegiatan</div>
                 <div class="bis-grid">
-                    <label style="grid-column:1/-1">Sumber / Mode
+                    <label style="grid-column:1/-1" id="bis-source-wrap">Sumber Kegiatan (Database)
                         <select name="source_type" id="bis-source-type">
-                            <?php if (isset($jenisList['Tutorial'])): ?>
-                                <option value="Tutorial">Tutorial (Ambil otomatis dari presensi Tutorial)</option>
-                            <?php endif; ?>
-                            <?php if (isset($jenisList['Pretes'])): ?>
-                                <option value="Pretes">Pretes (Ambil otomatis dari presensi Pretes)</option>
-                            <?php endif; ?>
-                            <option value="__manual__">Tambah 1 Baris Manual (Misal: Input Nilai / Kegiatan Lain)</option>
+                            <?php foreach ($jenisList as $key => $g): ?>
+                                <option value="<?= sanitize($key) ?>">
+                                    <?= sanitize($g['label']) ?> · <?= (int)$g['jumlah_dosen'] ?> dosen/penguji · <?= (int)$g['jumlah_kelas'] ?> kelas · <?= (int)$g['jumlah_mahasiswa'] ?> mhsw
+                                </option>
+                            <?php endforeach; ?>
                         </select>
                     </label>
                     <label style="grid-column:1/-1">Judul / Nama Kegiatan
@@ -608,6 +606,7 @@ $tglCetak = (int)$dtNow->format('j') . ' ' . ($indoMonths[(int)$dtNow->format('n
     const addRowBtn = document.getElementById('bis-open-add-row');
     const closeBtn = document.getElementById('bis-close-modal');
     const cancelBtn = document.getElementById('bis-cancel-modal');
+    const sourceWrap = document.getElementById('bis-source-wrap');
     const sourceSel = document.getElementById('bis-source-type');
     const actionInput = document.getElementById('bis-action');
     const manualBox = document.getElementById('bis-manual-row-box');
@@ -625,34 +624,49 @@ $tglCetak = (int)$dtNow->format('j') . ' ' . ($indoMonths[(int)$dtNow->format('n
     const k3Tarif = document.getElementById('bis-k3-tarif');
     const submitBtn = document.getElementById('bis-submit-btn');
 
+    let manualMode = false;
+    const autoTitles = ['BISYAROH TUTORIAL LPPAI', 'BISYAROH TUTORIAL RPL LPPAI', 'BISYAROH PRETES LPPAI', 'BISYAROH PRETES RPL LPPAI'];
+
     function applyPreset(val, forceText) {
-        const isManual = val === '__manual__';
+        const isManual = manualMode;
         actionInput.value = isManual ? 'save' : 'release-scheme';
+        if (sourceWrap) sourceWrap.style.display = isManual ? 'none' : 'grid';
         manualBox.style.display = isManual ? 'block' : 'none';
         inputNilaiBox.style.display = isManual ? 'none' : 'block';
-        k2DefWrap.style.display = val === 'Tutorial' ? 'grid' : 'none';
+        k2DefWrap.style.display = (!isManual && (val === 'Tutorial' || val === 'Tutorial RPL')) ? 'grid' : 'none';
         mPenerima.required = isManual;
         submitBtn.textContent = isManual ? 'Simpan Baris' : 'Rilis Rencana Anggaran Bisyarah';
 
-        if (!forceText) return;
+        if (!forceText || isManual) return;
+        const canReplaceTitle = !kegInput.value || autoTitles.includes(kegInput.value);
         if (val === 'Tutorial') {
-            if (!kegInput.value) kegInput.value = 'BISYAROH TUTORIAL LPPAI';
+            if (canReplaceTitle) kegInput.value = 'BISYAROH TUTORIAL LPPAI';
+            k1Nama.value = 'Koreksi Soal'; k1Tarif.value = 2000;
+            k2Nama.value = 'Konsumsi tes'; k2Tarif.value = 25000; k2Def.value = 3;
+            k3Nama.value = 'Tutorial'; k3Tarif.value = 50000;
+        } else if (val === 'Tutorial RPL') {
+            if (canReplaceTitle) kegInput.value = 'BISYAROH TUTORIAL RPL LPPAI';
             k1Nama.value = 'Koreksi Soal'; k1Tarif.value = 2000;
             k2Nama.value = 'Konsumsi tes'; k2Tarif.value = 25000; k2Def.value = 3;
             k3Nama.value = 'Tutorial'; k3Tarif.value = 50000;
         } else if (val === 'Pretes') {
-            if (!kegInput.value || kegInput.value === 'BISYAROH TUTORIAL LPPAI') kegInput.value = 'BISYAROH PRETES LPPAI';
+            if (canReplaceTitle) kegInput.value = 'BISYAROH PRETES LPPAI';
             k1Nama.value = 'Pengawas Tes LPPAI'; k1Tarif.value = 3000;
             k2Nama.value = 'Penguji Tes LPPAI'; k2Tarif.value = 65000; k2Def.value = 0;
+            k3Nama.value = 'Konsumsi Tes LPPAI'; k3Tarif.value = 25000;
+        } else if (val === 'Pretes RPL') {
+            if (canReplaceTitle) kegInput.value = 'BISYAROH PRETES RPL LPPAI';
+            k1Nama.value = 'Pengawas Tes LPPAI'; k1Tarif.value = 2000;
+            k2Nama.value = 'Penguji Tes LPPAI'; k2Tarif.value = 60000; k2Def.value = 0;
             k3Nama.value = 'Konsumsi Tes LPPAI'; k3Tarif.value = 25000;
         }
     }
 
     function openModal(forceManual) {
-        if (forceManual) sourceSel.value = '__manual__';
+        manualMode = Boolean(forceManual);
         backdrop.style.display = 'flex';
         backdrop.setAttribute('aria-hidden', 'false');
-        applyPreset(sourceSel.value, !forceManual);
+        applyPreset(sourceSel.value, !manualMode);
     }
     const closeModal = () => { backdrop.style.display = 'none'; backdrop.setAttribute('aria-hidden', 'true'); };
 
