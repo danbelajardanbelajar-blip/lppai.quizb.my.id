@@ -1,3 +1,14 @@
+## 2026-12-18 20:26:44 +0700 — Hapus tab Per Kelas dan Isi Manual di Bisyarah
+
+**ID** `KEU-BISYARAH-PER-JENIS-ONLY`. **Parent Git** `0538c6701bdee9211757d565d6e9b9e15b6da88d`.
+
+Waktu WIB hanya menunjukkan simpan terakhir file implementasi. Riwayat edit per baris tidak tersedia.
+
+- `includes/bisyarah-view.php` (2026-12-18 20:26:29 WIB), baris 1–312. Hapus tab Per Kelas dan Isi Manual beserta panel serta skripnya sehingga formulir rilis rencana anggaran Bisyarah hanya berfokus pada pilihan per jenis kegiatan.
+- `CHANGELOG-DEV.md` baris 1–10 mencatat paket ini.
+
+**Verifikasi** Pemeriksaan sintaks JS (`vm.Script`), simulasi pratinjau di Node.js, dan `git diff --check` lulus. Setelah push dan pull di server produksi, `php -l` dijalankan pada `includes/bisyarah-view.php`.
+
 ## 2026-12-18 20:22:37 +0700 — Revisi total alur Rilis Rencana Anggaran Bisyarah
 
 **ID** `KEU-BISYARAH-RILIS`. **Parent Git** `20205e6f3407b92a0fbdc11a292bd183ad5bdd0c`.
