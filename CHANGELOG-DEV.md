@@ -1,3 +1,14 @@
+## 2026-12-18 22:12:56 +0700 — Batasi Tutorial Bisyarah pada periode tutorial aktif
+
+**ID** `KEU-BISYARAH-TUTORIAL-AKTIF`. **Parent Git** `c6bff1fa6c2b60f51449432ca1613ad8c5c26083`.
+
+Waktu WIB hanya menunjukkan simpan terakhir file implementasi. Riwayat edit per baris tidak tersedia.
+
+- `includes/bisyarah.php` (2026-12-18 22:12:45 WIB), baris 47–148. Tambah `bisyarahActiveTutorialClassIds` memakai `tutorialActiveSchedulePeriod` dan `tutorialScheduledLecturerClasses` agar rekap Bisyarah Tutorial hanya mengambil kelas pada periode tutorial aktif (`master_gelombang` berstatus `aktif`), sehingga kelas dari periode lama tidak ikut terhitung.
+- `CHANGELOG-DEV.md` baris 1–10 mencatat paket ini.
+
+**Verifikasi** `git diff --check` lulus. Setelah push dan pull di server produksi, `php -l` dan verifikasi hasil `bisyarahReleaseCatalog` untuk periode aktif dijalankan di server.
+
 ## 2026-12-18 22:05:53 +0700 — Skema 3 komponen Bisyarah LPPAI, edit baris, Input Nilai, dan cetak tanda tangan
 
 **ID** `KEU-BISYARAH-3-KOMPONEN`. **Parent Git** `7b14432cf567c2bb7e9fc4450486227393263e4b`.

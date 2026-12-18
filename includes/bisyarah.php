@@ -44,20 +44,42 @@ function ensureBisyarah(PDO $db): void
     }
 }
 
+function bisyarahActiveTutorialClassIds(PDO $db): ?array
+{
+    $helper = __DIR__ . '/tutorial-scheduled-lecturers.php';
+    if (!file_exists($helper)) {
+        return null;
+    }
+    require_once $helper;
+    try {
+        $period = tutorialActiveSchedulePeriod($db);
+        if (!$period) {
+            return [];
+        }
+        $classes = tutorialScheduledLecturerClasses($db, $period);
+        return array_map(static fn($c) => (int)$c['id'], $classes);
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
 function bisyarahRawSessions(PDO $db): array
 {
     $rows = [];
-    $queries = [
-        'Tutorial' => "SELECT c.id AS class_id, c.nama_kelas AS nama, c.dosen_pengampu AS petugas,
+    $activeIds = bisyarahActiveTutorialClassIds($db);
+    $queries = [];
+    if ($activeIds === null || count($activeIds) > 0) {
+        $tutFilter = $activeIds !== null ? ' AND c.id IN (' . implode(',', array_map('intval', $activeIds)) . ')' : '';
+        $queries['Tutorial'] = "SELECT c.id AS class_id, c.nama_kelas AS nama, c.dosen_pengampu AS petugas,
             a.pertemuan_ke AS sesi, MIN(DATE(a.tanggal)) AS tanggal, COUNT(DISTINCT a.user_id) AS jumlah
             FROM tutorial_attendance a JOIN tutorial_classes c ON c.id=a.tutorial_class_id
-            WHERE LOWER(TRIM(a.status_hadir))='hadir'
-            GROUP BY c.id,c.nama_kelas,c.dosen_pengampu,a.pertemuan_ke ORDER BY tanggal DESC",
-        'Pretes' => "SELECT s.id AS class_id, s.ruangan AS nama, s.penguji AS petugas,
-            DATE(r.attended_at) AS sesi, DATE(r.attended_at) AS tanggal, COUNT(DISTINCT r.registration_id) AS jumlah
-            FROM pretes_attendance_records r JOIN pretes_attendance_sessions s ON s.id=r.session_id
-            GROUP BY s.id,s.ruangan,s.penguji,DATE(r.attended_at) ORDER BY tanggal DESC",
-    ];
+            WHERE LOWER(TRIM(a.status_hadir))='hadir'$tutFilter
+            GROUP BY c.id,c.nama_kelas,c.dosen_pengampu,a.pertemuan_ke ORDER BY tanggal DESC";
+    }
+    $queries['Pretes'] = "SELECT s.id AS class_id, s.ruangan AS nama, s.penguji AS petugas,
+        DATE(r.attended_at) AS sesi, DATE(r.attended_at) AS tanggal, COUNT(DISTINCT r.registration_id) AS jumlah
+        FROM pretes_attendance_records r JOIN pretes_attendance_sessions s ON s.id=r.session_id
+        GROUP BY s.id,s.ruangan,s.penguji,DATE(r.attended_at) ORDER BY tanggal DESC";
     foreach ($queries as $type => $sql) {
         try {
             foreach ($db->query($sql) as $row) {
@@ -98,15 +120,18 @@ function bisyarahSessions(PDO $db): array
 function bisyarahClassStudentCounts(PDO $db): array
 {
     $counts = [];
-    $queries = [
-        'Tutorial' => "SELECT a.tutorial_class_id AS class_id, COUNT(DISTINCT a.user_id) AS jumlah
+    $activeIds = bisyarahActiveTutorialClassIds($db);
+    $queries = [];
+    if ($activeIds === null || count($activeIds) > 0) {
+        $tutFilter = $activeIds !== null ? ' AND a.tutorial_class_id IN (' . implode(',', array_map('intval', $activeIds)) . ')' : '';
+        $queries['Tutorial'] = "SELECT a.tutorial_class_id AS class_id, COUNT(DISTINCT a.user_id) AS jumlah
             FROM tutorial_attendance a
-            WHERE LOWER(TRIM(a.status_hadir))='hadir'
-            GROUP BY a.tutorial_class_id",
-        'Pretes' => "SELECT r.session_id AS class_id, COUNT(DISTINCT r.registration_id) AS jumlah
-            FROM pretes_attendance_records r
-            GROUP BY r.session_id",
-    ];
+            WHERE LOWER(TRIM(a.status_hadir))='hadir'$tutFilter
+            GROUP BY a.tutorial_class_id";
+    }
+    $queries['Pretes'] = "SELECT r.session_id AS class_id, COUNT(DISTINCT r.registration_id) AS jumlah
+        FROM pretes_attendance_records r
+        GROUP BY r.session_id";
     foreach ($queries as $type => $sql) {
         try {
             foreach ($db->query($sql) as $row) {
