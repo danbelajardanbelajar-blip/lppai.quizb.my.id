@@ -1,3 +1,17 @@
+## 2026-12-18 20:02:08 +0700 — Hitung honor dan catat pembayaran Bisyarah
+
+**ID** `KEU-BISYARAH-HONOR`. **Parent Git** `695d21cca61cc0203c70fba6d52eb28127855a95`.
+
+Waktu WIB hanya menunjukkan simpan terakhir file implementasi dan tes. Riwayat edit per baris tidak tersedia.
+
+- `admin/keuangan.php` (2026-12-18 20:00:24 WIB), baris 11–15, 147–194, 1054–1056, 1069, 1155. Validasi tampilan dan akses, proses POST dengan CSRF, cegah perubahan transaksi honor lunas dan muat halaman Bisyarah.
+- `includes/bisyarah.php` (2026-12-18 19:59:59 WIB), baris 1–113. ensureBisyarah membuat tabel honor. bisyarahSessions menghitung peserta hadir per sesi tutorial dan pretes. bisyarahTotal dan bisyarahSave memvalidasi kedua komponen honor. bisyarahPay mengunci baris dan mencatat satu pengeluaran secara atomik.
+- `includes/bisyarah-view.php` (2026-12-18 20:02:08 WIB), baris 1–137. Tampilkan total, formulir manual atau presensi, pratinjau rumus, daftar honor dan konfirmasi lunas. Pisahkan transaksi lama agar tidak terhitung dua kali.
+- `tests/bisyarah-test.php` (2026-12-18 20:02:08 WIB), baris 1–54. Uji dengan SQLite di memori untuk memeriksa presensi, honor, pembayaran dan tampilan tanpa mengubah data produksi.
+- `CHANGELOG-DEV.md` baris 1–13 mencatat paket ini.
+
+**Verifikasi** Lint empat file PHP, node --check skrip formulir, tes bisyarah dan menu-layout serta git diff --check lulus. Uji mencakup data ganda, izin, sakit, dua komponen tarif, gagal simpan dan rollback, status bayar, escape dan transaksi lama. Pembayaran produksi dan antarmuka setelah login tidak diuji.
+
 ## 2026-12-18 19:54:03 +0700 — Menu Bisyarah di Keuangan
 
 **ID** `KEU-BISYARAH`. **Parent Git** `80e9296c29b045ee5379223c462d0c3291171d52`.

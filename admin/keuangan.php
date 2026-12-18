@@ -8,7 +8,11 @@ requireAdmin();
 
 $view_check = isset($_POST['view']) ? $_POST['view'] : (isset($_GET['view']) ? $_GET['view'] : 'rencana-anggaran');
 
-if (in_array($view_check, ['rencana-anggaran', 'transaksi', 'bisyarah', 'laporan'])) {
+if (!in_array($view_check, ['rencana-anggaran', 'transaksi', 'bisyarah', 'laporan'], true)) {
+    http_response_code(400);
+    exit('Menu keuangan tidak valid.');
+}
+if (empty($_SESSION['keuangan_unlocked'])) {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['keuangan_access_code'])) {
         if ($_POST['keuangan_access_code'] === '071062') {
             $_SESSION['keuangan_unlocked'] = true;
@@ -140,6 +144,54 @@ function formatCurrency($amount) {
 }
 
 ensureKeuanganTables($pdo);
+require_once __DIR__ . '/../includes/bisyarah.php';
+ensureBisyarah($pdo);
+$linkedPayments = array_fill_keys($pdo->query('SELECT transaksi_id FROM keuangan_bisyarah WHERE transaksi_id IS NOT NULL')->fetchAll(PDO::FETCH_COLUMN), true);
+
+if (isset($linkedPayments[(int)($_POST['transaksi_id'] ?? 0)])
+    || (($_GET['action'] ?? '') === 'delete-transaksi' && isset($linkedPayments[(int)($_GET['id'] ?? 0)]))) {
+    http_response_code(409);
+    exit('Transaksi pembayaran Bisyarah terkunci.');
+}
+
+if ($view_check === 'bisyarah') {
+    $sessions = bisyarahSessions($pdo);
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (!verifyCsrf((string)($_POST['csrf_token'] ?? ''))) {
+            http_response_code(403);
+            exit('Muat ulang halaman untuk melanjutkan.');
+        }
+        try {
+            $id = (int)($_POST['id'] ?? 0);
+            switch ($_POST['action'] ?? '') {
+                case 'save':
+                    bisyarahSave($pdo, $_POST, $sessions);
+                    $notice = 'Honor disimpan sebagai belum dibayar.';
+                    break;
+                case 'pay':
+                    bisyarahPay($pdo, $id);
+                    $notice = 'Pembayaran tercatat di pengeluaran.';
+                    break;
+                case 'remove':
+                    $delete = $pdo->prepare('DELETE FROM keuangan_bisyarah WHERE id=? AND transaksi_id IS NULL');
+                    $delete->execute([$id]);
+                    if (!$delete->rowCount()) throw new InvalidArgumentException('Honor tidak dapat dihapus.');
+                    $notice = 'Honor yang belum dibayar dihapus.';
+                    break;
+                default:
+                    throw new InvalidArgumentException('Tindakan tidak valid.');
+            }
+        } catch (InvalidArgumentException $e) {
+            $notice = $e->getMessage();
+        } catch (PDOException $e) {
+            error_log('Bisyarah: ' . $e->getMessage());
+            $notice = $e->getCode() === '23000' ? 'Honor untuk kegiatan, tanggal, dan penerima ini sudah ada.' : 'Gagal menyimpan honor. Periksa data dan coba lagi.';
+        }
+        $_SESSION['bisyarah_notice'] = $notice;
+        header('Location: ' . BASE_URL . '/admin/keuangan.php?view=bisyarah');
+        exit;
+    }
+}
 
 $view = isset($_GET['view']) ? $_GET['view'] : 'rencana-anggaran';
 $viewLabels = [
@@ -999,6 +1051,9 @@ include __DIR__ . '/../includes/header.php';
                                     <?php endif; ?>
                                 </td>
                                 <td style="display:flex; gap:6px; flex-wrap:wrap;">
+                                    <?php if (isset($linkedPayments[$transaction['id']])): ?>
+                                        Lunas · Bisyarah
+                                    <?php else: ?>
                                     <button type="button" class="btn btn-primary btn-edit-transaksi" style="width:auto; padding:4px 8px; font-size:12px;"
                                         data-id="<?= (int) $transaction['id'] ?>"
                                         data-tanggal="<?= sanitize($transaction['tanggal']) ?>"
@@ -1011,6 +1066,7 @@ include __DIR__ . '/../includes/header.php';
                                         onclick="window.editTransaksi(this)"
                                     >Edit</button>
                                     <a href="<?= BASE_URL ?>/admin/keuangan.php?view=transaksi&action=delete-transaksi&id=<?= (int) $transaction['id'] ?>" class="btn btn-danger" style="width:auto; padding:4px 8px; font-size:12px;" onclick="return confirm('Hapus transaksi ini?')">Delete</a>
+                                    <?php endif; ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -1096,32 +1152,7 @@ include __DIR__ . '/../includes/header.php';
                 });
             </script>
         <?php elseif ($view === 'bisyarah'): ?>
-            <p>Catat pengeluaran di menu Transaksi (In/Out) dengan kategori <strong>Bisyarah</strong>.</p>
-            <?php
-            $bisyarah = array_filter($transactions, static fn($row) =>
-                $row['jenis'] === 'pengeluaran' && strcasecmp(trim($row['kategori'] ?? ''), 'Bisyarah') === 0
-            );
-            ?>
-            <?php if (!$bisyarah): ?>
-                <p>Belum ada pengeluaran bisyarah.</p>
-            <?php else: ?>
-                <div style="overflow-x:auto;">
-                    <table style="width:100%; text-align:left;">
-                        <thead><tr><th>Tanggal</th><th>Nama transaksi</th><th>Keterangan</th><th>Jumlah</th></tr></thead>
-                        <tbody>
-                            <?php foreach ($bisyarah as $row): ?>
-                                <tr>
-                                    <td><?= sanitize($row['tanggal']) ?></td>
-                                    <td><?= sanitize($row['nama']) ?></td>
-                                    <td><?= sanitize($row['keterangan'] ?? '') ?></td>
-                                    <td><?= formatCurrency($row['jumlah']) ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                        <tfoot><tr><th colspan="3">Total bisyarah</th><td><?= formatCurrency(array_sum(array_column($bisyarah, 'jumlah'))) ?></td></tr></tfoot>
-                    </table>
-                </div>
-            <?php endif; ?>
+            <?php include __DIR__ . '/../includes/bisyarah-view.php'; ?>
         <?php else: ?>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:20px;">
                 <div class="stat-card">
