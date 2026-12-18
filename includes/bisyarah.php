@@ -144,6 +144,39 @@ function bisyarahClassStudentCounts(PDO $db): array
     return $counts;
 }
 
+function bisyarahTutorialPassedCount(PDO $db): ?int
+{
+    $activeIds = bisyarahActiveTutorialClassIds($db);
+    $classFilter = '';
+    if ($activeIds !== null) {
+        if ($activeIds === []) {
+            return 0;
+        }
+        $classFilter = ' AND tr.tutorial_class_id IN (' . implode(',', array_map('intval', $activeIds)) . ')';
+    }
+    try {
+        $sql = "SELECT COUNT(DISTINCT tr.user_id)
+            FROM tutorial_registrations tr
+            WHERE COALESCE(tr.nilai_thaharah, 0) >= 70
+              AND COALESCE(tr.nilai_shalat, 0) >= 70
+              AND COALESCE(tr.nilai_surat_pendek, 0) >= 70
+              AND COALESCE(tr.nilai_amaliyah, 0) >= 70
+              AND COALESCE(tr.nilai_jenazah, 0) >= 70
+              AND (
+                  COALESCE(tr.nilai_ujian_tulis, 0) >= 70
+                  OR EXISTS (
+                      SELECT 1 FROM tutorial_rpl_cbt_attempts a
+                      WHERE a.user_id = tr.user_id
+                        AND a.submitted_at IS NOT NULL
+                        AND (a.correct_count * 100.0 / CASE WHEN a.total_questions > 0 THEN a.total_questions ELSE 1 END) >= 70
+                  )
+              )$classFilter";
+        return (int)$db->query($sql)->fetchColumn();
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
 function bisyarahSplitPetugas(string $raw): array
 {
     $names = [];
@@ -486,10 +519,11 @@ function bisyarahReleaseScheme(PDO $db, array $cfg): array
         ];
     }
 
-    if ($includeInputNilai && $sumMhs > 0 && $k1Tarif > 0) {
+    $inputNilaiMhs = $sourceType === 'Tutorial' ? (bisyarahTutorialPassedCount($db) ?? $sumMhs) : $sumMhs;
+    if ($includeInputNilai && $inputNilaiMhs > 0 && $k1Tarif > 0) {
         $rowsToSave[] = [
             'penerima' => $inputNilaiNama,
-            'mahasiswa' => $sumMhs,
+            'mahasiswa' => $inputNilaiMhs,
             'k2_kelas' => 0,
             'k2_hari' => 0,
             'k3_kelas' => 0,

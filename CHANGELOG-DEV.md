@@ -1,3 +1,14 @@
+## 2026-12-18 22:20:27 +0700 — Hitung bisyarah Input Nilai hanya untuk mahasiswa lulus praktik dan CBT
+
+**ID** `KEU-BISYARAH-INPUT-NILAI-LULUS`. **Parent Git** `70483d979901766cd599b3633f374bbce21cc5ef`.
+
+Waktu WIB hanya menunjukkan simpan terakhir file implementasi. Riwayat edit per baris tidak tersedia.
+
+- `includes/bisyarah.php` (2026-12-18 22:20:09 WIB), baris 146–176, 522–525. Tambah `bisyarahTutorialPassedCount` dan gunakan pada `bisyarahReleaseScheme` untuk `Tutorial` agar baris petugas Input Nilai hanya menghitung mahasiswa unik pada periode tutorial aktif yang lulus seluruh 5 komponen praktik (`>= 70`) dan lulus CBT (`nilai_ujian_tulis >= 70` atau `tutorial_rpl_cbt_attempts` selesai dengan skor `>= 70`).
+- `CHANGELOG-DEV.md` baris 1–10 mencatat paket ini.
+
+**Verifikasi** `git diff --check` lulus. Setelah push dan pull di server produksi, `php -l` dan verifikasi hasil `bisyarahTutorialPassedCount` dijalankan di server.
+
 ## 2026-12-18 22:12:56 +0700 — Batasi Tutorial Bisyarah pada periode tutorial aktif
 
 **ID** `KEU-BISYARAH-TUTORIAL-AKTIF`. **Parent Git** `c6bff1fa6c2b60f51449432ca1613ad8c5c26083`.
