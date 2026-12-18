@@ -718,6 +718,92 @@ function bisyarahReleaseScheme(PDO $db, array $cfg): array
     return ['created' => $created, 'updated' => $updated, 'skipped' => $skipped, 'label' => $kegiatan];
 }
 
+function bisyarahReleaseNonKurikulum(PDO $db, array $cfg): array
+{
+    $kegiatan = mb_substr(trim((string)($cfg['kegiatan'] ?? '')), 0, 180);
+    $tanggal = (string)($cfg['tanggal'] ?? '');
+    if ($kegiatan === '' || !preg_match('/^([1-9]\d{3})-(\d{2})-(\d{2})$/D', $tanggal, $parts)
+        || !checkdate($parts[2], $parts[3], $parts[1])) {
+        throw new InvalidArgumentException('Lengkapi nama kegiatan dan tanggal yang valid.');
+    }
+
+    $kompNama = mb_substr(trim((string)($cfg['komponen_nama'] ?? 'Honor Kegiatan')) ?: 'Honor Kegiatan', 0, 80);
+    $jumlah = filter_var($cfg['jumlah'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100000]]);
+    $tarif = filter_var($cfg['tarif'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 9999999999999]]);
+    if ($jumlah === false || $tarif === false) {
+        throw new InvalidArgumentException('Jumlah dan nominal honor harus bilangan bulat minimal 1.');
+    }
+
+    $names = [];
+    $selected = $cfg['penerima_pilih'] ?? [];
+    if (is_array($selected)) {
+        foreach ($selected as $n) {
+            $clean = mb_substr(trim((string)$n), 0, 150);
+            if ($clean !== '' && !in_array($clean, $names, true)) {
+                $names[] = $clean;
+            }
+        }
+    }
+    $extra = (string)($cfg['penerima_tambahan'] ?? '');
+    foreach (preg_split('/[\r\n,;]+/', $extra) ?: [] as $n) {
+        $clean = mb_substr(trim($n), 0, 150);
+        if ($clean !== '' && !in_array($clean, $names, true)) {
+            $names[] = $clean;
+        }
+    }
+    if (!$names) {
+        throw new InvalidArgumentException('Pilih atau isi minimal satu nama penerima.');
+    }
+
+    $sumber = 'Non-Kurikulum';
+    $find = $db->prepare('SELECT id, transaksi_id FROM keuangan_bisyarah WHERE penerima=? AND sumber=? AND kegiatan=? AND tanggal=?');
+    $insert = $db->prepare('INSERT INTO keuangan_bisyarah
+        (penerima,kegiatan,tanggal,sumber,kelas,hadir,mahasiswa,tarif_hadir,tarif_mahasiswa,
+         k1_nama,k2_nama,k2_kelas,k2_hari,k2_tarif,k3_nama,k3_kelas,k3_hari,k3_tarif)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    $update = $db->prepare('UPDATE keuangan_bisyarah
+        SET kelas=?, hadir=?, mahasiswa=?, tarif_hadir=?, tarif_mahasiswa=?,
+            k1_nama=?, k2_nama=?, k2_kelas=?, k2_hari=?, k2_tarif=?,
+            k3_nama=?, k3_kelas=?, k3_hari=?, k3_tarif=?
+        WHERE id=? AND transaksi_id IS NULL');
+
+    $created = $updated = $skipped = 0;
+    $db->beginTransaction();
+    try {
+        foreach ($names as $penerima) {
+            $find->execute([$penerima, $sumber, $kegiatan, $tanggal]);
+            $existing = $find->fetch(PDO::FETCH_ASSOC);
+            if ($existing) {
+                if ($existing['transaksi_id']) {
+                    $skipped++;
+                } else {
+                    $update->execute([
+                        1, $jumlah, 0, $tarif, 0,
+                        '-', '-', 0, 0, 0,
+                        $kompNama, 1, $jumlah, $tarif,
+                        $existing['id'],
+                    ]);
+                    $updated++;
+                }
+            } else {
+                $insert->execute([
+                    $penerima, $kegiatan, $tanggal, $sumber,
+                    1, $jumlah, 0, $tarif, 0,
+                    '-', '-', 0, 0, 0,
+                    $kompNama, 1, $jumlah, $tarif,
+                ]);
+                $created++;
+            }
+        }
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollBack();
+        throw $e;
+    }
+
+    return ['created' => $created, 'updated' => $updated, 'skipped' => $skipped, 'label' => $kegiatan];
+}
+
 function bisyarahUpdateRow(PDO $db, int $id, array $data): void
 {
     $stmt = $db->prepare('SELECT * FROM keuangan_bisyarah WHERE id=? AND transaksi_id IS NULL');

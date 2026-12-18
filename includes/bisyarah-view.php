@@ -134,6 +134,12 @@ $tglCetak = (int)$dtNow->format('j') . ' ' . ($indoMonths[(int)$dtNow->format('n
 .bis-hint {font-size:12px;color:#64748b;margin:4px 0 0;font-weight:400}
 .bis-actions {display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px}
 .bis-actions .btn {width:auto;margin:0}
+.bis-modal-tabs {display:inline-flex;background:#e2e8f0;padding:3px;border-radius:8px;gap:4px;margin-bottom:14px}
+.bis-modal-tabs button {border:0;background:transparent;padding:7px 13px;border-radius:6px;font-size:13px;font-weight:600;color:#475569;cursor:pointer}
+.bis-modal-tabs button.active {background:#fff;color:#0f172a;box-shadow:0 1px 2px rgba(15,23,42,.08)}
+.bis-chk-list {max-height:170px;overflow-y:auto;border:1px solid #cbd5e1;border-radius:7px;background:#fff;padding:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px}
+.bis-chk-item {display:flex;gap:7px;align-items:center;font-size:13px;font-weight:400;color:#1e293b;cursor:pointer}
+.bis-chk-item input {width:auto;margin:0}
 .bis-print-sign {display:none;margin-top:20px;font-size:13px}
 @media print {
     body * {visibility:hidden !important}
@@ -481,6 +487,14 @@ $tglCetak = (int)$dtNow->format('j') . ' ' . ($indoMonths[(int)$dtNow->format('n
                 <input type="hidden" name="return_kegiatan" value="<?= sanitize($activeActivity['kegiatan']) ?>">
             <?php endif; ?>
 
+            <?php $dosenNames = $pdo->query("SELECT DISTINCT nama_lengkap FROM users WHERE role='dosen' AND TRIM(COALESCE(nama_lengkap,''))<>'' ORDER BY nama_lengkap")->fetchAll(PDO::FETCH_COLUMN); ?>
+
+            <div class="bis-modal-tabs" id="bis-modal-tabs" role="group" aria-label="Kategori kegiatan bisyarah">
+                <button type="button" id="bis-mtab-sistem" class="active">Dari Data Sistem</button>
+                <button type="button" id="bis-mtab-nonkur">Kegiatan Non-Kurikulum</button>
+            </div>
+
+            <div id="bis-system-box">
             <div class="bis-step">
                 <div class="bis-step-title">1. Sumber &amp; Identitas Kegiatan</div>
                 <div class="bis-grid">
@@ -508,8 +522,8 @@ $tglCetak = (int)$dtNow->format('j') . ' ' . ($indoMonths[(int)$dtNow->format('n
                     <label style="grid-column:1/-1">Nama Dosen / Petugas
                         <input name="penerima" id="bis-manual-penerima" maxlength="150" list="bis-names" placeholder="Contoh: ZAINUL UMAMI, S.Pd.I (Input Nilai)">
                         <datalist id="bis-names">
-                            <?php foreach ($pdo->query("SELECT DISTINCT nama_lengkap FROM users WHERE role='dosen' ORDER BY nama_lengkap") as $person): ?>
-                                <option value="<?= sanitize($person['nama_lengkap'] ?? '') ?>"></option>
+                            <?php foreach ($dosenNames as $dn): ?>
+                                <option value="<?= sanitize($dn) ?>"></option>
                             <?php endforeach; ?>
                         </datalist>
                     </label>
@@ -562,6 +576,52 @@ $tglCetak = (int)$dtNow->format('j') . ' ' . ($indoMonths[(int)$dtNow->format('n
                     <label>Nama Petugas Input Nilai
                         <input name="input_nilai_nama" value="ZAINUL UMAMI, S.Pd.I (Input Nilai)" maxlength="150">
                     </label>
+                </div>
+            </div>
+            </div>
+
+            <div id="bis-nonkurikulum-box" style="display:none">
+                <div class="bis-step">
+                    <div class="bis-step-title">1. Detail Kegiatan Non-Kurikulum</div>
+                    <div class="bis-grid">
+                        <label style="grid-column:1/-1">Judul Kegiatan
+                            <input name="kegiatan" id="bis-nk-kegiatan" maxlength="180" placeholder="Contoh: Bisyarah Rapat Koordinasi / Pembuatan Modul / Ceramah" disabled>
+                        </label>
+                        <label>Tanggal
+                            <input type="date" name="tanggal" id="bis-nk-tanggal" value="<?= $today ?>" disabled>
+                        </label>
+                        <label>Nama Komponen Honor
+                            <input name="komponen_nama" id="bis-nk-komp" value="Honor Kegiatan" maxlength="80" disabled>
+                        </label>
+                        <label>Jumlah (Pertemuan / Paket)
+                            <input type="number" name="jumlah" id="bis-nk-jumlah" value="1" min="1" max="100000" disabled>
+                        </label>
+                        <label>Nominal per Satuan (Rp)
+                            <input type="number" name="tarif" id="bis-nk-tarif" value="100000" min="1" step="5000" disabled>
+                        </label>
+                    </div>
+                </div>
+                <div class="bis-step">
+                    <div class="bis-step-title">2. Pilih Penerima Sekaligus</div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
+                        <input type="search" id="bis-nk-search" placeholder="Cari nama dosen..." style="flex:1;min-width:160px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px" disabled>
+                        <button type="button" class="btn btn-secondary btn-sm" id="bis-nk-all">Pilih Semua</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="bis-nk-none">Hapus Pilihan</button>
+                        <span class="bis-hint" id="bis-nk-count" style="margin:0">0 dipilih</span>
+                    </div>
+                    <div class="bis-chk-list" id="bis-nk-list">
+                        <?php foreach ($dosenNames as $dn): ?>
+                            <label class="bis-chk-item" data-nk-name="<?= sanitize(mb_strtolower($dn)) ?>">
+                                <input type="checkbox" name="penerima_pilih[]" value="<?= sanitize($dn) ?>" disabled>
+                                <span><?= sanitize($dn) ?></span>
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
+                    <div class="bis-grid" style="margin-top:10px">
+                        <label style="grid-column:1/-1">Penerima Tambahan (opsional, pisahkan dengan baris baru atau koma)
+                            <textarea name="penerima_tambahan" id="bis-nk-extra" rows="2" placeholder="Contoh: Ustadz Ahmad (Penceramah Tamu)" style="box-sizing:border-box;width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px" disabled></textarea>
+                        </label>
+                    </div>
                 </div>
             </div>
 
@@ -625,7 +685,47 @@ $tglCetak = (int)$dtNow->format('j') . ' ' . ($indoMonths[(int)$dtNow->format('n
     const submitBtn = document.getElementById('bis-submit-btn');
 
     let manualMode = false;
+    let nonKurMode = false;
+    const modalTabs = document.getElementById('bis-modal-tabs');
+    const tabSistem = document.getElementById('bis-mtab-sistem');
+    const tabNonKur = document.getElementById('bis-mtab-nonkur');
+    const systemBox = document.getElementById('bis-system-box');
+    const nonKurBox = document.getElementById('bis-nonkurikulum-box');
+    const nkSearch = document.getElementById('bis-nk-search');
+    const nkCount = document.getElementById('bis-nk-count');
+    const nkItems = Array.from(document.querySelectorAll('#bis-nk-list .bis-chk-item'));
     const autoTitles = ['BISYAROH TUTORIAL LPPAI', 'BISYAROH TUTORIAL RPL LPPAI', 'BISYAROH PRETES LPPAI', 'BISYAROH PRETES RPL LPPAI'];
+
+    function setBoxDisabled(box, disabled) {
+        box.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = disabled; });
+    }
+
+    function updateNkCount() {
+        const checked = nkItems.filter(it => it.querySelector('input').checked).length;
+        if (nkCount) nkCount.textContent = `${checked} dosen dipilih`;
+    }
+
+    function setCategoryTab(isNonKur) {
+        nonKurMode = Boolean(isNonKur) && !manualMode;
+        if (tabSistem) tabSistem.classList.toggle('active', !nonKurMode);
+        if (tabNonKur) tabNonKur.classList.toggle('active', nonKurMode);
+        systemBox.style.display = nonKurMode ? 'none' : 'block';
+        nonKurBox.style.display = nonKurMode ? 'block' : 'none';
+        setBoxDisabled(systemBox, nonKurMode);
+        setBoxDisabled(nonKurBox, !nonKurMode);
+        document.getElementById('bis-nk-kegiatan').required = nonKurMode;
+        document.getElementById('bis-nk-tanggal').required = nonKurMode;
+        document.getElementById('bis-nk-komp').required = nonKurMode;
+        document.getElementById('bis-nk-jumlah').required = nonKurMode;
+        document.getElementById('bis-nk-tarif').required = nonKurMode;
+        if (nonKurMode) {
+            actionInput.value = 'release-non-kurikulum';
+            submitBtn.textContent = 'Rilis Anggaran Non-Kurikulum';
+            updateNkCount();
+        } else {
+            applyPreset(sourceSel.value, !manualMode);
+        }
+    }
 
     function applyPreset(val, forceText) {
         const isManual = manualMode;
@@ -664,11 +764,30 @@ $tglCetak = (int)$dtNow->format('j') . ' ' . ($indoMonths[(int)$dtNow->format('n
 
     function openModal(forceManual) {
         manualMode = Boolean(forceManual);
+        if (modalTabs) modalTabs.style.display = manualMode ? 'none' : 'inline-flex';
         backdrop.style.display = 'flex';
         backdrop.setAttribute('aria-hidden', 'false');
-        applyPreset(sourceSel.value, !manualMode);
+        setCategoryTab(false);
     }
     const closeModal = () => { backdrop.style.display = 'none'; backdrop.setAttribute('aria-hidden', 'true'); };
+
+    if (tabSistem) tabSistem.addEventListener('click', () => setCategoryTab(false));
+    if (tabNonKur) tabNonKur.addEventListener('click', () => setCategoryTab(true));
+    if (nkSearch) nkSearch.addEventListener('input', () => {
+        const q = nkSearch.value.trim().toLowerCase();
+        nkItems.forEach(it => { it.style.display = !q || it.dataset.nkName.includes(q) ? 'flex' : 'none'; });
+    });
+    const nkAll = document.getElementById('bis-nk-all');
+    const nkNone = document.getElementById('bis-nk-none');
+    if (nkAll) nkAll.addEventListener('click', () => {
+        nkItems.forEach(it => { if (it.style.display !== 'none') it.querySelector('input').checked = true; });
+        updateNkCount();
+    });
+    if (nkNone) nkNone.addEventListener('click', () => {
+        nkItems.forEach(it => { it.querySelector('input').checked = false; });
+        updateNkCount();
+    });
+    nkItems.forEach(it => it.querySelector('input').addEventListener('change', updateNkCount));
 
     if (openBtn) openBtn.addEventListener('click', () => openModal(false));
     if (addRowBtn) addRowBtn.addEventListener('click', () => openModal(true));

@@ -1,3 +1,16 @@
+## 2026-12-18 23:20:10 +0700 — Tab Kegiatan Non-Kurikulum di Bisyarah
+
+**ID** `KEU-BISYARAH-NON-KURIKULUM`. **Parent Git** `262c0dcc8e59f0ecab69338fddd9ae77c5b4d978`.
+
+Waktu WIB hanya menunjukkan simpan terakhir tiap file. Riwayat edit per baris tidak tersedia.
+
+- `includes/bisyarah.php` (2026-12-18 23:18:15 WIB), baris 720–804. Tambah `bisyarahReleaseNonKurikulum` untuk merilis anggaran kegiatan non-kurikulum (rapat, modul, ceramah, panitia) sekaligus untuk banyak penerima terpilih dan penerima tambahan.
+- `admin/keuangan.php` (2026-12-18 23:18:16 WIB), baris 175–183. Tambah handler `case 'release-non-kurikulum'`.
+- `includes/bisyarah-view.php` (2026-12-18 23:19:55 WIB), baris 135–142, 481–595, 687–795. Tambah tab **Kegiatan Non-Kurikulum** pada modal `+ Tambah Anggaran Bisyarah` lengkap dengan pencarian daftar dosen, tombol Pilih Semua / Hapus Pilihan, dan kolom penerima tambahan.
+- `CHANGELOG-DEV.md` baris 1–12 mencatat paket ini.
+
+**Verifikasi** Pemeriksaan sintaks JS (`vm.Script`) dan `git diff --check` lulus. Setelah push dan pull di server produksi, `php -l` dijalankan pada ketiga file PHP.
+
 ## 2026-12-18 22:32:21 +0700 — Hapus opsi baris manual di dropdown dan muat semua kegiatan DB
 
 **ID** `KEU-BISYARAH-SEMUA-KEGIATAN`. **Parent Git** `5981492cdfb31cefc9fe67c0ce3fd88b37ebc655`.

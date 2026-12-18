@@ -190,6 +190,14 @@ if ($view_check === 'bisyarah') {
                     if ($res['skipped'] > 0) $parts[] = "{$res['skipped']} lunas dilewati";
                     $notice = "Rencana anggaran bisyarah {$res['label']} dirilis (" . ($parts ? implode(', ', $parts) : 'tidak ada perubahan') . ').';
                     break;
+                case 'release-non-kurikulum':
+                    $res = bisyarahReleaseNonKurikulum($pdo, $_POST);
+                    $parts = [];
+                    if ($res['created'] > 0) $parts[] = "{$res['created']} baru";
+                    if ($res['updated'] > 0) $parts[] = "{$res['updated']} diperbarui";
+                    if ($res['skipped'] > 0) $parts[] = "{$res['skipped']} lunas dilewati";
+                    $notice = "Anggaran {$res['label']} dirilis (" . ($parts ? implode(', ', $parts) : 'tidak ada perubahan') . ').';
+                    break;
                 case 'update-row':
                     bisyarahUpdateRow($pdo, $id, $_POST);
                     $notice = 'Baris bisyarah diperbarui.';
