@@ -29,6 +29,8 @@ $pdo->exec("CREATE TABLE tutorial_classes(id,nama_kelas,dosen_pengampu);
     CREATE TABLE keuangan_transaksi(id INTEGER PRIMARY KEY,tanggal,jenis,nama,kategori,keterangan,jumlah_item,nilai_per_item,jumlah INTEGER);");
 $sessions = bisyarahSessions($pdo);
 checkHonor($sessions['Tutorial-1-3']['mahasiswa'] === 2 && $sessions['Pretes-9-2026-10-01']['mahasiswa'] === 1);
+checkHonor($sessions['Jenis-Tutorial']['hadir'] === 1 && $sessions['Jenis-Tutorial']['mahasiswa'] === 2);
+checkHonor($sessions['Jenis-Pretes']['hadir'] === 1 && $sessions['Jenis-Pretes']['mahasiswa'] === 1);
 $data = ['penerima'=>'Ani','sumber'=>'Tutorial-1-3','hadir'=>'1','tarif_hadir'=>'50000','tarif_mahasiswa'=>'3000'] + $sessions['Tutorial-1-3'];
 checkHonor(bisyarahTotal($data) === 56000);
 foreach (['hadir'=>0,'mahasiswa'=>3,'tarif_hadir'=>-5,'tanggal'=>'2026-02-30','tarif_mahasiswa'=>'0.5'] as $k=>$v) {

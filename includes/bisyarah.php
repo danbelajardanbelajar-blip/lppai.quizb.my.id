@@ -42,6 +42,30 @@ function bisyarahSessions(PDO $db): array
             error_log("Presensi Bisyarah $type: " . $e->getMessage());
         }
     }
+    $groups = [];
+    foreach ($sessions as $key => $s) {
+        $type = str_starts_with($key, 'Tutorial-') ? 'Tutorial' : 'Pretes';
+        if (!isset($groups[$type])) {
+            $groups[$type] = ['sesi' => 0, 'mahasiswa' => 0, 'tanggal' => $s['tanggal']];
+        }
+        $groups[$type]['sesi']++;
+        $groups[$type]['mahasiswa'] += $s['mahasiswa'];
+        if (strcmp((string)$s['tanggal'], (string)$groups[$type]['tanggal']) > 0) {
+            $groups[$type]['tanggal'] = $s['tanggal'];
+        }
+    }
+    foreach ($groups as $type => $g) {
+        $label = $type === 'Tutorial'
+            ? "Tutorial · Semua Kelas ({$g['sesi']} sesi)"
+            : "Pretes · Semua Sesi ({$g['sesi']} sesi)";
+        $sessions["Jenis-$type"] = [
+            'kegiatan' => mb_substr($label, 0, 180),
+            'tanggal' => $g['tanggal'],
+            'hadir' => $g['sesi'],
+            'mahasiswa' => $g['mahasiswa'],
+            'petugas' => $type === 'Tutorial' ? 'Tim Dosen Tutorial' : 'Tim Penguji Pretes',
+        ];
+    }
     return $sessions;
 }
 
@@ -76,8 +100,9 @@ function bisyarahSave(PDO $db, array $data, array $sessions): void
     bisyarahTotal($data);
     if ($source !== 'manual') {
         $session = $sessions[$source] ?? null;
+        $expectedHadir = (int)($session['hadir'] ?? 1);
         if (!$session || $session['mahasiswa'] !== (int)$data['mahasiswa'] || $session['kegiatan'] !== $activity
-            || $session['tanggal'] !== $date || (int)$data['hadir'] !== 1) {
+            || $session['tanggal'] !== $date || (int)$data['hadir'] !== $expectedHadir) {
             throw new InvalidArgumentException('Presensi berubah atau tidak sesuai. Muat ulang dan pilih kembali sesi.');
         }
     }

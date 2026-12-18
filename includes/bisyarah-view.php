@@ -26,7 +26,10 @@ $legacyTotal = array_sum(array_column($legacy, 'jumlah'));
 $notice = $_SESSION['bisyarah_notice'] ?? null;
 unset($_SESSION['bisyarah_notice']);
 $isErrorNotice = $notice !== null && preg_match('/^(Gagal|Periksa|Lengkapi|Presensi|Honor sudah|Honor tidak|Honor untuk|Tindakan|Total honor)/i', trim($notice)) === 1;
-$hasSessions = count($sessions) > 0;
+$jenisSessions = array_filter($sessions, static fn($_, $k) => str_starts_with($k, 'Jenis-'), ARRAY_FILTER_USE_BOTH);
+$detailSessions = array_filter($sessions, static fn($_, $k) => !str_starts_with($k, 'Jenis-'), ARRAY_FILTER_USE_BOTH);
+$hasJenis = count($jenisSessions) > 0;
+$hasDetails = count($detailSessions) > 0;
 ?>
 <style>
 .bis-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:14px 0 20px}
@@ -103,11 +106,12 @@ $hasSessions = count($sessions) > 0;
     <div class="bis-panel-head">
         <div>
             <h4>Hitung honor</h4>
-            <p class="bis-hint">Pilih sesi presensi agar kegiatan, tanggal, jumlah mahasiswa, dan nama penerima terisi otomatis, atau isi manual untuk kegiatan lain.</p>
+            <p class="bis-hint">Buat anggaran Bisyarah sekaligus per jenis kegiatan (Tutorial / Pretes), per kelas, atau isi manual.</p>
         </div>
         <div class="bis-mode" role="group" aria-label="Mode input honor">
-            <button type="button" id="bis-mode-session" class="<?= $hasSessions ? 'active' : '' ?>"<?= $hasSessions ? '' : ' disabled title="Belum ada data presensi"' ?>>Ambil dari Presensi</button>
-            <button type="button" id="bis-mode-manual" class="<?= $hasSessions ? '' : 'active' ?>">Isi Manual</button>
+            <button type="button" id="bis-mode-jenis" class="<?= $hasJenis ? 'active' : '' ?>"<?= $hasJenis ? '' : ' disabled title="Belum ada data presensi"' ?>>Per Jenis Kegiatan</button>
+            <button type="button" id="bis-mode-session" class=""<?= $hasDetails ? '' : ' disabled title="Belum ada data presensi"' ?>>Per Kelas / Sesi</button>
+            <button type="button" id="bis-mode-manual" class="<?= $hasJenis ? '' : 'active' ?>">Isi Manual</button>
         </div>
     </div>
 
@@ -116,8 +120,8 @@ $hasSessions = count($sessions) > 0;
         <input type="hidden" name="view" value="bisyarah">
         <input type="hidden" name="action" value="save">
 
-        <div id="bis-session-box" style="<?= $hasSessions ? '' : 'display:none;' ?>">
-            <div class="bis-session-filter">
+        <div id="bis-session-box" style="<?= $hasJenis ? '' : 'display:none;' ?>">
+            <div class="bis-session-filter" id="bis-session-filter-row" style="display:none">
                 <select id="bis-session-type" aria-label="Filter jenis sesi">
                     <option value="">Semua jenis</option>
                     <option value="Tutorial">Tutorial</option>
@@ -126,20 +130,28 @@ $hasSessions = count($sessions) > 0;
                 <input type="search" id="bis-session-search" placeholder="Cari kelas, ruangan, tanggal, atau dosen..." aria-label="Cari sesi presensi">
             </div>
             <div class="bis-grid" style="margin-top:0">
-                <label style="grid-column:1/-1">Pilih sesi presensi <span id="bis-session-count" class="bis-hint" style="display:inline;margin-left:6px"></span>
+                <label style="grid-column:1/-1"><span id="bis-sumber-label">Pilih jenis kegiatan</span> <span id="bis-session-count" class="bis-hint" style="display:inline;margin-left:6px"></span>
                     <select name="sumber" id="bis-sumber">
                         <option value="manual">Isi manual · semua kegiatan dan kegiatan tambahan</option>
                         <?php foreach ($sessions as $key => $s):
+                            $isJenis = str_starts_with($key, 'Jenis-');
                             $petugasLabel = str_replace('|||', ', ', $s['petugas']);
                             $recordedTag = isset($recordedKeys[$key]) ? ' · [Sudah dicatat: ' . implode(', ', $recordedKeys[$key]) . ']' : '';
+                            $hadirVal = (int)($s['hadir'] ?? 1);
+                            $typeVal = $isJenis ? 'Jenis' : (str_starts_with($key, 'Tutorial-') ? 'Tutorial' : 'Pretes');
                         ?>
                             <option value="<?= sanitize($key) ?>"
                                 data-date="<?= sanitize($s['tanggal'] ?? '') ?>"
                                 data-activity="<?= sanitize($s['kegiatan']) ?>"
+                                data-hadir="<?= $hadirVal ?>"
                                 data-count="<?= (int)$s['mahasiswa'] ?>"
                                 data-petugas="<?= sanitize($s['petugas']) ?>"
-                                data-type="<?= str_starts_with($key, 'Tutorial-') ? 'Tutorial' : 'Pretes' ?>">
-                                <?= sanitize(($s['tanggal'] ?? '') . ' · ' . $s['kegiatan'] . ($petugasLabel !== '' ? ' · ' . $petugasLabel : '')) ?> · <?= (int)$s['mahasiswa'] ?> hadir<?= sanitize($recordedTag) ?>
+                                data-type="<?= $typeVal ?>">
+                                <?php if ($isJenis): ?>
+                                    <?= sanitize($s['kegiatan'] . ' · ' . (int)$s['mahasiswa'] . ' mahasiswa hadir · s.d. ' . ($s['tanggal'] ?? '')) . sanitize($recordedTag) ?>
+                                <?php else: ?>
+                                    <?= sanitize(($s['tanggal'] ?? '') . ' · ' . $s['kegiatan'] . ($petugasLabel !== '' ? ' · ' . $petugasLabel : '')) ?> · <?= (int)$s['mahasiswa'] ?> hadir<?= sanitize($recordedTag) ?>
+                                <?php endif; ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -200,9 +212,12 @@ $hasSessions = count($sessions) > 0;
 (() => {
     const form = document.getElementById('bis-form');
     const f = form.elements;
+    const modeJenisBtn = document.getElementById('bis-mode-jenis');
     const modeSessionBtn = document.getElementById('bis-mode-session');
     const modeManualBtn = document.getElementById('bis-mode-manual');
     const sessionBox = document.getElementById('bis-session-box');
+    const sessionFilterRow = document.getElementById('bis-session-filter-row');
+    const sumberLabel = document.getElementById('bis-sumber-label');
     const sessionType = document.getElementById('bis-session-type');
     const sessionSearch = document.getElementById('bis-session-search');
     const sessionCount = document.getElementById('bis-session-count');
@@ -217,15 +232,18 @@ $hasSessions = count($sessions) > 0;
     const rp = n => 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
     const allOptions = Array.from(f.sumber.options).map(opt => ({
         value: opt.value,
-        text: opt.textContent,
+        text: opt.textContent.trim(),
         date: opt.dataset.date || '',
         activity: opt.dataset.activity || '',
+        hadir: opt.dataset.hadir || '1',
         count: opt.dataset.count || '0',
         petugas: opt.dataset.petugas || '',
         type: opt.dataset.type || '',
         search: opt.textContent.toLowerCase()
     }));
-    const sessionOptions = allOptions.filter(o => o.value !== 'manual');
+    const jenisOptions = allOptions.filter(o => o.type === 'Jenis');
+    const detailOptions = allOptions.filter(o => o.value !== 'manual' && o.type !== 'Jenis');
+    let activeMode = jenisOptions.length > 0 ? 'jenis' : 'manual';
 
     function calcValues() {
         const h = Math.max(0, Number(f.hadir.value) || 0);
@@ -252,7 +270,7 @@ $hasSessions = count($sessions) > 0;
         const label = document.createElement('span');
         label.className = 'bis-hint';
         label.style.margin = '0';
-        label.textContent = 'Petugas sesi:';
+        label.textContent = activeMode === 'jenis' ? 'Saran penerima:' : 'Petugas sesi:';
         chipsBox.appendChild(label);
         names.forEach(name => {
             const btn = document.createElement('button');
@@ -290,18 +308,19 @@ $hasSessions = count($sessions) > 0;
         } else {
             f.kegiatan.value = opt.dataset.activity || '';
             f.tanggal.value = opt.dataset.date || f.tanggal.defaultValue;
-            f.hadir.value = 1;
+            f.hadir.value = opt.dataset.hadir || '1';
             f.mahasiswa.value = opt.dataset.count || 0;
             renderPetugasChips(opt.dataset.petugas || '');
         }
         calculate();
     }
 
-    function filterSessions() {
-        const q = sessionSearch.value.trim().toLowerCase();
-        const type = sessionType.value;
+    function rebuildSumberOptions() {
         const currentVal = f.sumber.value;
-        const matched = sessionOptions.filter(o => (!type || o.type === type) && (!q || o.search.includes(q)));
+        const pool = activeMode === 'jenis' ? jenisOptions : detailOptions;
+        const q = activeMode === 'session' ? sessionSearch.value.trim().toLowerCase() : '';
+        const type = activeMode === 'session' ? sessionType.value : '';
+        const matched = pool.filter(o => (!type || o.type === type) && (!q || o.search.includes(q)));
 
         f.sumber.innerHTML = '';
         const manualOpt = document.createElement('option');
@@ -315,16 +334,20 @@ $hasSessions = count($sessions) > 0;
             opt.textContent = o.text;
             opt.dataset.date = o.date;
             opt.dataset.activity = o.activity;
+            opt.dataset.hadir = o.hadir;
             opt.dataset.count = o.count;
             opt.dataset.petugas = o.petugas;
             opt.dataset.type = o.type;
             f.sumber.appendChild(opt);
         });
 
-        sessionCount.textContent = `(${matched.length} dari ${sessionOptions.length} sesi)`;
+        sessionCount.textContent = activeMode === 'session'
+            ? `(${matched.length} dari ${detailOptions.length} sesi)`
+            : `(${matched.length} jenis kegiatan)`;
+
         if (matched.some(o => o.value === currentVal)) {
             f.sumber.value = currentVal;
-        } else if (modeSessionBtn.classList.contains('active') && matched.length > 0) {
+        } else if (activeMode !== 'manual' && matched.length > 0) {
             f.sumber.value = matched[0].value;
             selectSession();
         } else {
@@ -334,15 +357,22 @@ $hasSessions = count($sessions) > 0;
     }
 
     function setMode(mode) {
-        const isSession = mode === 'session' && sessionOptions.length > 0;
-        modeSessionBtn.classList.toggle('active', isSession);
-        modeManualBtn.classList.toggle('active', !isSession);
-        sessionBox.style.display = isSession ? '' : 'none';
-        if (!isSession) {
+        if (mode === 'jenis' && jenisOptions.length === 0) mode = 'manual';
+        if (mode === 'session' && detailOptions.length === 0) mode = 'manual';
+        activeMode = mode;
+
+        modeJenisBtn.classList.toggle('active', mode === 'jenis');
+        modeSessionBtn.classList.toggle('active', mode === 'session');
+        modeManualBtn.classList.toggle('active', mode === 'manual');
+        sessionBox.style.display = mode === 'manual' ? 'none' : '';
+        sessionFilterRow.style.display = mode === 'session' ? '' : 'none';
+        sumberLabel.textContent = mode === 'jenis' ? 'Pilih jenis kegiatan' : 'Pilih sesi presensi';
+
+        if (mode === 'manual') {
             f.sumber.value = 'manual';
             selectSession();
         } else {
-            filterSessions();
+            rebuildSumberOptions();
             if (f.sumber.value === 'manual' && f.sumber.options.length > 1) {
                 f.sumber.selectedIndex = 1;
                 selectSession();
@@ -374,10 +404,11 @@ $hasSessions = count($sessions) > 0;
         } catch (e) {}
     }
 
+    modeJenisBtn.addEventListener('click', () => setMode('jenis'));
     modeSessionBtn.addEventListener('click', () => setMode('session'));
     modeManualBtn.addEventListener('click', () => setMode('manual'));
-    sessionType.addEventListener('change', filterSessions);
-    sessionSearch.addEventListener('input', filterSessions);
+    sessionType.addEventListener('change', rebuildSumberOptions);
+    sessionSearch.addEventListener('input', rebuildSumberOptions);
     f.sumber.addEventListener('change', selectSession);
     f.penerima.addEventListener('input', () => { f.penerima.dataset.autofilled = ''; });
     f.tarif_hadir.addEventListener('input', saveTariffs);
@@ -394,7 +425,7 @@ $hasSessions = count($sessions) > 0;
         f.penerima.dataset.autofilled = '';
         sessionSearch.value = '';
         sessionType.value = '';
-        setMode(sessionOptions.length > 0 ? 'session' : 'manual');
+        setMode(jenisOptions.length > 0 ? 'jenis' : 'manual');
         formError.style.display = 'none';
     });
     form.addEventListener('input', calculate);
@@ -411,7 +442,7 @@ $hasSessions = count($sessions) > 0;
     });
 
     restoreTariffs();
-    setMode(sessionOptions.length > 0 ? 'session' : 'manual');
+    setMode(jenisOptions.length > 0 ? 'jenis' : 'manual');
     calculate();
 })();
 </script>

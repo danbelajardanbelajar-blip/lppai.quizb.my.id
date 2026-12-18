@@ -1,3 +1,16 @@
+## 2026-12-18 20:14:22 +0700 — Anggaran Bisyarah per jenis kegiatan
+
+**ID** `KEU-BISYARAH-PER-JENIS`. **Parent Git** `d04ddb10d536b529649aec860524952d9d81ac98`.
+
+Waktu WIB hanya menunjukkan simpan terakhir tiap file. Riwayat edit per baris tidak tersedia.
+
+- `includes/bisyarah.php` (2026-12-18 20:13:00 WIB), baris 45–69, 102–108. `bisyarahSessions` kini juga mengagregasi total sesi (`hadir`) dan total mahasiswa hadir per jenis kegiatan (`Jenis-Tutorial` dan `Jenis-Pretes`), dan `bisyarahSave` memvalidasi `hadir` sesuai jumlah sesi pada rekap jenis kegiatan.
+- `includes/bisyarah-view.php` (2026-12-18 20:14:01 WIB), baris 30–34, 111–149, 224–466. Jadikan mode **Per Jenis Kegiatan** sebagai bawaan agar admin cukup memilih Tutorial atau Pretes tanpa menginput per kelas satu per satu, sambil tetap menyediakan mode **Per Kelas / Sesi** dan **Isi Manual**.
+- `tests/bisyarah-test.php` (2026-12-18 20:13:56 WIB), baris 32–33. Tambahkan assertion untuk `Jenis-Tutorial` dan `Jenis-Pretes`.
+- `CHANGELOG-DEV.md` baris 1–13 mencatat paket ini.
+
+**Verifikasi** Pemeriksaan sintaks JS (`vm.Script`), simulasi fungsional mode Jenis dan Sesi di Node.js, serta `git diff --check` lulus. Setelah push dan pull di server produksi, `php -l` dijalankan pada file PHP terkait.
+
 ## 2026-12-18 20:09:08 +0700 — Perbaiki kemudahan pakai halaman Bisyarah
 
 **ID** `KEU-BISYARAH-UX`. **Parent Git** `c930c901a4a06b89c1d1e1dce82d881c72244c2c`.
