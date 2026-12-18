@@ -1665,7 +1665,7 @@ include __DIR__ . '/../includes/header.php';
                     </p>
                 </div>
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                    <?php if (!empty($attempts)): ?>
+                    <?php if (!$isRegulerCbt && !empty($attempts)): ?>
                         <form method="post" action="<?= buildTutorialRplResultUrl(['tab' => 'results']) ?>" style="margin:0;display:inline;" onsubmit="return confirm('PERINGATAN: Yakin ingin menghapus <?= $resultFilter === '1' ? 'SEMUA sesi Paket 1 (Muslim)' : ($resultFilter === '2' ? 'SEMUA sesi Paket 2 (Kristen)' : ('SEMUA sesi CBT ' . htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8'))) ?> mahasiswa?\n\nSemua riwayat pengerjaan, jawaban, dan nilai sesuai filter akan dihapus.')">
                             <input type="hidden" name="action" value="delete_all_attempts">
                             <input type="hidden" name="delete_scope" value="<?= sanitize($resultFilter) ?>">
@@ -1703,8 +1703,10 @@ include __DIR__ . '/../includes/header.php';
                     ?>
                     <a data-no-spa class="bank-button" style="background:#dc2626;color:#ffffff;border-color:#b91c1c;" href="?download=results_pdf&amp;print=1<?= $exportPdfSuffix ?>" target="_blank" rel="noopener" title="Ekspor dokumen PDF hasil ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') . $exportNote ?>">📄 Export PDF</a>
                     <a data-no-spa class="bank-button" style="color:#b91c1c;border-color:#fca5a5;background:#fef2f2;" href="?download=results_pdf_noscore&amp;print=1<?= $exportPdfSuffix ?>" target="_blank" rel="noopener" title="Ekspor dokumen PDF daftar peserta ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') . $exportNote ?> tanpa nilai, jawaban benar, dan status kelulusan">📄 Export PDF Tanpa Nilai</a>
-                    <a data-no-spa class="bank-button primary" href="?download=results<?= $exportSuffix ?>" title="Ekspor data nilai ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') . $exportNote ?>">📊 Ekspor Hasil (.xlsx)</a>
-                    <a data-no-spa class="bank-button" href="?download=results_noscore<?= $exportSuffix ?>" title="Ekspor daftar peserta ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> tanpa nilai, jawaban benar, dan status kelulusan">📋 Export Tanpa Nilai (.xlsx)</a>
+                    <?php if (!$isRegulerCbt): ?>
+                        <a data-no-spa class="bank-button primary" href="?download=results<?= $exportSuffix ?>" title="Ekspor data nilai ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') . $exportNote ?>">📊 Ekspor Hasil (.xlsx)</a>
+                        <a data-no-spa class="bank-button" href="?download=results_noscore<?= $exportSuffix ?>" title="Ekspor daftar peserta ujian CBT <?= htmlspecialchars($cbtProgramLabel, ENT_QUOTES, 'UTF-8') ?> tanpa nilai, jawaban benar, dan status kelulusan">📋 Export Tanpa Nilai (.xlsx)</a>
+                    <?php endif; ?>
                     <?php if ($exportQs !== ''): ?>
                         <span class="cbt-export-note" id="cbtExportFilterNote">⚙️ Ekspor mengikuti filter aktif</span>
                     <?php endif; ?>

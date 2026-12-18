@@ -1,3 +1,14 @@
+## 2026-12-18 19:29:12 +0700 — Sederhanakan menu hasil CBT Reguler
+
+**ID** `CBT-REGULER-MENU-HASIL`. **Parent Git** `c1320a5d5a94ebc5c3fe6a159b5d775ac55f9787`.
+
+Waktu WIB hanya menunjukkan simpan terakhir file. Riwayat edit per baris tidak tersedia.
+
+- `admin/tutorial-rpl-cbt.php` (2026-12-18 19:29:12 WIB), baris 1668 dan 1706–1709, panel tab results. Tampilkan formulir Hapus Semua Hasil serta tautan Ekspor Hasil dan Export Tanpa Nilai XLSX hanya untuk RPL agar tiga kontrol tersebut hilang dari panel Reguler. Menu PDF, header umum dan handler tetap tersedia.
+- `CHANGELOG-DEV.md` baris 1–10 mencatat paket ini.
+
+**Verifikasi** Lint PHP, uji render fragmen panel Reguler dan RPL dengan serta tanpa hasil, `tests/tutorial-cbt-export-noscore-test.php` dengan assertion aktif dan `git diff --check` lulus. Tampilan browser belum diuji.
+
 ## 2026-12-18 19:22:53 +0700 — Satukan segmen P1–P8 dalam satu batang per dosen
 
 **ID** `REKAP-H-SATU-BATANG`. **Parent Git** `f61afeed08361085826663acd8dc186acda1c6ff`.
