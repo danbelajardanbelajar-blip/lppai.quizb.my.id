@@ -190,6 +190,15 @@ if ($view_check === 'bisyarah') {
                     bisyarahPay($pdo, $id);
                     $notice = 'Pembayaran tercatat di pengeluaran.';
                     break;
+                case 'remove-activity':
+                    $keg = trim((string)($_POST['kegiatan'] ?? ''));
+                    if ($keg === '') throw new InvalidArgumentException('Kegiatan tidak valid.');
+                    $delete = $pdo->prepare('DELETE FROM keuangan_bisyarah WHERE kegiatan=? AND transaksi_id IS NULL');
+                    $delete->execute([$keg]);
+                    $count = $delete->rowCount();
+                    if (!$count) throw new InvalidArgumentException('Tidak ada bisyarah belum dibayar yang dapat dihapus untuk kegiatan ini.');
+                    $notice = "$count bisyarah belum dibayar pada kegiatan $keg dihapus.";
+                    break;
                 case 'remove':
                     $delete = $pdo->prepare('DELETE FROM keuangan_bisyarah WHERE id=? AND transaksi_id IS NULL');
                     $delete->execute([$id]);

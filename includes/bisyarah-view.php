@@ -304,7 +304,17 @@ $baseBisyarahUrl = (defined('BASE_URL') ? BASE_URL : '') . '/admin/keuangan.php?
                     <?php endif; ?>
                 </td>
                 <td>
-                    <a href="<?= sanitize($detailUrl) ?>" class="btn btn-primary btn-sm">Lihat Detail</a>
+                    <div class="bis-row-actions" style="margin-top:0">
+                        <a href="<?= sanitize($detailUrl) ?>" class="btn btn-primary btn-sm">Lihat Detail</a>
+                        <?php if ($act['pending_count'] > 0): ?>
+                            <form method="post" data-no-spa style="margin:0">
+                                <input type="hidden" name="csrf_token" value="<?= $token ?>">
+                                <input type="hidden" name="view" value="bisyarah">
+                                <input type="hidden" name="kegiatan" value="<?= sanitize($act['kegiatan']) ?>">
+                                <button class="btn btn-danger btn-sm" name="action" value="remove-activity" onclick="return confirm('Hapus <?= (int)$act['pending_count'] ?> bisyarah belum dibayar pada kegiatan <?= sanitize($act['kegiatan']) ?>?')">Delete</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
                 </td>
             </tr>
         <?php endforeach; ?>

@@ -1,3 +1,15 @@
+## 2026-12-18 21:46:28 +0700 — Tombol Delete per kegiatan di Daftar Kegiatan Bisyarah
+
+**ID** `KEU-BISYARAH-DELETE-KEGIATAN`. **Parent Git** `7971319731f7492643904abf9795572a30bff8e5`.
+
+Waktu WIB hanya menunjukkan simpan terakhir tiap file. Riwayat edit per baris tidak tersedia.
+
+- `admin/keuangan.php` (2026-12-18 21:46:21 WIB), baris 193–201. Tambah handler `case 'remove-activity'` untuk menghapus seluruh baris Bisyarah yang belum dibayar (`transaksi_id IS NULL`) pada suatu kegiatan dengan proteksi CSRF dan prepared statement.
+- `includes/bisyarah-view.php` (2026-12-18 21:46:21 WIB), baris 306–318. Tambah tombol **Delete** di kolom Aksi pada Daftar Kegiatan Bisyarah saat kegiatan memiliki item belum dibayar.
+- `CHANGELOG-DEV.md` baris 1–11 mencatat paket ini.
+
+**Verifikasi** `git diff --check` lulus. Setelah push dan pull di server produksi, `php -l` dijalankan pada `admin/keuangan.php` dan `includes/bisyarah-view.php`.
+
 ## 2026-12-18 21:32:33 +0700 — Hitung jumlah mahasiswa unik per kelas di Bisyarah
 
 **ID** `KEU-BISYARAH-MHS-PER-KELAS`. **Parent Git** `3e1c28c88cfa4bb0671d28f614d5f14ad36ec287`.
