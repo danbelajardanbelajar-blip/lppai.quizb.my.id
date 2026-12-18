@@ -1,3 +1,14 @@
+## 2026-12-18 20:09:08 +0700 — Perbaiki kemudahan pakai halaman Bisyarah
+
+**ID** `KEU-BISYARAH-UX`. **Parent Git** `c930c901a4a06b89c1d1e1dce82d881c72244c2c`.
+
+Waktu WIB hanya menunjukkan simpan terakhir file implementasi. Riwayat edit per baris tidak tersedia.
+
+- `includes/bisyarah-view.php` (2026-12-18 20:08:39 WIB), baris 1–393. Tambahkan kartu ringkasan status dan total, pembedaan notifikasi sukses/galat, sakelar mode presensi vs manual, filter jenis serta pencarian sesi presensi, penanda sesi yang sudah dicatat, pengisian otomatis dan chip pilih cepat nama petugas sesi, memori tarif terakhir via `localStorage`, validasi total > 0 sebelum kirim, serta pencarian dan filter status pada daftar honor dengan konfirmasi bayar/hapus yang lebih jelas.
+- `CHANGELOG-DEV.md` baris 1–11 mencatat paket ini.
+
+**Verifikasi** Pemeriksaan sintaks dua blok JS dengan Node `vm.Script`, simulasi fungsional DOM/event di Node.js, serta `git diff --check` lulus. Pemeriksaan sintaks PHP (`php -l`), `tests/bisyarah-test.php`, dan tampilan browser produksi setelah login belum dijalankan karena `php` CLI tidak terpasang di lingkungan lokal ini.
+
 ## 2026-12-18 20:02:08 +0700 — Hitung honor dan catat pembayaran Bisyarah
 
 **ID** `KEU-BISYARAH-HONOR`. **Parent Git** `695d21cca61cc0203c70fba6d52eb28127855a95`.
