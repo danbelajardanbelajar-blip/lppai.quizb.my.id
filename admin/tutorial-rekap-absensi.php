@@ -1758,6 +1758,75 @@ include __DIR__ . '/../includes/header.php';
     <!-- TAB 2: REKAP KEHADIRAN MENGAJAR DOSEN                          -->
     <!-- ============================================================== -->
 
+    <?php
+    $teachingTotals = [];
+    foreach ($dosenClassReports as $report) {
+        $teacher = trim((string)$report['class']['dosen_pengampu']);
+        if ($teacher === '') continue;
+        $teachingTotals[$teacher] ??= ['held' => 0, 'target' => 0];
+        $teachingTotals[$teacher]['held'] += $report['conducted_count'];
+        $teachingTotals[$teacher]['target'] += $max_pertemuan;
+    }
+    ksort($teachingTotals, SORT_NATURAL | SORT_FLAG_CASE);
+    $countScale = max([1, ...array_column($teachingTotals, 'held')]);
+    ?>
+    <style>
+        .teaching-chart { margin-bottom:24px; padding:20px; }
+        .teaching-chart h3 { margin:0 auto 0 0; font-size:16px; color:#0f172a; }
+        .teaching-chart .chart-controls { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+        .teaching-chart .chart-switch { display:flex; background:#f1f5f9; padding:4px; border-radius:10px; }
+        .teaching-chart label { margin:0; padding:7px 14px; font-size:13px; font-weight:600; color:#475569; border-radius:7px; cursor:pointer; }
+        .teaching-chart input { position:absolute; width:1px; height:1px; opacity:0; }
+        #teach-percent:checked ~ div label[for="teach-percent"],
+        #teach-count:checked ~ div label[for="teach-count"] { background:var(--primary); color:white; }
+        #teach-percent:focus-visible ~ div label[for="teach-percent"],
+        #teach-count:focus-visible ~ div label[for="teach-count"] { outline:2px solid #2563eb; outline-offset:2px; }
+        .teaching-chart p { margin:8px 0 16px; font-size:13px; color:#475569; }
+        .teaching-chart .teacher-row { display:grid; grid-template-columns:minmax(0, 26%) 1fr 65px; gap:12px; align-items:center; padding:7px 0; font-size:13px; color:#334155; overflow-wrap:anywhere; }
+        .teaching-chart .teacher-row strong { text-align:right; font-variant-numeric:tabular-nums; }
+        .teaching-chart .track { background:#edf2f7; height:16px; border-radius:5px; }
+        .teaching-chart .track::before { content:""; display:block; height:100%; width:var(--percent); background:#059669; border-radius:inherit; }
+        #teach-count:checked ~ .teacher-row .track::before { width:var(--count); background:#2563eb; }
+        #teach-count:checked ~ .percent-value, #teach-count:checked ~ .teacher-row .percent-value,
+        #teach-percent:checked ~ .count-value, #teach-percent:checked ~ .teacher-row .count-value { display:none; }
+        @media (max-width:640px) {
+            .teaching-chart .teacher-row { grid-template-columns:1fr 65px; gap:6px; }
+            .teaching-chart .teacher-row span { grid-column:1 / -1; }
+        }
+    </style>
+    <section class="card teaching-chart" aria-labelledby="teaching-title">
+        <?php if ($teachingTotals): ?>
+            <input type="radio" name="teaching_metric" id="teach-percent" value="percent" checked>
+            <input type="radio" name="teaching_metric" id="teach-count" value="count">
+        <?php endif; ?>
+        <div class="chart-controls">
+            <h3 id="teaching-title">Perbandingan Pertemuan Terlaksana per Dosen</h3>
+            <?php if ($teachingTotals): ?>
+                <div class="chart-switch">
+                    <label for="teach-percent">Persentase</label>
+                    <label for="teach-count">Jumlah</label>
+                </div>
+            <?php endif; ?>
+        </div>
+        <?php if (!$teachingTotals): ?>
+            <p>Tidak ada dosen untuk filter yang dipilih.</p>
+        <?php else: ?>
+            <p class="percent-value">Persentase dari target <?= $max_pertemuan ?> pertemuan per kelas yang diampu.</p>
+            <p class="count-value">Jumlah pertemuan terlaksana di seluruh kelas yang diampu.</p>
+            <?php foreach ($teachingTotals as $teacher => $totals):
+                $percent = round(100 * $totals['held'] / $totals['target'], 1);
+                $countWidth = round(100 * $totals['held'] / $countScale, 2);
+            ?>
+                <div class="teacher-row">
+                    <span><?= sanitize((string)$teacher) ?></span>
+                    <div class="track" aria-hidden="true" style="--percent:<?= $percent ?>%;--count:<?= $countWidth ?>%"></div>
+                    <strong class="percent-value"><?= str_replace('.', ',', (string)$percent) ?>%</strong>
+                    <strong class="count-value"><?= $totals['held'] ?></strong>
+                </div>
+            <?php endforeach; ?>
+        <?php endif; ?>
+    </section>
+
     <!-- KPI Grid Dosen -->
     <div class="stat-grid" style="margin-bottom: 24px;">
         <div class="stat-card">

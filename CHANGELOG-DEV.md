@@ -1,3 +1,15 @@
+## 2026-12-18 18:51:26 +0700 — Grafik perbandingan mengajar dosen
+
+**ID** `REKAP-DOSEN-BAR`. **Parent Git** `1f88d92f997d1707435a4213dd4d81799808b107`.
+
+Waktu WIB berikut hanya menunjukkan waktu simpan terakhir file. Waktu edit per baris tidak tersedia.
+
+- `admin/tutorial-rekap-absensi.php` (2026-12-18 18:51:26 WIB), baris 1761–1829, tab Dosen sebelum kartu statistik. Grafik batang horizontal menggabungkan kelas dari matriks berdasarkan nama pengampu. Pilihan Persentase memakai target 8 per kelas agar beban kelas berbeda bisa dibandingkan. Jumlah memakai skala tertinggi dari dosen yang tampil.
+- `tests/tutorial-rekap-absensi-test.php` (2026-12-18 18:51:26 WIB), baris 479–489, pengujian rekap admin untuk pemisahan tab, dua kelas satu dosen, dua dosen termasuk nilai nol, dan filter kosong.
+- `CHANGELOG-DEV.md` baris 1–11 mencatat paket ini.
+
+**Verifikasi** PHP lint kedua file dan 73 pengujian rekap lulus. `git diff --check` lulus. Tampilan browser dan deployment belum diverifikasi.
+
 ## 2026-12-17 07:50:15 +0700 — Lengkapi filter dan pengurutan tab Hasil Ujian CBT sesuai kolom tabel data
 
 **ID** `CBT-RESULTS-COMPLETE-FILTERS`. **Parent Git** `52702cf`.

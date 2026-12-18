@@ -476,6 +476,17 @@ assertCondition(strpos($outputAdminDosen, 'Eksport Kehadiran Nol') === false, 'T
 assertCondition(preg_match('~<td[^>]*data-order="6">\s*<div[^>]*>\s*<span>6/8</span>~', $outputAdminDosen) === 1, 'Progres mengajar diurutkan menurut jumlah pertemuan');
 assertCondition(preg_match('~<td[^>]*data-order="2">\s*<span[^>]*>2</span>\s*<small[^>]*>mhs</small>~', $outputAdminDosen) === 1, 'Jumlah peserta diurutkan secara numerik');
 assertCondition(strpos($outputAdminDosen, 'export_csv_dosen') !== false, 'Link export CSV dosen tersedia');
+assertCondition(!str_contains($outputAdminMhs, 'id="teaching-title"'), 'Grafik dosen hanya muncul pada tab dosen');
+assertCondition(substr_count($outputAdminDosen, 'class="teacher-row"') === 1
+    && str_contains($outputAdminDosen, 'class="percent-value">37,5%</strong>')
+    && str_contains($outputAdminDosen, 'class="count-value">6</strong>'), 'Grafik menggabungkan 6 dari 16 pertemuan dua kelas dosen yang sama');
+$pdoFixture->exec("UPDATE tutorial_classes SET dosen_pengampu = 'Dosen B' WHERE id = 20");
+$comparison = renderAdminRekap($tempDir, ['tab' => 'dosen']);
+$pdoFixture->exec("UPDATE tutorial_classes SET dosen_pengampu = 'Dr. Ahmad Fauzi, M.Pd.' WHERE id = 20");
+assertCondition(substr_count($comparison, 'class="teacher-row"') === 2
+    && str_contains($comparison, '--percent:75%;--count:100%')
+    && str_contains($comparison, '--percent:0%;--count:0%'), 'Grafik membandingkan dua dosen termasuk yang belum mengajar');
+assertCondition(str_contains(renderAdminRekap($tempDir, ['tab' => 'dosen', 'class_id' => 999]), 'Tidak ada dosen untuk filter'), 'Grafik menangani filter kosong');
 
 echo "\n=== TEST 5: Sidebar Navigation Integration ===\n";
 $_SERVER['PHP_SELF'] = '/admin/tutorial-rekap-absensi.php';
