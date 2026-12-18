@@ -1,3 +1,14 @@
+## 2026-12-18 22:24:00 +0700 — Hitung Koreksi Soal dosen hanya untuk mahasiswa lulus praktik dan CBT
+
+**ID** `KEU-BISYARAH-KOREKSI-LULUS`. **Parent Git** `12ae9b8ebb0d2116713bd043058f663b30ce457b`.
+
+Waktu WIB hanya menunjukkan simpan terakhir file implementasi. Riwayat edit per baris tidak tersedia.
+
+- `includes/bisyarah.php` (2026-12-18 22:23:40 WIB), baris 120–205, 266–269. Ekstrak `bisyarahTutorialPassedWhere` dan perbarui `bisyarahClassStudentCounts` agar `Tutorial` menghitung mahasiswa unik per kelas yang lulus seluruh 5 komponen praktik (`>= 70`) dan lulus CBT (`>= 70`), dengan fallback ke presensi jika tabel registrasi tidak ada pada pengujian terisolasi.
+- `CHANGELOG-DEV.md` baris 1–10 mencatat paket ini.
+
+**Verifikasi** `git diff --check` lulus. Setelah push dan pull di server produksi, `php -l` dan verifikasi hasil `bisyarahReleaseCatalog` untuk seluruh dosen Tutorial dijalankan di server.
+
 ## 2026-12-18 22:20:27 +0700 — Hitung bisyarah Input Nilai hanya untuk mahasiswa lulus praktik dan CBT
 
 **ID** `KEU-BISYARAH-INPUT-NILAI-LULUS`. **Parent Git** `70483d979901766cd599b3633f374bbce21cc5ef`.

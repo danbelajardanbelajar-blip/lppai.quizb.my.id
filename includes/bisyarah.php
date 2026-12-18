@@ -117,29 +117,67 @@ function bisyarahSessions(PDO $db): array
     return $sessions;
 }
 
+function bisyarahTutorialPassedWhere(): string
+{
+    return "COALESCE(tr.nilai_thaharah, 0) >= 70
+          AND COALESCE(tr.nilai_shalat, 0) >= 70
+          AND COALESCE(tr.nilai_surat_pendek, 0) >= 70
+          AND COALESCE(tr.nilai_amaliyah, 0) >= 70
+          AND COALESCE(tr.nilai_jenazah, 0) >= 70
+          AND (
+              COALESCE(tr.nilai_ujian_tulis, 0) >= 70
+              OR EXISTS (
+                  SELECT 1 FROM tutorial_rpl_cbt_attempts a
+                  WHERE a.user_id = tr.user_id
+                    AND a.submitted_at IS NOT NULL
+                    AND (a.correct_count * 100.0 / CASE WHEN a.total_questions > 0 THEN a.total_questions ELSE 1 END) >= 70
+              )
+          )";
+}
+
 function bisyarahClassStudentCounts(PDO $db): array
 {
     $counts = [];
     $activeIds = bisyarahActiveTutorialClassIds($db);
-    $queries = [];
     if ($activeIds === null || count($activeIds) > 0) {
-        $tutFilter = $activeIds !== null ? ' AND a.tutorial_class_id IN (' . implode(',', array_map('intval', $activeIds)) . ')' : '';
-        $queries['Tutorial'] = "SELECT a.tutorial_class_id AS class_id, COUNT(DISTINCT a.user_id) AS jumlah
-            FROM tutorial_attendance a
-            WHERE LOWER(TRIM(a.status_hadir))='hadir'$tutFilter
-            GROUP BY a.tutorial_class_id";
-    }
-    $queries['Pretes'] = "SELECT r.session_id AS class_id, COUNT(DISTINCT r.registration_id) AS jumlah
-        FROM pretes_attendance_records r
-        GROUP BY r.session_id";
-    foreach ($queries as $type => $sql) {
+        $tutTrFilter = $activeIds !== null ? ' AND tr.tutorial_class_id IN (' . implode(',', array_map('intval', $activeIds)) . ')' : '';
+        $tutAttFilter = $activeIds !== null ? ' AND a.tutorial_class_id IN (' . implode(',', array_map('intval', $activeIds)) . ')' : '';
         try {
+            $sql = "SELECT tr.tutorial_class_id AS class_id, COUNT(DISTINCT tr.user_id) AS jumlah
+                FROM tutorial_registrations tr
+                WHERE " . bisyarahTutorialPassedWhere() . "$tutTrFilter
+                GROUP BY tr.tutorial_class_id";
             foreach ($db->query($sql) as $row) {
-                $counts["$type-{$row['class_id']}"] = (int)$row['jumlah'];
+                $counts["Tutorial-{$row['class_id']}"] = (int)$row['jumlah'];
+            }
+            if ($activeIds !== null) {
+                foreach ($activeIds as $cid) {
+                    $counts["Tutorial-$cid"] ??= 0;
+                }
             }
         } catch (PDOException $e) {
-            error_log("Peserta Bisyarah $type: " . $e->getMessage());
+            try {
+                $sql = "SELECT a.tutorial_class_id AS class_id, COUNT(DISTINCT a.user_id) AS jumlah
+                    FROM tutorial_attendance a
+                    WHERE LOWER(TRIM(a.status_hadir))='hadir'$tutAttFilter
+                    GROUP BY a.tutorial_class_id";
+                foreach ($db->query($sql) as $row) {
+                    $counts["Tutorial-{$row['class_id']}"] = (int)$row['jumlah'];
+                }
+            } catch (PDOException $e2) {
+                error_log("Peserta Bisyarah Tutorial: " . $e2->getMessage());
+            }
         }
+    }
+    try {
+        $sql = "SELECT r.session_id AS class_id, COUNT(DISTINCT r.registration_id) AS jumlah
+            FROM pretes_attendance_records r
+            GROUP BY r.session_id";
+        foreach ($db->query($sql) as $row) {
+            $counts["Pretes-{$row['class_id']}"] = (int)$row['jumlah'];
+        }
+    } catch (PDOException $e) {
+        error_log("Peserta Bisyarah Pretes: " . $e->getMessage());
     }
     return $counts;
 }
@@ -157,20 +195,7 @@ function bisyarahTutorialPassedCount(PDO $db): ?int
     try {
         $sql = "SELECT COUNT(DISTINCT tr.user_id)
             FROM tutorial_registrations tr
-            WHERE COALESCE(tr.nilai_thaharah, 0) >= 70
-              AND COALESCE(tr.nilai_shalat, 0) >= 70
-              AND COALESCE(tr.nilai_surat_pendek, 0) >= 70
-              AND COALESCE(tr.nilai_amaliyah, 0) >= 70
-              AND COALESCE(tr.nilai_jenazah, 0) >= 70
-              AND (
-                  COALESCE(tr.nilai_ujian_tulis, 0) >= 70
-                  OR EXISTS (
-                      SELECT 1 FROM tutorial_rpl_cbt_attempts a
-                      WHERE a.user_id = tr.user_id
-                        AND a.submitted_at IS NOT NULL
-                        AND (a.correct_count * 100.0 / CASE WHEN a.total_questions > 0 THEN a.total_questions ELSE 1 END) >= 70
-                  )
-              )$classFilter";
+            WHERE " . bisyarahTutorialPassedWhere() . "$classFilter";
         return (int)$db->query($sql)->fetchColumn();
     } catch (PDOException $e) {
         return null;
@@ -240,7 +265,7 @@ function bisyarahReleaseCatalog(PDO $db): array
                 $bucket[$dosen]['hadir']++;
                 if (!isset($bucket[$dosen]['kelas_set'][$classKey])) {
                     $bucket[$dosen]['kelas_set'][$classKey] = true;
-                    $bucket[$dosen]['mahasiswa'] += ($classCounts[$classKey] ?? $row['jumlah']);
+                    $bucket[$dosen]['mahasiswa'] += ($classCounts[$classKey] ?? 0);
                 }
                 if (strcmp($row['tanggal'], $bucket[$dosen]['tanggal']) > 0) {
                     $bucket[$dosen]['tanggal'] = $row['tanggal'];
