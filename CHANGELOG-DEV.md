@@ -1,3 +1,14 @@
+## 2026-12-18 21:32:33 +0700 — Hitung jumlah mahasiswa unik per kelas di Bisyarah
+
+**ID** `KEU-BISYARAH-MHS-PER-KELAS`. **Parent Git** `3e1c28c88cfa4bb0671d28f614d5f14ad36ec287`.
+
+Waktu WIB hanya menunjukkan simpan terakhir file implementasi. Riwayat edit per baris tidak tersedia.
+
+- `includes/bisyarah.php` (2026-12-18 21:32:26 WIB), baris 88–112, 160–163, 190–194. Tambah `bisyarahClassStudentCounts` untuk menghitung jumlah mahasiswa unik per kelas/sesi (`COUNT(DISTINCT user_id)` / `COUNT(DISTINCT registration_id)`) dan gunakan pada `bisyarahReleaseCatalog` agar jumlah mahasiswa mengikuti jumlah kelas dosen (bukan dikalikan jumlah pertemuan).
+- `CHANGELOG-DEV.md` baris 1–10 mencatat paket ini.
+
+**Verifikasi** `git diff --check` lulus. Setelah push dan pull di server produksi, `php -l` dijalankan pada `includes/bisyarah.php`.
+
 ## 2026-12-18 21:20:16 +0700 — Hierarki List Kegiatan dan Detail Dosen di Bisyarah
 
 **ID** `KEU-BISYARAH-KEGIATAN-DETAIL`. **Parent Git** `957bf4a7538c18f414f2682be7ed262cd3116c57`.

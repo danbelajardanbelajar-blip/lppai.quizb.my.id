@@ -85,9 +85,34 @@ function bisyarahSplitPetugas(string $raw): array
     return $names ?: ['Belum ditentukan'];
 }
 
+function bisyarahClassStudentCounts(PDO $db): array
+{
+    $counts = [];
+    $queries = [
+        'Tutorial' => "SELECT a.tutorial_class_id AS class_id, COUNT(DISTINCT a.user_id) AS jumlah
+            FROM tutorial_attendance a
+            WHERE LOWER(TRIM(a.status_hadir))='hadir'
+            GROUP BY a.tutorial_class_id",
+        'Pretes' => "SELECT r.session_id AS class_id, COUNT(DISTINCT r.registration_id) AS jumlah
+            FROM pretes_attendance_records r
+            GROUP BY r.session_id",
+    ];
+    foreach ($queries as $type => $sql) {
+        try {
+            foreach ($db->query($sql) as $row) {
+                $counts["$type-{$row['class_id']}"] = (int)$row['jumlah'];
+            }
+        } catch (PDOException $e) {
+            error_log("Peserta Bisyarah $type: " . $e->getMessage());
+        }
+    }
+    return $counts;
+}
+
 function bisyarahReleaseCatalog(PDO $db): array
 {
     $raw = bisyarahRawSessions($db);
+    $classCounts = bisyarahClassStudentCounts($db);
     $jenisMap = [];
     $kelasMap = [];
 
@@ -133,8 +158,10 @@ function bisyarahReleaseCatalog(PDO $db): array
                     ];
                 }
                 $bucket[$dosen]['hadir']++;
-                $bucket[$dosen]['kelas_set'][$classKey] = true;
-                $bucket[$dosen]['mahasiswa'] += $row['jumlah'];
+                if (!isset($bucket[$dosen]['kelas_set'][$classKey])) {
+                    $bucket[$dosen]['kelas_set'][$classKey] = true;
+                    $bucket[$dosen]['mahasiswa'] += ($classCounts[$classKey] ?? $row['jumlah']);
+                }
                 if (strcmp($row['tanggal'], $bucket[$dosen]['tanggal']) > 0) {
                     $bucket[$dosen]['tanggal'] = $row['tanggal'];
                 }
@@ -160,8 +187,10 @@ function bisyarahReleaseCatalog(PDO $db): array
                     'tanggal' => $d['tanggal'],
                 ];
                 $totalHadir += $d['hadir'];
-                $totalMhs += $d['mahasiswa'];
                 $kelasSet += $d['kelas_set'];
+            }
+            foreach (array_keys($kelasSet) as $ck) {
+                $totalMhs += ($classCounts[$ck] ?? 0);
             }
             usort($rows, static fn($a, $b) => strcmp($a['penerima'], $b['penerima']));
             $out[$key] = [
