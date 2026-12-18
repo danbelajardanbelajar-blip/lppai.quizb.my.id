@@ -1,3 +1,14 @@
+## 2026-12-18 21:16:13 +0700 — List table & modal Tambah Anggaran Bisyarah
+
+**ID** `KEU-BISYARAH-MODAL-LIST`. **Parent Git** `5925ceb4c40a2f70c5163604fc39f686cce6781f`.
+
+Waktu WIB hanya menunjukkan simpan terakhir file implementasi. Riwayat edit per baris tidak tersedia.
+
+- `includes/bisyarah-view.php` (2026-12-18 21:15:44 WIB), baris 1–397. Tampilkan tabel daftar anggaran Bisyarah secara langsung saat membuka halaman dengan filter jenis, pencarian, dan status, serta tombol **+ Tambah Anggaran Bisyarah** di atas tabel untuk membuka modal input/rilis. Di dalam modal, admin dapat merilis dari data presensi (`Tutorial` / `Pretes`) maupun menambahkan berbagai jenis Bisyarah lainnya (`__custom__`).
+- `CHANGELOG-DEV.md` baris 1–10 mencatat paket ini.
+
+**Verifikasi** Pemeriksaan sintaks JS (`vm.Script`), simulasi buka/tutup modal serta mode presensi dan jenis kustom di Node.js, dan `git diff --check` lulus. Setelah push dan pull di server produksi, `php -l` dijalankan pada `includes/bisyarah-view.php`.
+
 ## 2026-12-18 20:26:44 +0700 — Hapus tab Per Kelas dan Isi Manual di Bisyarah
 
 **ID** `KEU-BISYARAH-PER-JENIS-ONLY`. **Parent Git** `0538c6701bdee9211757d565d6e9b9e15b6da88d`.
